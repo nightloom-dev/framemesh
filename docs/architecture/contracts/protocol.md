@@ -14,6 +14,7 @@ ADR-0005. Владелец — naezo; правка экспортов — ADR na
 | `aad` | UTF-8 `<job_id>:<k>:<worker_node_id>`, `k` десятичное |
 | `description` инвойса | `<job_id>:<k>` |
 | blob `PUT/GET /api/frames/:job/:k` | `ct‖tag`, `application/octet-stream`, длина = PNG + 16 |
+| попытка кадра | `GET /api/frames/:job/:k?h=<payment_hash>` и `GET /api/jobs/:id/refs/:k?h=<payment_hash>` — blob и refs именно этой попытки (после CB кадр переназначается); без `h` — последняя попытка |
 | токен воркера | WS — поле `token` в `hello`; HTTP — `Authorization: Bearer <token>` |
 | WS | текстовые JSON-кадры, поле `type`; события джоба — ещё `ts` (мс с эпохи) |
 | refs | `FrameRefs`: `x, y` — угол тайла в полном кадре; `ref_png`, `tile_png` — PNG в base64 |
