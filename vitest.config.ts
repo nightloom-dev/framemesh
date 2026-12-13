@@ -1,6 +1,12 @@
 import { defineConfig } from 'vitest/config';
 
-// Unit-тесты — только src/ и tests/. e2e/ гоняет Playwright, worktree воркеров (.claude/, .longhaul/tmp/) — свои.
+// Unit-тесты workspace (ADR-0003): рядом с кодом или в test/ пакета. e2e/ гоняет Playwright,
+// worktree воркеров (.claude/, .longhaul/tmp/) — свои.
 export default defineConfig({
-  test: { include: ['src/**/*.test.ts', 'tests/**/*.test.ts'] },
+  test: {
+    include: [
+      '{packages,apps}/*/{src,test}/**/*.test.{ts,tsx}',
+      'scripts/**/*.test.ts',
+    ],
+  },
 });

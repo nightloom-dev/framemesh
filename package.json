@@ -2,12 +2,25 @@
   "name": "framemesh",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "build": "tsc --noEmit",
+    "build": "npm run -s build --workspaces --if-present && tsc --noEmit",
     "lint": "eslint .",
-    "arch": "depcruise src --config .dependency-cruiser.cjs",
+    "arch": "depcruise $(ls -d packages apps scripts e2e 2>/dev/null) --config .dependency-cruiser.cjs",
     "test": "vitest run --passWithNoTests",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "test:e2e": "node scripts/verify-e2e.ts",
+    "metrics": "node scripts/metrics.ts",
+    "export-replay": "node scripts/export-replay.ts",
+    "setup-channels": "node scripts/setup-channels.ts",
+    "register-workers": "node scripts/register-workers.ts",
+    "rebalance": "node scripts/rebalance.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -14,3 +14,7 @@ __pycache__/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# framemesh
+.env
+replays/

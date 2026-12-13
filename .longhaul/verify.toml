@@ -1,6 +1,6 @@
 # Шаги стека для scripts/verify (профиль ts). Порядок = порядок выполнения.
 # Пути, которые ветка воркера не меняет (в дополнение к базовым из scripts/lhlib.py).
-worker_protected = ["src/contracts/", ".dependency-cruiser.cjs", "eslint.config.js", "tsconfig.json", "playwright.config.ts", "vitest.config.ts"]
+worker_protected = ["tsconfig.base.json", ".dependency-cruiser.cjs", "eslint.config.js", "tsconfig.json", "playwright.config.ts", "vitest.config.ts"]
 
 [[step]]
 name = "build"
