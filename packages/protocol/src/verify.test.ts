@@ -153,7 +153,7 @@ describe('verifyFrame уровни 1–2', () => {
     const junk = Uint8Array.of(1, 2, 3);
     expect(await verifyFrame({ ...m, ref_png: junk })).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0 });
     expect(await verifyFrame({ ...m, tile_png: junk })).toMatchObject({ verdict: 'TILE_FAIL' });
-    for (const [x, y] of [[-1, 0], [0, -1], [W - TILE_SIZE + 1, 0], [0, H], [0.5, 0], [NaN, 0]])
+    for (const [x, y] of [[-1, 0], [0, -1], [W - TILE_SIZE + 1, 0], [0, H], [0.5, 0], [NaN, 0]] as [number, number][])
       expect(await verifyFrame({ ...m, x, y }), `${x},${y}`).toMatchObject({ verdict: 'TILE_FAIL' });
     // эталон больше кадра
     const big = await encodePng(rgba(W + 1, H, T));
