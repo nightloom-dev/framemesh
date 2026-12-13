@@ -39,6 +39,8 @@ decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage>
 encodePng(img: RgbaImage): Promise<Uint8Array>    // RGBA 8 бит — тесты, синтетический Replay
 // RgbaImage = { width: number; height: number; data: Uint8ClampedArray }  (RGBA, 4 байта на пиксель)
 verifyFrame(input: VerifyInput): Promise<VerifyResult>
+summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95 (nearest-rank), success rate —
+                                                          // одна реализация для scripts/metrics.ts и /guide
 ```
 
 ## `verifyFrame` (SPEC §4.5, §5.1)
@@ -62,6 +64,17 @@ verifyFrame(input: VerifyInput): Promise<VerifyResult>
 - Негодный эталон — баг coordinator-а, воркер не виноват: `ref_png`/`tile_png` не декодируются, тайл не
   `TILE_SIZE²`, ширина эталона не `REF_WIDTH`, `x`/`y` не целые ≥ 0 → `verifyFrame` **бросает** `Error`.
   Coordinator при этом не включает CB (кадр в очередь, ошибка в лог), браузер показывает «cannot verify».
+- Порядок: хэш → GCM → декодирование кадра → проверка эталона → SSIM → тайл. Эталон проверяется после
+  декодирования кадра: кадр, который не декодируется или больше лимита, — `SSIM_FAIL` при любом эталоне.
+- Coordinator ловит свой баг раньше: проверяет `ref_png`/`tile_png`/`(x, y)` и пропорцию эталона при генерации
+  refs, а при старте — что `CUSTOM_MAX_RES` не больше `MAX_FRAME_PIXELS`.
+
+## Запись Replay
+
+`replays/<run>/` (и `apps/web/public/replay/<run>/`): `manifest.json` (`ReplayManifest`), `events.jsonl`,
+`metrics.jsonl`, `blobs/<payment_hash>.bin`, `refs/<payment_hash>.json`; необязательные `output.mp4` и
+`output.zip` — результат джоба, web показывает их, если они есть. `/replay/index.json` = `{"default": "<run>"}` —
+запись по умолчанию.
 
 ## Фикстуры
 
