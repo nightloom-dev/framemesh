@@ -1,14 +1,17 @@
-const AREAS = [
-  ['topology-bar', 'Topology'],
-  ['scene-picker', 'Scene'],
-  ['timeline', 'Timeline'],
-  ['payment-log', 'Payments'],
-  ['inspector', 'Inspector'],
-  ['rogue-panel', 'Inject Rogue Worker'],
-  ['job-controls', 'Job'],
-] as const;
+import { JobSessionProvider, useJobSession } from './session.tsx';
+import { CbBanner } from './ui/CbBanner.tsx';
+import { Inspector } from './ui/Inspector.tsx';
+import { JobControls } from './ui/JobControls.tsx';
+import { JobOutput } from './ui/JobOutput.tsx';
+import { PaymentLog } from './ui/PaymentLog.tsx';
+import { RoguePanel } from './ui/RoguePanel.tsx';
+import { ScenePicker } from './ui/ScenePicker.tsx';
+import { Timeline } from './ui/Timeline.tsx';
+import { TopologyBar } from './ui/TopologyBar.tsx';
 
-function Header({ replay }: { replay: boolean }) {
+function Header({ guide }: { guide: boolean }) {
+  const { mode } = useJobSession();
+  const replay = mode === 'replay';
   return (
     <header className="header">
       <a className="brand" href="/">FrameMesh</a>
@@ -16,34 +19,40 @@ function Header({ replay }: { replay: boolean }) {
         {replay ? 'Replay' : '● Live Pudge Testnet'}
       </span>
       <nav className="nav">
-        <a href="/" aria-current={!replay ? 'page' : undefined}>Live</a>
-        <a href="/?mode=replay" aria-current={replay ? 'page' : undefined}>Replay</a>
-        <a href="/guide">Guide</a>
+        <a href="/" aria-current={!guide && !replay ? 'page' : undefined}>Live</a>
+        <a href="/?mode=replay" aria-current={!guide && replay ? 'page' : undefined}>Replay</a>
+        <a href="/guide" aria-current={guide ? 'page' : undefined}>Guide</a>
       </nav>
     </header>
   );
 }
 
 export function App() {
-  const replay = new URLSearchParams(location.search).get('mode') === 'replay';
   const guide = location.pathname === '/guide';
   return (
-    <>
-      <Header replay={replay} />
+    <JobSessionProvider>
+      <Header guide={guide} />
       {guide ? (
         <main className="page" data-testid="guide">
           <h1>Guide</h1>
           <p>Coming soon.</p>
         </main>
       ) : (
-        <main className="studio">
-          {AREAS.map(([id, title]) => (
-            <section key={id} className={`panel area-${id}`} data-testid={id}>
-              <h2>{title}</h2>
-            </section>
-          ))}
-        </main>
+        <>
+          <CbBanner />
+          {/* job-controls выше остальных в DOM: на мобильной ширине он сверху; на десктопе позицию задаёт grid-area */}
+          <main className="studio">
+            <TopologyBar />
+            <JobControls />
+            <ScenePicker />
+            <Timeline />
+            <Inspector />
+            <PaymentLog />
+            <RoguePanel />
+            <JobOutput />
+          </main>
+        </>
       )}
-    </>
+    </JobSessionProvider>
   );
 }

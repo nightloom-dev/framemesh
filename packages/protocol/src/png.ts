@@ -1,0 +1,153 @@
+// PNG-кодек без зависимостей и node:* (ADR-0005): без interlace, цвет 0/2/4/6, глубина 8/16.
+import type { RgbaImage } from './types.ts';
+
+const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
+const MAX_SIDE = 8192;
+const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 4: 2, 6: 4 };
+
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(b: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const x of b) c = CRC_TABLE[(c ^ x) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+async function pipe(stream: { writable: WritableStream; readable: ReadableStream<Uint8Array> }, input: Uint8Array, max: number): Promise<Uint8Array> {
+  const w = stream.writable.getWriter();
+  // копия только ради типов: Uint8Array<ArrayBufferLike> не BufferSource в lib.dom
+  w.write(new Uint8Array(input)).catch(() => {});
+  w.close().catch(() => {});
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  const r = stream.readable.getReader();
+  for (;;) {
+    const { done, value } = await r.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await r.cancel().catch(() => {});
+      throw new Error(`png: данные длиннее ожидаемых ${max} байт`);
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+
+export async function decodePng(png: Uint8Array): Promise<RgbaImage> {
+  const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: нет сигнатуры');
+  let ihdr: Uint8Array | null = null;
+  let iend = false;
+  const idat: Uint8Array[] = [];
+  for (let p = 8; p + 8 <= png.length && !iend; ) {
+    const len = dv.getUint32(p);
+    const type = String.fromCharCode(png[p + 4]!, png[p + 5]!, png[p + 6]!, png[p + 7]!);
+    if (p + 12 + len > png.length) throw new Error(`png: чанк ${type} обрезан`);
+    const body = png.subarray(p + 8, p + 8 + len);
+    if (type === 'IHDR') ihdr = body;
+    else if (type === 'IDAT') idat.push(body);
+    else if (type === 'IEND') iend = true;
+    p += 12 + len;
+  }
+  if (!ihdr || ihdr.length !== 13) throw new Error('png: нет IHDR');
+  if (!iend) throw new Error('png: нет IEND');
+  if (!idat.length) throw new Error('png: нет IDAT');
+  const width = dv.getUint32(ihdr.byteOffset - png.byteOffset);
+  const height = dv.getUint32(ihdr.byteOffset - png.byteOffset + 4);
+  const depth = ihdr[8], color = ihdr[9], interlace = ihdr[12];
+  const ch = CHANNELS[color!];
+  if (!ch) throw new Error(`png: цвет ${color} не поддержан`);
+  if (depth !== 8 && depth !== 16) throw new Error(`png: глубина ${depth} не поддержана`);
+  if (interlace !== 0) throw new Error('png: interlace не поддержан');
+  if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: размер ${width}x${height}`);
+
+  const bpp = ch * (depth! / 8);
+  const stride = width * bpp;
+  const expected = height * (1 + stride);
+  const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
+  idat.reduce((o, c) => (joined.set(c, o), o + c.length), 0);
+  const raw = await pipe(new DecompressionStream('deflate'), joined, expected).catch((e) => {
+    throw new Error(`png: IDAT не распакован: ${e instanceof Error ? e.message : e}`);
+  });
+  if (raw.length !== expected) throw new Error('png: IDAT короче ожидаемого');
+
+  const rows = new Uint8Array(height * stride);
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (1 + stride)]!;
+    const src = y * (1 + stride) + 1;
+    const dst = y * stride;
+    for (let i = 0; i < stride; i++) {
+      const x = raw[src + i]!;
+      const a = i >= bpp ? rows[dst + i - bpp]! : 0;
+      const b = y ? rows[dst - stride + i]! : 0;
+      const c = y && i >= bpp ? rows[dst - stride + i - bpp]! : 0;
+      let v: number;
+      switch (f) {
+        case 0: v = x; break;
+        case 1: v = x + a; break;
+        case 2: v = x + b; break;
+        case 3: v = x + ((a + b) >> 1); break;
+        case 4: {
+          const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+          v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+          break;
+        }
+        default: throw new Error(`png: фильтр ${f}`);
+      }
+      rows[dst + i] = v & 255;
+    }
+  }
+
+  const data = new Uint8ClampedArray(width * height * 4);
+  const step = depth! / 8; // 16 бит → старший байт
+  for (let n = 0; n < width * height; n++) {
+    const s = n * bpp;
+    const o = n * 4;
+    const r = rows[s]!;
+    const gy = ch < 3; // серый (0/4): G и B = первый канал
+    data[o] = r;
+    data[o + 1] = gy ? r : rows[s + step]!;
+    data[o + 2] = gy ? r : rows[s + 2 * step]!;
+    data[o + 3] = ch === 2 ? rows[s + step]! : ch === 4 ? rows[s + 3 * step]! : 255;
+  }
+  return { width, height, data };
+}
+
+function chunk(type: string, body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + body.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, body.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(body, 8);
+  dv.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)));
+  return out;
+}
+
+export async function encodePng(img: RgbaImage): Promise<Uint8Array> {
+  const { width, height, data } = img;
+  const side = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE;
+  if (!side(width) || !side(height)) throw new Error(`png: размер ${width}x${height}`);
+  if (data.length !== width * height * 4) throw new Error('png: data не соответствует размеру');
+  const stride = width * 4;
+  const raw = new Uint8Array(height * (1 + stride)); // байт фильтра 0 уже нулевой
+  for (let y = 0; y < height; y++) raw.set(data.subarray(y * stride, (y + 1) * stride), y * (1 + stride) + 1);
+  const z = await pipe(new CompressionStream('deflate'), raw, Infinity);
+  const ihdr = new Uint8Array(13);
+  new DataView(ihdr.buffer).setUint32(0, width);
+  new DataView(ihdr.buffer).setUint32(4, height);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  const parts = [new Uint8Array(SIG), chunk('IHDR', ihdr), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  parts.reduce((o, p) => (out.set(p, o), o + p.length), 0);
+  return out;
+}

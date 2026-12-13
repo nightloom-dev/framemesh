@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "run": "synthetic",
+  "job_id": "job-synthetic-1",
+  "scene": "neon-fiber-crystal",
+  "frames": 12,
+  "price": 15000000,
+  "started_at": "2026-12-13T10:42:00Z",
+  "network": {
+    "nodes": [
+      {
+        "role": "artist",
+        "node_id": "0x02a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      },
+      {
+        "role": "hub",
+        "node_id": "0x02b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+      },
+      {
+        "role": "w1",
+        "node_id": "0x02abababababababababababababababababababababababababababababababab"
+      },
+      {
+        "role": "w2",
+        "node_id": "0x02c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+      },
+      {
+        "role": "w3",
+        "node_id": "0x02c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+      }
+    ],
+    "channels": [
+      {
+        "channel_id": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "from": "artist",
+        "to": "hub",
+        "funding_tx": "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "capacity": 100000000000,
+        "local_balance": 100000000000,
+        "remote_balance": 0,
+        "fee_ppm": 50000,
+        "ready": true
+      },
+      {
+        "channel_id": "0x6161616161616161616161616161616161616161616161616161616161616161",
+        "from": "hub",
+        "to": "w1",
+        "funding_tx": "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "capacity": 10000000000,
+        "local_balance": 10000000000,
+        "remote_balance": 0,
+        "fee_ppm": 50000,
+        "ready": true
+      },
+      {
+        "channel_id": "0x6262626262626262626262626262626262626262626262626262626262626262",
+        "from": "hub",
+        "to": "w2",
+        "funding_tx": "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "capacity": 10000000000,
+        "local_balance": 10000000000,
+        "remote_balance": 0,
+        "fee_ppm": 50000,
+        "ready": true
+      },
+      {
+        "channel_id": "0x6363636363636363636363636363636363636363636363636363636363636363",
+        "from": "hub",
+        "to": "w3",
+        "funding_tx": "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "capacity": 10000000000,
+        "local_balance": 10000000000,
+        "remote_balance": 0,
+        "fee_ppm": 50000,
+        "ready": true
+      }
+    ],
+    "hub_peers": [
+      "0x02abababababababababababababababababababababababababababababababab",
+      "0x02c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+      "0x02c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+    ],
+    "explorer_tx_url": "https://pudge.explorer.nervos.org/transaction/{tx}"
+  }
+}
