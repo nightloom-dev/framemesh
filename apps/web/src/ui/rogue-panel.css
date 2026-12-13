@@ -1,3 +1,5 @@
-/* Inject Rogue Worker: стили области; общие переменные темы — в ../styles.css */
-.rogue-panel {
-}
+.rogue-panel .rogue-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.rogue-panel button { padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.rogue-panel button[aria-pressed='true'] { border-color: var(--danger); color: var(--danger); }
+.rogue-panel button:disabled { opacity: 0.5; cursor: not-allowed; }
+.rogue-error { margin: 8px 0 0; color: var(--danger); }
