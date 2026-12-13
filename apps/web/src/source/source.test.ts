@@ -134,8 +134,8 @@ describe('live', () => {
 
   it('HTTP: blob, refs 404 → null, network', async () => {
     const { src } = setup({
-      `/api/frames/j1/3?h=${hash}`: () => new Response(new Uint8Array([9])),
-      `/api/jobs/j1/refs/3?h=${hash}`: () => new Response(JSON.stringify(fixtures.frameRefs)),
+      [`/api/frames/j1/3?h=${hash}`]: () => new Response(new Uint8Array([9])),
+      [`/api/jobs/j1/refs/3?h=${hash}`]: () => new Response(JSON.stringify(fixtures.frameRefs)),
       '/api/network': () => new Response(JSON.stringify(fixtures.networkInfo)),
     });
     expect([...(await src.blob(3, hash))]).toEqual([9]);
