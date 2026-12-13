@@ -1,0 +1,11 @@
+node_modules/
+target/
+dist/
+test-results/
+playwright-report/
+__pycache__/
+
+
+# framemesh
+.env
+replays/
