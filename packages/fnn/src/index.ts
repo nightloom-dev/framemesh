@@ -1,4 +1,4 @@
-// Public API of @framemesh/fnn: typed JSON-RPC client for fnn v0.10.1 and an in-memory fake for unit tests.
+// Public API of @framemesh/fnn: typed JSON-RPC client for fnn v0.10.1. The in-memory fake is a separate entry, @framemesh/fnn/fixtures.
 export type * from './types.ts';
 export { FNN_METHODS } from './types.ts';
 export { createFnn, createRpc, paidPreimage, isChannelReady, DEFAULT_TIMEOUT_MS } from './client.ts';
