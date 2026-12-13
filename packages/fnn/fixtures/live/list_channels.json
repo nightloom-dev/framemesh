@@ -1,0 +1,297 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {},
+  "response": {
+    "channels": []
+  },
+  "more": [
+    {
+      "node": "hub",
+      "request": {
+        "include_closed": true
+      },
+      "response": {
+        "channels": []
+      }
+    },
+    {
+      "node": "artist",
+      "request": {},
+      "response": {
+        "channels": [
+          {
+            "channel_id": "0x9191919191919191919191919191919191919191919191919191919191919191",
+            "is_public": true,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "NegotiatingFunding",
+              "state_flags": ""
+            },
+            "local_balance": "0x0",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2718865cd",
+            "enabled": true,
+            "tlc_expiry_delta": "0xdbba00",
+            "tlc_fee_proportional_millionths": "0x3e8",
+            "shutdown_transaction_hash": null,
+            "failure_detail": null
+          }
+        ]
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "only_pending": true
+      },
+      "response": {
+        "channels": [
+          {
+            "channel_id": "0x9191919191919191919191919191919191919191919191919191919191919191",
+            "is_public": true,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "NegotiatingFunding",
+              "state_flags": ""
+            },
+            "local_balance": "0x0",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2718865cd",
+            "enabled": true,
+            "tlc_expiry_delta": "0xdbba00",
+            "tlc_fee_proportional_millionths": "0x3e8",
+            "shutdown_transaction_hash": null,
+            "failure_detail": null
+          },
+          {
+            "channel_id": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2717cc0ed",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1)] Channel was abandoned"
+          },
+          {
+            "channel_id": "0xb1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2717c3b76",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0xb1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1)] Channel was abandoned"
+          },
+          {
+            "channel_id": "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2716ed7e4",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1)] Channel was abandoned"
+          },
+          {
+            "channel_id": "0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2716e7498",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1)] Channel was abandoned"
+          },
+          {
+            "channel_id": "0xe1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a27168f027",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0xe1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1)] Channel was abandoned"
+          },
+          {
+            "channel_id": "0xf1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a27168a8ad",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0xf1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1)] Channel was abandoned"
+          },
+          {
+            "channel_id": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "is_public": false,
+            "is_acceptor": false,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "Closed",
+              "state_flags": "FUNDING_ABORTED"
+            },
+            "local_balance": "0x2540be400",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a271688377",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": "[Channel Hash256(0x0202020202020202020202020202020202020202020202020202020202020202)] Channel was abandoned"
+          }
+        ]
+      }
+    },
+    {
+      "node": "hub",
+      "request": {
+        "only_pending": true
+      },
+      "response": {
+        "channels": [
+          {
+            "channel_id": "0x9191919191919191919191919191919191919191919191919191919191919191",
+            "is_public": false,
+            "is_acceptor": true,
+            "is_one_way": false,
+            "channel_outpoint": null,
+            "pubkey": "030000000000000000000000000000000000000000000000000000000000000000",
+            "funding_udt_type_script": null,
+            "state": {
+              "state_name": "NegotiatingFunding",
+              "state_flags": ""
+            },
+            "local_balance": "0x0",
+            "offered_tlc_balance": "0x0",
+            "remote_balance": "0x0",
+            "received_tlc_balance": "0x0",
+            "pending_tlcs": [],
+            "latest_commitment_transaction_hash": null,
+            "created_at": "0x1a2718865cf",
+            "enabled": false,
+            "tlc_expiry_delta": "0x0",
+            "tlc_fee_proportional_millionths": "0x0",
+            "shutdown_transaction_hash": null,
+            "failure_detail": null
+          }
+        ]
+      }
+    }
+  ]
+}

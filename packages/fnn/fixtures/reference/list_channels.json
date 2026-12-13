@@ -1,0 +1,32 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {},
+  "response": {
+    "channels": [
+      {
+        "channel_id": "0x3333333333333333333333333333333333333333333333333333333333333333",
+        "is_public": true,
+        "is_acceptor": false,
+        "is_one_way": false,
+        "channel_outpoint": "0xabababababababababababababababababababababababababababababababab00000000",
+        "pubkey": "020202020202020202020202020202020202020202020202020202020202020202",
+        "funding_udt_type_script": null,
+        "state": {
+          "state_name": "ChannelReady"
+        },
+        "local_balance": "0x5f5e100",
+        "offered_tlc_balance": "0x0",
+        "remote_balance": "0x0",
+        "received_tlc_balance": "0x0",
+        "pending_tlcs": [],
+        "latest_commitment_transaction_hash": null,
+        "created_at": "0x19b0000000000",
+        "enabled": true,
+        "tlc_expiry_delta": "0x5265c00",
+        "tlc_fee_proportional_millionths": "0x3e8",
+        "shutdown_transaction_hash": null,
+        "failure_detail": null
+      }
+    ]
+  }
+}

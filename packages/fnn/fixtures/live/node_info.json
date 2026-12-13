@@ -1,0 +1,258 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {},
+  "response": {
+    "version": "0.10.1",
+    "commit_hash": "d9b6bbd 2026-11-14",
+    "pubkey": "030000000000000000000000000000000000000000000000000000000000000000",
+    "features": [
+      "GOSSIP_QUERIES_REQUIRED",
+      "BASIC_MPP_REQUIRED",
+      "TRAMPOLINE_ROUTING_REQUIRED",
+      "CHANNEL_V2_OPTIONAL"
+    ],
+    "node_name": null,
+    "addresses": [],
+    "chain_hash": "0x1010101010101010101010101010101010101010101010101010101010101010",
+    "open_channel_auto_accept_min_ckb_funding_amount": "0x2540be400",
+    "auto_accept_channel_ckb_funding_amount": "0x2540be400",
+    "default_funding_lock_script": {
+      "code_hash": "0x2020202020202020202020202020202020202020202020202020202020202020",
+      "hash_type": "type",
+      "args": "0x3030303030303030303030303030303030303030"
+    },
+    "tlc_expiry_delta": "0xdbba00",
+    "tlc_min_value": "0x0",
+    "tlc_fee_proportional_millionths": "0x3e8",
+    "channel_count": "0x0",
+    "pending_channel_count": "0x0",
+    "peers_count": "0x3",
+    "udt_cfg_infos": [
+      {
+        "name": "RUSD",
+        "script": {
+          "code_hash": "0x4040404040404040404040404040404040404040404040404040404040404040",
+          "hash_type": "type",
+          "args": "0x5050505050505050505050505050505050505050505050505050505050505050"
+        },
+        "auto_accept_amount": "0x3b9aca00",
+        "cell_deps": [
+          {
+            "type_id": {
+              "code_hash": "0x6060606060606060606060606060606060606060606060606060606060606060",
+              "hash_type": "type",
+              "args": "0x7070707070707070707070707070707070707070707070707070707070707070"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "more": [
+    {
+      "node": "hub",
+      "request": {},
+      "response": {
+        "version": "0.10.1",
+        "commit_hash": "d9b6bbd 2026-11-14",
+        "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+        "features": [
+          "GOSSIP_QUERIES_REQUIRED",
+          "BASIC_MPP_REQUIRED",
+          "TRAMPOLINE_ROUTING_REQUIRED",
+          "CHANNEL_V2_OPTIONAL"
+        ],
+        "node_name": null,
+        "addresses": [],
+        "chain_hash": "0x1010101010101010101010101010101010101010101010101010101010101010",
+        "open_channel_auto_accept_min_ckb_funding_amount": "0x2540be400",
+        "auto_accept_channel_ckb_funding_amount": "0x2540be400",
+        "default_funding_lock_script": {
+          "code_hash": "0x2020202020202020202020202020202020202020202020202020202020202020",
+          "hash_type": "type",
+          "args": "0x9090909090909090909090909090909090909090"
+        },
+        "tlc_expiry_delta": "0xdbba00",
+        "tlc_min_value": "0x0",
+        "tlc_fee_proportional_millionths": "0x3e8",
+        "channel_count": "0x0",
+        "pending_channel_count": "0x0",
+        "peers_count": "0x6",
+        "udt_cfg_infos": [
+          {
+            "name": "RUSD",
+            "script": {
+              "code_hash": "0x4040404040404040404040404040404040404040404040404040404040404040",
+              "hash_type": "type",
+              "args": "0x5050505050505050505050505050505050505050505050505050505050505050"
+            },
+            "auto_accept_amount": "0x3b9aca00",
+            "cell_deps": [
+              {
+                "type_id": {
+                  "code_hash": "0x6060606060606060606060606060606060606060606060606060606060606060",
+                  "hash_type": "type",
+                  "args": "0x7070707070707070707070707070707070707070707070707070707070707070"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "node": "w1",
+      "request": {},
+      "response": {
+        "version": "0.10.1",
+        "commit_hash": "d9b6bbd 2026-11-14",
+        "pubkey": "02a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+        "features": [
+          "GOSSIP_QUERIES_REQUIRED",
+          "BASIC_MPP_REQUIRED",
+          "TRAMPOLINE_ROUTING_REQUIRED",
+          "CHANNEL_V2_OPTIONAL"
+        ],
+        "node_name": null,
+        "addresses": [],
+        "chain_hash": "0x1010101010101010101010101010101010101010101010101010101010101010",
+        "open_channel_auto_accept_min_ckb_funding_amount": "0x2540be400",
+        "auto_accept_channel_ckb_funding_amount": "0x2540be400",
+        "default_funding_lock_script": {
+          "code_hash": "0x2020202020202020202020202020202020202020202020202020202020202020",
+          "hash_type": "type",
+          "args": "0xb0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+        },
+        "tlc_expiry_delta": "0xdbba00",
+        "tlc_min_value": "0x0",
+        "tlc_fee_proportional_millionths": "0x3e8",
+        "channel_count": "0x0",
+        "pending_channel_count": "0x0",
+        "peers_count": "0x3",
+        "udt_cfg_infos": [
+          {
+            "name": "RUSD",
+            "script": {
+              "code_hash": "0x4040404040404040404040404040404040404040404040404040404040404040",
+              "hash_type": "type",
+              "args": "0x5050505050505050505050505050505050505050505050505050505050505050"
+            },
+            "auto_accept_amount": "0x3b9aca00",
+            "cell_deps": [
+              {
+                "type_id": {
+                  "code_hash": "0x6060606060606060606060606060606060606060606060606060606060606060",
+                  "hash_type": "type",
+                  "args": "0x7070707070707070707070707070707070707070707070707070707070707070"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "node": "hub",
+      "request": {},
+      "response": {
+        "version": "0.10.1",
+        "commit_hash": "d9b6bbd 2026-11-14",
+        "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+        "features": [
+          "GOSSIP_QUERIES_REQUIRED",
+          "BASIC_MPP_REQUIRED",
+          "TRAMPOLINE_ROUTING_REQUIRED",
+          "CHANNEL_V2_OPTIONAL"
+        ],
+        "node_name": null,
+        "addresses": [],
+        "chain_hash": "0x1010101010101010101010101010101010101010101010101010101010101010",
+        "open_channel_auto_accept_min_ckb_funding_amount": "0x2540be400",
+        "auto_accept_channel_ckb_funding_amount": "0x2540be400",
+        "default_funding_lock_script": {
+          "code_hash": "0x2020202020202020202020202020202020202020202020202020202020202020",
+          "hash_type": "type",
+          "args": "0x9090909090909090909090909090909090909090"
+        },
+        "tlc_expiry_delta": "0xdbba00",
+        "tlc_min_value": "0x0",
+        "tlc_fee_proportional_millionths": "0x3e8",
+        "channel_count": "0x0",
+        "pending_channel_count": "0x0",
+        "peers_count": "0x6",
+        "udt_cfg_infos": [
+          {
+            "name": "RUSD",
+            "script": {
+              "code_hash": "0x4040404040404040404040404040404040404040404040404040404040404040",
+              "hash_type": "type",
+              "args": "0x5050505050505050505050505050505050505050505050505050505050505050"
+            },
+            "auto_accept_amount": "0x3b9aca00",
+            "cell_deps": [
+              {
+                "type_id": {
+                  "code_hash": "0x6060606060606060606060606060606060606060606060606060606060606060",
+                  "hash_type": "type",
+                  "args": "0x7070707070707070707070707070707070707070707070707070707070707070"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "node": "artist",
+      "request": {},
+      "response": {
+        "version": "0.10.1",
+        "commit_hash": "d9b6bbd 2026-11-14",
+        "pubkey": "030000000000000000000000000000000000000000000000000000000000000000",
+        "features": [
+          "GOSSIP_QUERIES_REQUIRED",
+          "BASIC_MPP_REQUIRED",
+          "TRAMPOLINE_ROUTING_REQUIRED",
+          "CHANNEL_V2_OPTIONAL"
+        ],
+        "node_name": null,
+        "addresses": [],
+        "chain_hash": "0x1010101010101010101010101010101010101010101010101010101010101010",
+        "open_channel_auto_accept_min_ckb_funding_amount": "0x2540be400",
+        "auto_accept_channel_ckb_funding_amount": "0x2540be400",
+        "default_funding_lock_script": {
+          "code_hash": "0x2020202020202020202020202020202020202020202020202020202020202020",
+          "hash_type": "type",
+          "args": "0x3030303030303030303030303030303030303030"
+        },
+        "tlc_expiry_delta": "0xdbba00",
+        "tlc_min_value": "0x0",
+        "tlc_fee_proportional_millionths": "0x3e8",
+        "channel_count": "0x1",
+        "pending_channel_count": "0x0",
+        "peers_count": "0x3",
+        "udt_cfg_infos": [
+          {
+            "name": "RUSD",
+            "script": {
+              "code_hash": "0x4040404040404040404040404040404040404040404040404040404040404040",
+              "hash_type": "type",
+              "args": "0x5050505050505050505050505050505050505050505050505050505050505050"
+            },
+            "auto_accept_amount": "0x3b9aca00",
+            "cell_deps": [
+              {
+                "type_id": {
+                  "code_hash": "0x6060606060606060606060606060606060606060606060606060606060606060",
+                  "hash_type": "type",
+                  "args": "0x7070707070707070707070707070707070707070707070707070707070707070"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

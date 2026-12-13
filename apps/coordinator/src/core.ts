@@ -1,0 +1,490 @@
+// Coordinator core: jobs, frames, queue, dispatcher, event history. No network, no timers:
+// everything outside is a port (see docs/modules/coordinator.md).
+import type {
+  CbReason,
+  CoordinatorMessage,
+  CreateJobResponse,
+  DemoSceneId,
+  Hex,
+  JobControlResponse,
+  JobEvent,
+  JobInfo,
+  JobStatus,
+  Resolution,
+  Shannons,
+  Verdict,
+  VerifyResult,
+  WorkerId,
+  WorkerMessage,
+} from '@framemesh/protocol';
+
+export interface JobSpec {
+  job_id: string;
+  scene: DemoSceneId | 'upload';
+  frames: number;
+  price: Shannons;
+  spp: number;
+  res: Resolution;
+  /** base of seed_k = seed + k */
+  seed: number;
+}
+
+/** What the worker announced for one frame (frame_ready) plus what the core knows. */
+export interface AttemptDraft {
+  job_id: string;
+  k: number;
+  worker: WorkerId;
+  price: Shannons;
+  invoice: string;
+  nonce: Hex;
+  aad: string;
+}
+/** One try of one frame, identified by the payment hash of its invoice. */
+export interface Attempt extends AttemptDraft {
+  payment_hash: Hex;
+}
+
+export type PayOutcome =
+  | { ok: true; preimage: Hex; fee: Shannons; payment_ms: number }
+  /** this one attempt failed (route, timeout): nobody's fault; the core decides about the single retry (SPEC 4.4) */
+  | { ok: false };
+
+export interface Payments {
+  /** SPEC 4.4 step 1: parse and check the invoice; ok:false = INVOICE_FAIL. Returns the attempt's payment_hash. */
+  check(draft: AttemptDraft): Promise<{ ok: true; payment_hash: Hex } | { ok: false }>;
+  /** ONE send_payment + poll; no retry inside, the core retries once and never for a paused or cancelled job */
+  pay(attempt: Attempt): Promise<PayOutcome>;
+  /** Authoritative verdict. Throws on a coordinator-side bug (bad reference): frame is re-queued, no ban. */
+  verify(attempt: Attempt, preimage: Hex): Promise<VerifyResult>;
+}
+
+export interface Ports {
+  clock: { now(): number };
+  workers: { send(worker: WorkerId, msg: CoordinatorMessage): void };
+  payments: Payments;
+  /** Awaited before `assign` is sent for frame k; a rejection re-queues the frame (counts toward MAX_REQUEUES). */
+  references: { prepare(job_id: string, k: number): void | Promise<void> };
+  log?: (msg: string, err?: unknown) => void;
+}
+
+export interface Options {
+  /** seconds per frame for one worker, used for eta_s only */
+  est_frame_s?: number;
+}
+
+export type ControlResult = { ok: true; value: JobControlResponse } | { ok: false; error: 'not_found' | 'bad_state' };
+
+/** A frame attempt as the HTTP shell sees it (blob and refs by payment hash). */
+export interface AttemptView {
+  payment_hash: Hex;
+  k: number;
+  worker: WorkerId;
+  paid: boolean;
+  verdict?: Verdict;
+}
+interface AttemptRec extends Attempt {
+  paid: boolean;
+  verdict?: Verdict;
+}
+
+/** Re-queues that are nobody's fault, per frame, before the job fails (assumption, see module note). */
+export const MAX_REQUEUES = 3;
+
+type FrameState = 'pending' | 'assigned' | 'encrypted' | 'paid' | 'verified';
+interface Frame {
+  k: number;
+  state: FrameState;
+  attempts: AttemptRec[];
+  requeues: number;
+  verdict?: { worker: WorkerId; verdict: Verdict };
+}
+/** A worker holds at most one slot; it is released only when its frame is verified, failed or re-queued. */
+interface Slot {
+  job: Job;
+  frame: Frame;
+  worker: WorkerId;
+  /** assign was sent to the worker */
+  sent: boolean;
+  ready: boolean;
+  paying: boolean;
+  pays: number;
+}
+interface Job {
+  spec: JobSpec;
+  status: JobStatus;
+  frames: Frame[];
+  events: JobEvent[];
+  subs: Set<(e: JobEvent) => void>;
+  banned: Set<WorkerId>;
+  lastPos?: number;
+}
+
+type Draft<E = JobEvent> = E extends unknown ? Omit<E, 'ts'> : never;
+
+const WORKERS: WorkerId[] = ['w1', 'w2', 'w3'];
+// HASH_MISMATCH is not a CB reason: the node never settles a payment whose preimage does not hash to payment_hash
+// (A-1), so it means a bug on our side. Wrong key with a valid preimage (rogue wrong_key) is GCM_AUTH_FAIL.
+const CB_REASON: Record<Exclude<Verdict, 'PASS' | 'HASH_MISMATCH'>, CbReason> = {
+  GCM_AUTH_FAIL: 'GCM_AUTH_FAIL',
+  SSIM_FAIL: 'SSIM_FAIL',
+  TILE_FAIL: 'TILE_FAIL',
+};
+
+const view = (a: AttemptRec): AttemptView => ({
+  payment_hash: a.payment_hash,
+  k: a.k,
+  worker: a.worker,
+  paid: a.paid,
+  ...(a.verdict ? { verdict: a.verdict } : {}),
+});
+
+export function createCoordinator(ports: Ports, opts: Options = {}) {
+  const estFrameS = opts.est_frame_s ?? 5;
+  const jobs = new Map<string, Job>();
+  const queue: Job[] = [];
+  let live: Job | undefined; // running or paused: the one lock
+  const connected = new Set<WorkerId>();
+  const busy = new Map<WorkerId, Slot>();
+
+  const log = (msg: string, err?: unknown) => ports.log?.(msg, err);
+  const later = (fn: () => void | Promise<void>) => {
+    void (async () => fn())().catch((err) => log('background task failed', err));
+  };
+
+  /** a port that throws must not leave the worker stuck: log, free the slot, frame back to the queue */
+  const guarded = (slot: Slot, reason: string, fn: () => Promise<void>) =>
+    later(() =>
+      fn().catch((err) => {
+        log(`port failed: ${reason}`, err);
+        if (busy.get(slot.worker) === slot) release(slot, reason);
+      }),
+    );
+
+  function emit(job: Job, draft: Draft) {
+    const e = { ...draft, ts: ports.clock.now() } as JobEvent;
+    job.events.push(e);
+    for (const fn of job.subs) {
+      try {
+        fn(e);
+      } catch (err) {
+        log('subscriber failed', err);
+      }
+    }
+  }
+
+  const remaining = (job: Job) => job.frames.filter((f) => f.state !== 'verified').length;
+
+  function queueInfo(job: Job) {
+    const i = queue.indexOf(job);
+    let ahead = live ? remaining(live) : 0;
+    for (const j of queue.slice(0, i)) ahead += j.spec.frames;
+    return { position: i + 1, eta_s: Math.ceil((ahead * estFrameS) / Math.max(1, connected.size)) };
+  }
+
+  /** job_state for queued jobs whose position changed */
+  function announceQueue() {
+    for (const job of queue) {
+      const { position, eta_s } = queueInfo(job);
+      if (job.lastPos === position) continue;
+      job.lastPos = position;
+      emit(job, { type: 'job_state', status: 'queued', position, eta_s });
+    }
+  }
+
+  function promote() {
+    if (live || !queue.length) return;
+    live = queue.shift();
+    if (!live) return;
+    live.status = 'running';
+    emit(live, { type: 'job_state', status: 'running' });
+    pump();
+  }
+
+  /** lock released */
+  function finish(job: Job, status: 'done' | 'failed' | 'cancelled') {
+    job.status = status;
+    emit(job, { type: 'job_state', status });
+    if (status === 'done') emit(job, { type: 'job_done' });
+    if (live === job) live = undefined;
+    promote();
+    announceQueue();
+  }
+
+  function checkTerminal(job: Job) {
+    if (live !== job) return;
+    if (remaining(job) === 0) finish(job, 'done');
+    else if (WORKERS.every((w) => job.banned.has(w))) finish(job, 'failed');
+  }
+
+  function pump() {
+    const job = live;
+    if (!job || job.status !== 'running') return;
+    for (const w of WORKERS) {
+      if (!connected.has(w) || busy.has(w) || job.banned.has(w)) continue;
+      const frame = job.frames.find((f) => f.state === 'pending');
+      if (!frame) return;
+      assign(job, frame, w);
+    }
+  }
+
+  /** the slot is taken at once; frame_assigned and `assign` go out when the references are ready */
+  function assign(job: Job, frame: Frame, worker: WorkerId) {
+    const { spec } = job;
+    frame.state = 'assigned';
+    const slot: Slot = { job, frame, worker, sent: false, ready: false, paying: false, pays: 0 };
+    busy.set(worker, slot);
+    guarded(slot, 'prepare_failed', async () => {
+      await ports.references.prepare(spec.job_id, frame.k);
+      if (busy.get(worker) !== slot) return; // worker left or job stopped meanwhile
+      // Pause: no new frames; the frame is assigned again on resume (references prepared twice), no re-queue counted.
+      // Other statuses: stop() already freed unsent slots, this is only a fail-safe.
+      if (job.status !== 'running') return release(slot);
+      slot.sent = true;
+      emit(job, { type: 'frame_assigned', k: frame.k, worker });
+      ports.workers.send(worker, {
+        type: 'assign',
+        job_id: spec.job_id,
+        k: frame.k,
+        seed_k: spec.seed + frame.k,
+        spp: spec.spp,
+        res: spec.res,
+        scene: spec.scene,
+      });
+    });
+  }
+
+  /** tell the job's workers to stop; frames in payment or verification keep their worker until the verdict */
+  function stop(job: Job) {
+    for (const slot of [...busy.values()]) {
+      if (slot.job !== job) continue;
+      if (slot.sent) ports.workers.send(slot.worker, { type: 'cancel', job_id: job.spec.job_id });
+      if (!slot.paying && slot.frame.state !== 'paid') busy.delete(slot.worker);
+    }
+  }
+
+  /**
+   * Frees the worker; the frame goes back to the queue (not a verified one). `reason` = a re-queue that is nobody's
+   * fault: counted per frame, MAX_REQUEUES of them fail the job.
+   */
+  function release(slot: Slot, reason?: string) {
+    const { job, frame } = slot;
+    if (busy.get(slot.worker) === slot) busy.delete(slot.worker);
+    if (frame.state !== 'verified') frame.state = 'pending';
+    if (reason) {
+      frame.requeues++;
+      log(`job ${job.spec.job_id} frame ${frame.k} re-queued: ${reason} (${frame.requeues}/${MAX_REQUEUES})`);
+      if (frame.requeues >= MAX_REQUEUES && live === job) {
+        log(`job ${job.spec.job_id} failed: frame ${frame.k} re-queued ${MAX_REQUEUES} times, last reason ${reason}`);
+        stop(job);
+        finish(job, 'failed');
+      }
+    }
+    checkTerminal(job);
+    pump();
+  }
+
+  function ban(slot: Slot, reason: CbReason, loss: Shannons) {
+    const { job, frame, worker } = slot;
+    job.banned.add(worker);
+    emit(job, { type: 'circuit_breaker', k: frame.k, worker, reason, loss });
+    release(slot);
+  }
+
+  async function receive(slot: Slot, msg: Extract<WorkerMessage, { type: 'frame_ready' }>) {
+    const { job, frame, worker } = slot;
+    const draft: AttemptDraft = {
+      job_id: job.spec.job_id,
+      k: frame.k,
+      worker,
+      price: job.spec.price,
+      invoice: msg.invoice,
+      nonce: msg.nonce,
+      aad: msg.aad,
+    };
+    const checked = await ports.payments.check(draft);
+    if (busy.get(worker) !== slot) return; // worker left or job cancelled meanwhile
+    if (!checked.ok) return ban(slot, 'INVOICE_FAIL', 0);
+    const attempt: AttemptRec = { ...draft, payment_hash: checked.payment_hash, paid: false };
+    frame.attempts.push(attempt);
+    frame.state = 'encrypted';
+    emit(job, {
+      type: 'frame_encrypted',
+      k: frame.k,
+      worker,
+      invoice: attempt.invoice,
+      payment_hash: attempt.payment_hash,
+      nonce: attempt.nonce,
+      aad: attempt.aad,
+    });
+    if (job.status === 'running') await settle(slot, attempt);
+    else if (job.status !== 'paused') release(slot); // failed, cancelled, done: nothing to pay; paused waits for resume
+  }
+
+  /** pay (one retry), then verify; the slot is held until the verdict. An attempt is paid at most once. */
+  async function settle(slot: Slot, attempt: AttemptRec) {
+    if (slot.paying) return;
+    const { job, frame, worker } = slot;
+    const where = `job ${job.spec.job_id} frame ${frame.k} ${attempt.payment_hash}`;
+    slot.paying = true;
+    const paid = await ports.payments.pay(attempt);
+    if (!paid.ok) {
+      slot.paying = false;
+      slot.pays++;
+      log(`${where}: payment attempt ${slot.pays} failed`);
+      if (slot.pays >= 2) return release(slot, 'route_failure');
+      if (job.status === 'running') return settle(slot, attempt);
+      if (job.status === 'paused') return; // no new payment until resume
+      return release(slot, 'route_failure'); // failed, cancelled, done: nobody will resume this payment
+    }
+    attempt.paid = true;
+    frame.state = 'paid';
+    emit(job, { type: 'frame_paid', k: frame.k, preimage: paid.preimage, fee: paid.fee, payment_ms: paid.payment_ms });
+    let v: VerifyResult;
+    try {
+      v = await ports.payments.verify(attempt, paid.preimage);
+    } catch (err) {
+      log(`${where}: verify failed on our side`, err);
+      return release(slot, 'verify_failed');
+    }
+    attempt.verdict = v.verdict;
+    emit(job, {
+      type: 'frame_verified',
+      k: frame.k,
+      ssim: v.ssim,
+      tile_score: v.tile_score,
+      laplace_ratio: v.laplace_ratio,
+      verify_ms: v.verify_ms,
+      verdict: v.verdict,
+    });
+    if (v.verdict === 'HASH_MISMATCH') return release(slot, 'hash_mismatch'); // our bug (A-1), not a cheat
+    frame.verdict = { worker, verdict: v.verdict };
+    if (v.verdict === 'PASS') {
+      frame.state = 'verified';
+      release(slot);
+    } else {
+      ban(slot, CB_REASON[v.verdict], job.spec.price + paid.fee);
+    }
+  }
+
+  function control(job_id: string, from: JobStatus[], act: (job: Job) => void): ControlResult {
+    const job = jobs.get(job_id);
+    if (!job) return { ok: false, error: 'not_found' };
+    if (!from.includes(job.status)) return { ok: false, error: 'bad_state' };
+    act(job);
+    return { ok: true, value: { job_id, status: job.status } };
+  }
+
+  return {
+    submit(spec: JobSpec): CreateJobResponse {
+      if (!Number.isInteger(spec.frames) || spec.frames < 1) throw new Error(`bad frame count ${spec.frames}`);
+      if (jobs.has(spec.job_id)) throw new Error(`duplicate job ${spec.job_id}`);
+      const frames = Array.from({ length: spec.frames }, (_, k): Frame => ({ k, state: 'pending', attempts: [], requeues: 0 }));
+      const job: Job = { spec, status: 'queued', frames, events: [], subs: new Set(), banned: new Set() };
+      jobs.set(spec.job_id, job);
+      queue.push(job);
+      promote();
+      announceQueue();
+      return { job_id: spec.job_id, status: job.status, ...(job.status === 'queued' ? queueInfo(job) : {}) };
+    },
+
+    info(job_id: string): JobInfo | undefined {
+      const job = jobs.get(job_id);
+      if (!job) return undefined;
+      const done = job.frames.filter((f) => f.verdict);
+      return {
+        job_id,
+        scene: job.spec.scene,
+        status: job.status,
+        frames: job.spec.frames,
+        price: job.spec.price,
+        ...(job.status === 'queued' ? queueInfo(job) : {}),
+        verified: job.frames.filter((f) => f.state === 'verified').length,
+        verdicts: done.map((f) => ({ k: f.k, worker: f.verdict!.worker, verdict: f.verdict!.verdict })),
+      };
+    },
+
+    pause: (id: string) =>
+      control(id, ['running'], (job) => {
+        job.status = 'paused';
+        emit(job, { type: 'job_state', status: 'paused' });
+      }),
+
+    resume: (id: string) =>
+      control(id, ['paused'], (job) => {
+        job.status = 'running';
+        emit(job, { type: 'job_state', status: 'running' });
+        for (const slot of busy.values()) {
+          const a = slot.frame.attempts.at(-1);
+          if (slot.job === job && slot.frame.state === 'encrypted' && !slot.paying && a) guarded(slot, 'port_failed', () => settle(slot, a));
+        }
+        pump();
+      }),
+
+    /** tells every worker holding a frame of the job to stop; frames already being paid or verified finish */
+    cancel: (id: string) =>
+      control(id, ['queued', 'running', 'paused'], (job) => {
+        const wasQueued = job.status === 'queued';
+        stop(job);
+        if (wasQueued) queue.splice(queue.indexOf(job), 1);
+        finish(job, 'cancelled');
+      }),
+
+    workerConnected(w: WorkerId) {
+      connected.add(w);
+      pump();
+    },
+
+    /** a frame not yet encrypted goes back to the queue (no ban); one in payment or verification stays with the worker */
+    workerDisconnected(w: WorkerId) {
+      connected.delete(w);
+      const slot = busy.get(w);
+      if (slot && slot.frame.state === 'assigned') release(slot, 'disconnect');
+    },
+
+    /** frame_ready / frame_error from an authenticated worker; hello is the shell's business */
+    onWorkerMessage(w: WorkerId, msg: WorkerMessage) {
+      const slot = busy.get(w);
+      if (!slot || !slot.sent || msg.type === 'hello') return; // before `assign` went out the message is stale
+      if (msg.job_id !== slot.job.spec.job_id || msg.k !== slot.frame.k || slot.frame.state !== 'assigned') return;
+      if (msg.type === 'frame_error') {
+        log(`worker ${w} failed frame ${msg.k}: ${msg.error}`);
+        return release(slot, 'worker_error');
+      }
+      if (slot.ready) return;
+      slot.ready = true;
+      guarded(slot, 'port_failed', () => receive(slot, msg));
+    },
+
+    /** an attempt by its payment hash (for blob and refs by `?h=`) */
+    attempt(job_id: string, payment_hash: Hex): AttemptView | undefined {
+      for (const f of jobs.get(job_id)?.frames ?? [])
+        for (const a of f.attempts) if (a.payment_hash === payment_hash) return view(a);
+      return undefined;
+    },
+
+    /** the latest attempt of frame k (no `?h=`) */
+    latestAttempt(job_id: string, k: number): AttemptView | undefined {
+      const a = jobs.get(job_id)?.frames[k]?.attempts.at(-1);
+      return a && view(a);
+    },
+
+    /** whole history, then live events, in order; returns unsubscribe */
+    subscribe(job_id: string, fn: (e: JobEvent) => void): (() => void) | undefined {
+      const job = jobs.get(job_id);
+      if (!job) return undefined;
+      for (const e of job.events) fn(e);
+      job.subs.add(fn);
+      return () => void job.subs.delete(fn);
+    },
+
+    history: (job_id: string): JobEvent[] => [...(jobs.get(job_id)?.events ?? [])],
+
+    /** for events produced outside the core (balances) */
+    publish(job_id: string, draft: Draft) {
+      const job = jobs.get(job_id);
+      if (job) emit(job, draft);
+    },
+  };
+}
+
+export type Coordinator = ReturnType<typeof createCoordinator>;

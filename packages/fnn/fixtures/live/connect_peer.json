@@ -1,0 +1,17 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {
+    "address": "/ip4/127.0.0.1/tcp/18328/p2p/QmD1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1"
+  },
+  "response": null,
+  "more": [
+    {
+      "node": "hub",
+      "request": {
+        "address": "/ip4/127.0.0.1/tcp/18428/p2p/QmE1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1"
+      },
+      "response": null
+    }
+  ]
+}
