@@ -638,7 +638,7 @@ describe('/ws/jobs/:id', () => {
     // a raw client: it finishes the handshake and then never reads
     const raw = await new Promise<Socket>((res) => {
       const s = tcp(h.port, '127.0.0.1', () => {
-        s.write(`GET /ws/jobs/${job} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+        s.write(`GET /ws/jobs/${job} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.from('the sample nonce').toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
         res(s);
       });
       s.pause();
