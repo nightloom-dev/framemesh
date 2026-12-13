@@ -1,8 +1,10 @@
 // Синтетическая запись Replay с настоящими шифротекстами (PHASE0 §4, формат — ReplayManifest в protocol).
 // Запуск: npm run replay:synthetic -w apps/web. Детерминирована: seed, ключи/nonce из PRNG, ts от фиксированной даты.
+// ssim/tile_score/laplace_ratio честных кадров — из настоящего verifyFrame; verify_ms — из PRNG (8–15 мс).
+// Сгенерировано на Node v24.15.0: сжатие zlib в encodePng зависит от версии Node, на другой записи побайтно не совпадут.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import {
-  REF_WIDTH, bytesToHex, encodeAad, hexToBytes, encodePng, encryptFrame, invoiceDescription, sha256, toBase64,
+  REF_WIDTH, bytesToHex, encodeAad, hexToBytes, encodePng, encryptFrame, invoiceDescription, sha256, toBase64, fromBase64, verifyFrame,
 } from '@framemesh/protocol';
 import type {
   FrameMetrics, JobEvent, NetworkInfo, ReplayManifest, RgbaImage, Shannons, Verdict, WorkerId,
@@ -126,11 +128,16 @@ async function renderFrame(k: number, worker: WorkerId, start: number, attempt: 
   const render_ms = ms(1500, 2800);
   const encrypt_ms = ms(6, 14);
   const payment_ms = ms(90, 190);
-  const verify_ms = ms(30, 80);
+  const verify_ms = ms(8, 15);
   const tEnc = start + render_ms + encrypt_ms;
   const tPaid = tEnc + ms(40, 90) + payment_ms;
   const tVer = tPaid + verify_ms;
   const verdict: Verdict = rogue ? 'GCM_AUTH_FAIL' : 'PASS';
+  const { x, y, tile } = await tileFor(k, attempt);
+  const real = rogue ? null : await verifyFrame({
+    ct, nonce, aad, payment_hash, preimage, ref_png: fromBase64(refRefs[k]!), tile_png: fromBase64(tile), x, y,
+  });
+  if (real && real.verdict !== 'PASS') throw new Error(`k=${k}: честный кадр не прошёл verifyFrame: ${real.verdict}`);
 
   events.push({ type: 'frame_assigned', ts: start, k, worker });
   events.push({
@@ -143,12 +150,10 @@ async function renderFrame(k: number, worker: WorkerId, start: number, attempt: 
       ? { type: 'frame_verified', ts: tVer, k, ssim: null, tile_score: null, laplace_ratio: null, verify_ms, verdict }
       : {
           type: 'frame_verified', ts: tVer, k, verdict, verify_ms,
-          ssim: +between(0.94, 0.99).toFixed(4), tile_score: +between(0.9, 0.98).toFixed(4),
-          laplace_ratio: +between(0.85, 1.1).toFixed(4),
+          ssim: real!.ssim, tile_score: real!.tile_score, laplace_ratio: real!.laplace_ratio,
         },
   );
   metrics.push({ k, worker, render_ms, encrypt_ms, payment_ms, verify_ms, blob_bytes: ct.length, fee: FEE, verdict });
-  const { x, y, tile } = await tileFor(k, attempt);
   files.push([`blobs/${payment_hash}.bin`, ct]);
   files.push([`refs/${payment_hash}.json`, JSON.stringify({ k, x, y, ref_png: refRefs[k], tile_png: tile })]);
   if (rogue) {

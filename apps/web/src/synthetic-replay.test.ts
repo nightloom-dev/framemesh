@@ -25,7 +25,14 @@ describe('synthetic replay', () => {
       });
       const bad = enc.k === 5 && enc.worker === 'w2';
       expect(r.verdict, `k=${enc.k} ${enc.worker}`).toBe(bad ? 'GCM_AUTH_FAIL' : 'PASS');
-      expect(of('frame_verified').find((v) => v.k === enc.k && v.ts > enc.ts)!.verdict).toBe(r.verdict);
+      const ev = of('frame_verified').find((v) => v.k === enc.k && v.ts > enc.ts)!;
+      expect(ev.verdict).toBe(r.verdict);
+      if (!bad) {
+        for (const m of ['ssim', 'tile_score', 'laplace_ratio'] as const) {
+          expect(r[m]).not.toBeNull();
+          expect(Math.abs(ev[m]! - r[m]!), `k=${enc.k} ${m}`).toBeLessThan(1e-9);
+        }
+      }
       if (!bad) {
         // тайл — точный кроп расшифрованного кадра; эталон — той же пропорции
         const frame = await decodePng(r.png!);
