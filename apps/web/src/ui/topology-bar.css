@@ -1,3 +1,5 @@
-/* Topology: стили области; общие переменные темы — в ../styles.css */
-.topology-bar {
-}
+.topology-bar .nodes, .topology-bar .channels { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.topology-bar .node { display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.topology-bar .node[data-cut='true'] { border-color: var(--danger); color: var(--danger); }
+.topology-bar .channels li { font-size: 13px; }
+.topology-bar .muted { color: var(--muted); }

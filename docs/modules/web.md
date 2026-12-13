@@ -19,6 +19,9 @@
   (после перезагрузки подписка восстанавливается). Replay (`?mode=replay`): run = `?run=` или `default` из
   `/replay/index.json`; нет записи -> `error`, без падения; `?speed=` (0.1…100, по умолчанию 1, мусор -> 1) — множитель скорости Replay; `startReplay` проигрывает заново. Единственное место,
   где создаются реальные `fetch`/`WebSocket`. Смена источника сбрасывает `view`, `selectedK`, `error`.
+- `src/api.ts` — `postJson<T>(path, body?)` (POST /api, объект -> JSON, FormData -> multipart; ошибки API/сети -> `Error` с
+  читаемым текстом), `createJob`, `validateBlend`, `explorerTxUrl` (только https, tx hex).
+- `src/format.ts` — `formatCkb(shannons)`, `shortHex(hex)`; форматирование только отсюда.
 - `src/session-logic.ts` — чистые функции: `parseSessionQuery`, `resolveRun`, `replayBase`, `withJob`.
 - `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource`. `src/state/job.ts` — `jobReducer`, `JobView`.
 - Области (`src/ui/<Имя>.tsx` + `<имя>.css` рядом), каждая читает `useJobSession()`:
