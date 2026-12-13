@@ -54,7 +54,7 @@ let renderer: Renderer;
 let nodeOverride: Partial<Fnn>;
 let sock: FakeSocket;
 
-function make(opts: { backoff?: { initial: number; max: number } } = {}): void {
+function make(opts: { backoff?: { initial: number; max: number }; fetch?: typeof fetch } = {}): void {
   worker = createWorker({
     worker: 'w1', token: TOKEN, coordinatorUrl: base,
     fnn: new Proxy(node, { get: (t, p) => (nodeOverride as Record<string | symbol, unknown>)[p] ?? (t as never as Record<string | symbol, () => unknown>)[p]?.bind(t) }),
@@ -202,7 +202,8 @@ describe('worker', () => {
     sock.receive(assign());
     await waitSent(1);
     await worker.whenIdle();
-    expect(sock.sent).toEqual([{ type: 'frame_error', job_id: 'job_1', k: 0, error: 'node down' }]);
+    expect(sock.sent).toEqual([{ type: 'frame_error', job_id: 'job_1', k: 0, error: 'invoice failed: Error' }]);
+    expect(logs.join('\n')).not.toContain('node down');
     expect(uploads).toHaveLength(0);
   });
 
@@ -313,8 +314,122 @@ describe('worker', () => {
     expect(await decryptFrame(new Uint8Array(uploads[1]!.body), p2, h.nonce, h.aad)).not.toBeNull();
   });
 
+  it('a node error that echoes the key in base64 or as bytes never reaches frame_error or the log', async () => {
+    const seen: string[] = [];
+    nodeOverride = {
+      new_invoice: async (r) => {
+        const raw = Buffer.from(r.payment_preimage!.slice(2), 'hex');
+        seen.push(raw.toString('base64'), raw.toString('base64url'), [...raw].join(','));
+        throw Object.assign(new Error(`rejected ${seen.join(' | ')}`), { code: -32602 });
+      },
+    };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    expect(sock.sent[0]).toEqual({ type: 'frame_error', job_id: 'job_1', k: 0, error: 'invoice failed: -32602' });
+    const all = [...logs, JSON.stringify(sock.sent)].join('\n');
+    for (const v of seen) expect(all).not.toContain(v);
+    expect(logs.join('\n')).toContain('invoice failed: -32602');
+  });
+
+  it.each([
+    ['scene outside the contract', { scene: '../../x' }],
+    ['non-integer samples', { spp: 1.5 }],
+    ['zero samples', { spp: 0 }],
+    ['non-integer seed', { seed_k: 1.5 }],
+    ['negative seed', { seed_k: -1 }],
+    ['seed above 2^31-1', { seed_k: 2 ** 31 }],
+    ['resolution above the pixel limit', { res: { width: 1921, height: 1081 } }],
+    ['price of the wrong type', { price: '5' }],
+    ['price null', { price: null }],
+    ['price zero', { price: 0 }],
+  ])('refuses an assign with %s: one frame_error, nothing rendered or uploaded', async (_n, bad) => {
+    const spy = vi.fn(fakeRenderer.render);
+    renderer = { render: spy };
+    make();
+    await connect();
+    sock.receive({ ...assign(), ...bad });
+    await waitSent(1);
+    expect(sock.sent[0]).toMatchObject({ type: 'frame_error', job_id: 'job_1', k: 0 });
+    await flush();
+    expect(sock.sent).toHaveLength(1);
+    expect(spy).not.toHaveBeenCalled();
+    expect(uploads).toHaveLength(0);
+  });
+
+  it('an assign before the node id is known gets frame_error, not an aad with null', async () => {
+    nodeOverride = { node_info: () => new Promise(() => {}) };
+    make();
+    sock.open();
+    sock.receive(assign());
+    await waitSent(1);
+    expect(sock.sent[0]).toMatchObject({ type: 'frame_error', job_id: 'job_1', k: 0 });
+    expect(uploads).toHaveLength(0);
+  });
+
+  it('broken JSON, an array, a non-object and an unknown type are ignored without a reply', async () => {
+    make();
+    await connect();
+    for (const data of ['{nope', '[1,2]', '42', 'null', JSON.stringify({ type: 'dance' }), JSON.stringify({ type: 'assign', job_id: '../x', k: 0 })]) {
+      sock.dispatchEvent(new MessageEvent('message', { data }));
+    }
+    await flush();
+    expect(sock.sent).toEqual([]);
+    sock.receive(assign()); // still alive
+    await waitSent(1);
+    expect(sock.sent[0]!.type).toBe('frame_ready');
+  });
+
+  it('cancel arriving between the answer to PUT and frame_ready: nothing is sent', async () => {
+    const f = (async () => {
+      sock.receive({ type: 'cancel', job_id: 'job_1' });
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
+    make({ fetch: f });
+    await connect();
+    sock.receive(assign());
+    await worker.whenIdle();
+    await flush();
+    expect(sock.sent).toEqual([]);
+  });
+
   describe('reconnect (fake timers)', () => {
     beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+
+    it('the backoff starts over after a successful hello', async () => {
+      make({ backoff: { initial: 100, max: 1000 } });
+      await vi.advanceTimersByTimeAsync(0);
+      sock.serverClose(); // waits 100
+      await vi.advanceTimersByTimeAsync(100);
+      FakeSocket.instances[1]!.serverClose(); // waits 200
+      await vi.advanceTimersByTimeAsync(200);
+      sock = FakeSocket.instances[2]!;
+      await connect(); // hello sent: the delay is back to 100
+      sock.serverClose();
+      await vi.advanceTimersByTimeAsync(99);
+      expect(FakeSocket.instances).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(FakeSocket.instances).toHaveLength(4);
+    });
+
+    it('rogue mode is dropped when the socket closes: the next connection renders honestly', async () => {
+      make({ backoff: { initial: 100, max: 100 } });
+      await vi.advanceTimersByTimeAsync(0);
+      await connect();
+      sock.receive({ type: 'rogue', mode: 'wrong_key' });
+      sock.serverClose();
+      await vi.advanceTimersByTimeAsync(100);
+      sock = FakeSocket.instances[1]!;
+      await connect();
+      sock.receive(assign());
+      await waitSent(1);
+      const m = sock.sent[0] as Extract<WorkerMessage, { type: 'frame_ready' }>;
+      const pay = await artist.send_payment({ invoice: m.invoice, max_fee_amount: 1_000_000 });
+      net.settle(pay.payment_hash);
+      const preimage = paidPreimage(await artist.get_payment(pay.payment_hash));
+      expect(await decryptFrame(new Uint8Array(uploads[0]!.body), preimage, m.nonce, m.aad)).not.toBeNull();
+    });
 
     it('reconnects with capped backoff and says hello again', async () => {
       make({ backoff: { initial: 100, max: 250 } });

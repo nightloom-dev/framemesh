@@ -1,16 +1,21 @@
 import { createFnn } from '@framemesh/fnn';
 import { loadConfig } from './config.ts';
-import { fakeRenderer } from './renderer.ts';
+import { assertBlender, createBlenderRenderer } from './blender.ts';
 import { createWorker } from './worker.ts';
 
 // Entry point: `node src/main.ts`. Importing this file (tests) starts nothing.
-// fakeRenderer until the Blender runner task lands.
 if (import.meta.main) {
   const config = loadConfig();
+  assertBlender(config.blenderBin);
   const worker = createWorker({
     ...config,
     fnn: createFnn(config.fnnRpc),
-    renderer: fakeRenderer,
+    renderer: createBlenderRenderer({
+      bin: config.blenderBin,
+      scenesDir: config.scenesDir,
+      coordinatorUrl: config.coordinatorUrl,
+      token: config.token,
+    }),
     log: (line) => console.log(`[worker ${config.worker}] ${line}`),
   });
   worker.start();

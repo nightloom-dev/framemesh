@@ -1,10 +1,12 @@
 import { bytesToHex, hexToBytes, sha256 } from '@framemesh/protocol';
 import type { Hex } from '@framemesh/protocol';
 import { encodeNewInvoice, encodeSendPayment } from './codec.ts';
+import { CHANNEL_MIN_FUNDING_SHANNONS } from './client.ts';
 import { FnnRpcError } from './errors.ts';
 import { readHash, readSafeInt } from './hex.ts';
+import { peerIdOf } from './peerid.ts';
 import type {
-  Channel, ConnectPeerReq, Currency, Fnn, Invoice, ListChannelsReq, NewInvoiceReq, NodeInfo, Payment, Peer,
+  Channel, ConnectPeerReq, Currency, Fnn, Invoice, ListChannelsReq, NewInvoiceReq, NodeInfo, OpenChannelReq, Payment, Peer,
   SendPaymentReq, UpdateChannelReq,
 } from './types.ts';
 
@@ -13,7 +15,11 @@ import type {
 // when it settles: payer -(amount + fee), hop +fee, payee +amount.
 
 interface Side { node: string; balance: number; held: number; fee_ppm: number }
-interface FakeChannel { id: Hex; outpoint: Hex; a: Side; b: Side; enabled: boolean }
+type ChannelState = 'ChannelReady' | 'NegotiatingFunding' | 'Closed';
+/** `a` is the opener when the channel came from `open_channel`; `outpoint` is null until the channel is funded. */
+interface FakeChannel {
+  id: Hex; outpoint: Hex | null; a: Side; b: Side; enabled: boolean; state: ChannelState; funding: number;
+}
 interface Session {
   payment: Payment; payer: string; payee: string; amount: number; preimage: Hex;
   holds: { side: Side; n: number }[]; moves: { from: Side; to: Side; n: number }[];
@@ -27,12 +33,18 @@ const rpcError = (msg: string): never => { throw new FnnRpcError(-32000, msg); }
 const involves = (c: FakeChannel, n: string): boolean => c.a.node === n || c.b.node === n;
 const side = (c: FakeChannel, node: string): Side => (c.a.node === node ? c.a : c.b);
 const free = (s: Side): number => s.balance - s.held;
+const CHANNEL_RESERVE = CHANNEL_MIN_FUNDING_SHANNONS; // live: the opener's funding includes ~100 CKB reserve
+const ADDR_RE = /^\/ip4\/\d{1,3}(?:\.\d{1,3}){3}\/tcp\/\d{1,5}\/p2p\/([1-9A-HJ-NP-Za-km-z]+)$/;
 
 export interface FakeOptions {
   /** The first `get_payment` of an in-flight payment settles it to Success. */
   autoSettle?: boolean;
   /** Clock in ms; defaults to `Date.now`, so vitest fake timers move it. */
   now?: () => number;
+  /** `open_channel` leaves a `Closed` record (funding aborted, live/list_channels.json) instead of a negotiating channel. */
+  failOpens?: boolean;
+  /** A dial shows up in `list_peers` (and allows `open_channel`) only after `FakeFnn.connectPending()`, as the live dial is queued. */
+  deferConnections?: boolean;
 }
 
 export class FakeFnn {
@@ -42,12 +54,13 @@ export class FakeFnn {
   readonly sessions = new Map<Hex, Session>();
   readonly opts: FakeOptions;
   seq = 1;
+  readonly #pending: [FakeNode, FakeNode][] = [];
   constructor(opts: FakeOptions = {}) { this.opts = opts; }
   now(): number { return (this.opts.now ?? Date.now)(); }
 
   /** Add a node; its handle is the typed client interface. `fee_ppm` is what it charges for forwarding. */
-  addNode(name: string, o: { fee_ppm?: number; currency?: Currency } = {}): Fnn {
-    const node = new FakeNode(this, name, hexOf(this.seq++, 33), o.fee_ppm ?? 1000, o.currency ?? 'Fibt');
+  addNode(name: string, o: { fee_ppm?: number; currency?: Currency; addresses?: string[]; unreachable?: boolean } = {}): Fnn {
+    const node = new FakeNode(this, name, hexOf(this.seq++, 33), o.fee_ppm ?? 1000, o.currency ?? 'Fibt', o.addresses ?? [], o.unreachable === true);
     this.nodes.set(name, node);
     return node;
   }
@@ -63,11 +76,35 @@ export class FakeFnn {
       outpoint: `${hexOf(this.seq++, 32)}00000000`, // tx hash ‖ index (u32 LE)
       a: { node: a, balance: bal.a, held: 0, fee_ppm: na.fee_ppm },
       b: { node: b, balance: bal.b, held: 0, fee_ppm: nb.fee_ppm },
-      enabled: true,
+      enabled: true, state: 'ChannelReady', funding: bal.a + bal.b,
     };
     this.channels.push(ch);
     na.peers.add(b); nb.peers.add(a);
     return ch.id;
+  }
+
+  /**
+   * Test control: the negotiating channel `temporary_channel_id` (from `open_channel`) becomes ready, like the node
+   * does once the funding transaction is confirmed. It gets a final id and an outpoint (tx hash ‖ index LE);
+   * the opener's balance is the funding minus its reserve (docs/modules/fnn.md). Returns the final channel id.
+   */
+  markReady(temporary_channel_id: Hex, o: { channel_id?: Hex; outpoint?: Hex } = {}): Hex {
+    const ch = this.channels.find((c) => c.id === temporary_channel_id && c.state === 'NegotiatingFunding')
+      ?? rpcError('fake: no negotiating channel with this id');
+    ch.id = o.channel_id ?? hexOf(this.seq++, 32);
+    ch.outpoint = o.outpoint ?? `${hexOf(this.seq++, 32)}00000000`;
+    ch.a.balance = ch.funding - CHANNEL_RESERVE;
+    ch.state = 'ChannelReady';
+    return ch.id;
+  }
+
+  /** Test control: every queued dial (see `deferConnections`) is established. */
+  connectPending(): void {
+    for (const [a, b] of this.#pending.splice(0)) a.link(b);
+  }
+  /** Used by nodes: a dial that is established now or queued. */
+  dial(a: FakeNode, b: FakeNode): void {
+    if (this.opts.deferConnections) this.#pending.push([a, b]); else a.link(b);
   }
 
   /** Spendable balance (not held by in-flight payments) of `name` in channel `id`. */
@@ -111,42 +148,93 @@ class FakeNode implements Fnn {
   readonly id: Hex;
   readonly fee_ppm: number;
   readonly currency: Currency;
-  constructor(net: FakeFnn, name: string, id: Hex, fee_ppm: number, currency: Currency) {
+  readonly addresses: string[];
+  readonly peerId: string;
+  readonly unreachable: boolean;
+  /** Nodes whose address this node has learnt (it dialled them by address, or they are connected). */
+  readonly known = new Set<string>();
+  constructor(net: FakeFnn, name: string, id: Hex, fee_ppm: number, currency: Currency, addresses: string[], unreachable: boolean) {
+    this.unreachable = unreachable;
     this.net = net; this.name = name; this.id = id; this.fee_ppm = fee_ppm; this.currency = currency;
+    this.addresses = addresses; this.peerId = peerIdOf(id);
   }
+  #address(): string { return `/ip4/127.0.0.1/tcp/8228/p2p/${this.peerId}`; }
 
   #mine(): FakeChannel[] { return this.net.channels.filter((c) => involves(c, this.name)); }
 
   async node_info(): Promise<NodeInfo> {
     return {
-      version: '0.10.1-fake', node_id: this.id, addresses: [`/ip4/127.0.0.1/tcp/8228/p2p/fake-${this.name}`],
+      version: '0.10.1-fake', node_id: this.id, addresses: [...this.addresses], // empty on a live node (live/node_info.json)
       chain_hash: hexOf(0, 32), tlc_fee_proportional_millionths: this.fee_ppm,
-      channel_count: this.#mine().length, peers_count: this.peers.size,
+      channel_count: this.#listed({}).length, peers_count: this.peers.size,
     };
   }
-  async connect_peer(r: ConnectPeerReq): Promise<void> {
-    const other = [...this.net.nodes.values()].find((n) => n.id === r.node_id) ?? rpcError('fake: unknown peer');
+  link(other: FakeNode): void {
     this.peers.add(other.name); other.peers.add(this.name);
+    this.known.add(other.name); other.known.add(this.name);
+  }
+  /**
+   * Like the live node: returns when the dial is queued, and a dial that cannot succeed (unknown or unreachable peer id)
+   * resolves too, without a connection. Live needs the address form `/ip4/<ip>/tcp/<port>/p2p/<PeerId>`
+   * (live/connect_peer.json); the node announces no address itself, so a node-id-only dial works only for a peer
+   * whose address is already known.
+   */
+  async connect_peer(r: ConnectPeerReq): Promise<void> {
+    const peerId = r.address === undefined ? undefined : (ADDR_RE.exec(r.address)?.[1] ?? rpcError('fake: bad address'));
+    const other = [...this.net.nodes.values()].find((n) => (peerId === undefined ? n.id === r.node_id : n.peerId === peerId));
+    if (peerId === undefined && !(other && this.known.has(other.name))) rpcError('fake: no address known for this peer');
+    if (!other || other.unreachable) return;
+    if (other === this) rpcError('fake: cannot connect to self');
+    this.known.add(other.name);
+    this.net.dial(this, other);
   }
   async list_peers(): Promise<Peer[]> {
-    return [...this.peers].map((n) => ({ node_id: this.net.nodes.get(n)!.id, address: `/ip4/127.0.0.1/tcp/8228/p2p/fake-${n}` }));
+    return [...this.peers].map((n) => ({ node_id: this.net.nodes.get(n)!.id, address: this.net.nodes.get(n)!.#address() }));
   }
-  async open_channel(): Promise<{ temporary_channel_id: Hex }> {
-    return rpcError('fake: use FakeFnn.addChannel to set channels up');
+  /** Like the node: answers with a temporary id at once, the channel negotiates until `FakeFnn.markReady`. */
+  async open_channel(r: OpenChannelReq): Promise<{ temporary_channel_id: Hex }> {
+    const other = [...this.net.nodes.values()].find((n) => n.id === r.node_id) ?? rpcError('fake: unknown peer');
+    if (!this.peers.has(other.name)) rpcError('fake: peer is not connected');
+    if (r.funding_amount < CHANNEL_MIN_FUNDING_SHANNONS) rpcError('fake: funding amount is below the minimum');
+    const mine: Side = { node: this.name, balance: 0, held: 0, fee_ppm: r.tlc_fee_proportional_millionths ?? this.fee_ppm };
+    const theirs: Side = { node: other.name, balance: 0, held: 0, fee_ppm: other.fee_ppm };
+    const failed = this.net.opts.failOpens === true;
+    const id = hexOf(this.net.seq++, 32);
+    this.net.channels.push({
+      id, outpoint: null, a: mine, b: theirs, enabled: !failed, state: failed ? 'Closed' : 'NegotiatingFunding',
+      funding: r.funding_amount,
+    });
+    return { temporary_channel_id: id };
   }
   async accept_channel(): Promise<{ channel_id: Hex }> {
-    return rpcError('fake: use FakeFnn.addChannel to set channels up');
+    return rpcError('fake: channels of at least the minimum funding are accepted by the node on its own');
+  }
+  /**
+   * Visible set per the live answers (live/list_channels.json, docs/modules/fnn.md); `opener` is node `a`. The acceptor
+   * side models only a request that is never accepted (it stays pending on the acceptor; the fake has no auto-accept).
+   */
+  #listed(r: ListChannelsReq): FakeChannel[] {
+    if (r.only_pending && r.include_closed) rpcError('only_pending and include_closed are mutually exclusive');
+    return this.#mine().filter((c) => {
+      if (c.state === 'ChannelReady') return !r.only_pending;
+      if (c.state === 'NegotiatingFunding') return c.a.node === this.name || r.only_pending === true;
+      return c.a.node === this.name && r.only_pending === true; // a failed open is the opener's record; the node lists it only with only_pending
+    });
   }
   async list_channels(r: ListChannelsReq = {}): Promise<Channel[]> {
-    return this.#mine().flatMap((c) => {
+    return this.#listed(r).flatMap((c) => {
       const me = side(c, this.name), them = c.a.node === this.name ? c.b : c.a;
       const peer = this.net.nodes.get(them.node)!;
       if (r.node_id && r.node_id !== peer.id) return [];
+      const ready = c.state === 'ChannelReady', closed = c.state === 'Closed';
+      // Records of aborted opens, live/list_channels.json: local_balance is the funding, not public, fee 0.
       return [{
-        channel_id: c.id, peer_node_id: peer.id, is_public: true, enabled: c.enabled, channel_outpoint: c.outpoint,
-        funding_tx: `0x${c.outpoint.slice(2, 66)}` as Hex, state: 'ChannelReady', local_balance: free(me),
-        remote_balance: free(them), offered_tlc_balance: me.held, received_tlc_balance: them.held,
-        tlc_fee_proportional_millionths: me.fee_ppm,
+        channel_id: c.id, peer_node_id: peer.id, is_public: !closed, channel_outpoint: c.outpoint,
+        enabled: ready ? c.enabled : c.state === 'NegotiatingFunding' && c.a.node === this.name, // live: acceptor's request is disabled
+        funding_tx: c.outpoint === null ? null : `0x${c.outpoint.slice(2, 66)}` as Hex, state: c.state,
+        local_balance: ready ? free(me) : closed ? c.funding : 0, remote_balance: ready ? free(them) : 0,
+        offered_tlc_balance: me.held, received_tlc_balance: them.held,
+        tlc_fee_proportional_millionths: closed ? 0 : me.fee_ppm,
       }];
     });
   }
@@ -170,6 +258,7 @@ class FakeNode implements Fnn {
     const invoice: Invoice = {
       invoice_address, payment_hash, amount: r.amount, currency: r.currency, description: r.description ?? null,
       hash_algorithm: algo, payee_node_id: this.id, expiry_seconds: r.expiry_seconds ?? null,
+      created_at_ms: this.net.now(), signed: true,
     };
     this.net.invoices.set(invoice_address, { invoice, payee: this.name, preimage, created_at: this.net.now() });
     return { ...invoice };
@@ -208,7 +297,7 @@ class FakeNode implements Fnn {
     const rate = wire.max_fee_rate === undefined ? DEFAULT_MAX_FEE_RATE : readSafeInt(wire.max_fee_rate, 'max_fee_rate');
     const limit = Math.min(r.max_fee_amount, ceilDiv(amount * rate, 1000));
     const hold = (s: Side, n: number) => { s.held += n; session.holds.push({ side: s, n }); };
-    const live = (a: string, b: string) => net.channels.find((c) => c.enabled && involves(c, a) && involves(c, b));
+    const live = (a: string, b: string) => net.channels.find((c) => c.enabled && c.state === 'ChannelReady' && involves(c, a) && involves(c, b));
 
     if (inv.payee === this.name) failWith('allow_self_payment is not enabled, can not pay to self');
     const direct = live(this.name, inv.payee);

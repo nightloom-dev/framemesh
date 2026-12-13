@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { bytesToHex, encodeAad, encryptFrame, invoiceDescription } from '@framemesh/protocol';
+import { DEMO_SCENES, MAX_FRAME_PIXELS, bytesToHex, encodeAad, encryptFrame, invoiceDescription } from '@framemesh/protocol';
 import type { AssignMessage, Hex, RogueMode, Shannons, WorkerId, WorkerMessage } from '@framemesh/protocol';
 import type { Fnn } from '@framemesh/fnn';
 import type { Renderer } from './renderer.ts';
@@ -34,15 +34,32 @@ interface Run { job_id: string; k: number; ac: AbortController }
 
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ROGUE: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
-const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-function parseAssign(m: Record<string, unknown>): AssignMessage | null {
-  const { job_id, k, seed_k, spp, res } = m;
+const MAX_SEED = 0x7fffffff; // Cycles seed is a signed 32-bit int
+const inRange = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** `null`: not even answerable (no usable job id and frame index). `error`: answer with frame_error, render nothing. */
+function parseAssign(m: Record<string, unknown>): { a: AssignMessage; price?: Shannons; error?: string } | null {
+  const { job_id, k, seed_k, spp, res, scene, price } = m;
+  if (typeof job_id !== 'string' || !JOB_ID.test(job_id) || !inRange(k, 0, Number.MAX_SAFE_INTEGER)) return null;
+  const a = m as unknown as AssignMessage;
   const r = res as Record<string, unknown> | null;
-  const ok = typeof job_id === 'string' && JOB_ID.test(job_id) && Number.isInteger(k) && (k as number) >= 0 &&
-    num(seed_k) && num(spp) && typeof r === 'object' && r !== null &&
-    Number.isInteger(r.width) && Number.isInteger(r.height) && (r.width as number) > 0 && (r.height as number) > 0;
-  return ok ? (m as unknown as AssignMessage) : null;
+  const bad = (what: string) => ({ a, error: `bad assign: ${what}` });
+  if (typeof scene !== 'string' || (scene !== 'upload' && !DEMO_SCENES.some((s) => s.scene_id === scene))) return bad('scene');
+  if (!inRange(seed_k, 0, MAX_SEED)) return bad('seed');
+  if (!inRange(spp, 1, Number.MAX_SAFE_INTEGER)) return bad('samples');
+  if (typeof r !== 'object' || r === null || !inRange(r.width, 1, MAX_FRAME_PIXELS) || !inRange(r.height, 1, MAX_FRAME_PIXELS) ||
+      (r.width as number) * (r.height as number) > MAX_FRAME_PIXELS) return bad('resolution');
+  if (price !== undefined && !inRange(price, 1, Number.MAX_SAFE_INTEGER)) return bad('price');
+  return { a, price: price as Shannons | undefined };
+}
+
+/** A node error reduced to its name or code: the node's own text may echo the request, and so the key. */
+function nodeErrorLabel(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code;
+  const raw = typeof code === 'string' || typeof code === 'number' ? String(code) : e instanceof Error ? e.name : 'unknown';
+  return raw.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown';
 }
 
 export function createWorker(o: WorkerOptions): Worker {
@@ -97,6 +114,7 @@ export function createWorker(o: WorkerOptions): Worker {
   function onClose(ws: WebSocket): void {
     if (socket !== ws) return;
     socket = null;
+    rogue = null; // the coordinator sends the mode again after hello
     abortCurrent(); // the coordinator re-queues the frame
     if (stopped) return;
     log(`socket closed, reconnecting in ${delay} ms`);
@@ -111,21 +129,28 @@ export function createWorker(o: WorkerOptions): Worker {
     } catch {
       return log('ignored a non-JSON message');
     }
-    if (typeof m !== 'object' || m === null) return log('ignored a malformed message');
+    if (typeof m !== 'object' || m === null || Array.isArray(m)) return log('ignored a malformed message');
     if (m.type === 'assign') {
-      const a = parseAssign(m);
-      if (!a) return log('ignored a malformed assign');
+      const p = parseAssign(m);
+      if (!p) return log('ignored a malformed assign');
+      const { a } = p;
+      const refuse = p.error ?? (nodeId ? null : 'worker not ready: node id unknown');
+      if (refuse) {
+        log(`assign ${a.job_id}:${a.k} refused: ${refuse}`);
+        send(ws, { type: 'frame_error', job_id: a.job_id, k: a.k, error: refuse });
+        return;
+      }
       if (current) {
         send(ws, { type: 'frame_error', job_id: a.job_id, k: a.k, error: 'worker busy: a frame is already in progress' });
         return;
       }
       const run: Run = { job_id: a.job_id, k: a.k, ac: new AbortController() };
       current = run;
-      const p = runFrame(ws, a, run).finally(() => {
-        runs.delete(p);
+      const p2 = runFrame(ws, a, run, p.price ?? o.price).finally(() => {
+        runs.delete(p2);
         if (current === run) current = null;
       });
-      runs.add(p);
+      runs.add(p2);
     } else if (m.type === 'cancel') {
       if (current && current.job_id === m.job_id) {
         log(`cancel ${current.job_id}`);
@@ -138,13 +163,11 @@ export function createWorker(o: WorkerOptions): Worker {
     }
   }
 
-  async function runFrame(ws: WebSocket, a: AssignMessage, { ac }: Run): Promise<void> {
+  async function runFrame(ws: WebSocket, a: AssignMessage, { ac }: Run, amount: Shannons): Promise<void> {
     const { signal } = ac;
     const secrets: string[] = [];
     const scrub = (s: string): string =>
       secrets.reduce((acc, h) => acc.replace(new RegExp(h, 'gi'), '[redacted]'), s);
-    const price = (a as { price?: unknown }).price;
-    const amount = typeof price === 'number' && Number.isSafeInteger(price) && price > 0 ? price : o.price;
     try {
       log(`assign ${a.job_id}:${a.k}`);
       const { png, wrongKey } = await produceFrame(rogue, a, (req) => o.renderer.render(req, signal));
@@ -161,13 +184,17 @@ export function createWorker(o: WorkerOptions): Worker {
       secrets.push(enc.key.slice(2));
       signal.throwIfAborted();
 
-      const invoice = await o.fnn.new_invoice({
-        amount,
-        currency: 'Fibt',
-        payment_preimage: preimage,
-        hash_algorithm: 'sha256',
-        description: invoiceDescription(a.job_id, a.k),
-      });
+      const invoice = await o.fnn
+        .new_invoice({
+          amount,
+          currency: 'Fibt',
+          payment_preimage: preimage,
+          hash_algorithm: 'sha256',
+          description: invoiceDescription(a.job_id, a.k),
+        })
+        .catch((e: unknown) => {
+          throw new Error(`invoice failed: ${nodeErrorLabel(e)}`);
+        });
       signal.throwIfAborted();
 
       const res = await doFetch(`${base}/api/frames/${encodeURIComponent(a.job_id)}/${a.k}`, {
