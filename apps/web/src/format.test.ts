@@ -1,0 +1,16 @@
+import { expect, test } from 'vitest';
+import { formatCkb, shortHex } from './format.ts';
+
+test('formatCkb: целые shannon без потери точности', () => {
+  expect(formatCkb(15_000_000)).toBe('0.15');
+  expect(formatCkb(100_000_000)).toBe('1.00');
+  expect(formatCkb(99_984_985_000)).toBe('999.84985');
+  expect(formatCkb(1)).toBe('0.00000001');
+  expect(formatCkb(0)).toBe('0.00');
+  expect(formatCkb(-15_750_000)).toBe('-0.1575');
+});
+
+test('shortHex: сокращает длинное, короткое не трогает', () => {
+  expect(shortHex('0x02ab34cd56ef78909f3c')).toBe('0x02ab…9f3c');
+  expect(shortHex('0x02ab')).toBe('0x02ab');
+});
