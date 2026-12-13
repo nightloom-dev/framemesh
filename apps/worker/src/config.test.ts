@@ -4,15 +4,18 @@ import { loadConfig } from './config.ts';
 const ok = {
   WORKER_ID: 'w2', WORKER_TOKEN: 'test-token', COORDINATOR_URL: 'http://127.0.0.1:1',
   FNN_W2_RPC: 'http://node:8227', PRICE_PER_FRAME_SHANNONS: '15000000',
+  BLENDER_BIN: '/opt/blender/blender',
 };
 
 describe('loadConfig', () => {
   it('reads the worker config, picking the node RPC by worker id', () => {
     expect(loadConfig(ok)).toEqual({
       worker: 'w2', token: 'test-token', coordinatorUrl: 'http://127.0.0.1:1', fnnRpc: 'http://node:8227', price: 15_000_000,
+      blenderBin: '/opt/blender/blender', scenesDir: '/opt/framemesh/scenes',
     });
+    expect(loadConfig({ ...ok, SCENES_DIR: '/s' }).scenesDir).toBe('/s');
   });
-  it.each(['WORKER_ID', 'WORKER_TOKEN', 'COORDINATOR_URL', 'FNN_W2_RPC', 'PRICE_PER_FRAME_SHANNONS'])(
+  it.each(['WORKER_ID', 'WORKER_TOKEN', 'COORDINATOR_URL', 'FNN_W2_RPC', 'PRICE_PER_FRAME_SHANNONS', 'BLENDER_BIN'])(
     'names the missing variable %s',
     (name) => {
       expect(() => loadConfig({ ...ok, [name]: '' })).toThrow(name);
