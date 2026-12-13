@@ -43,7 +43,8 @@ a { color: var(--accent); text-decoration: none; }
       'topology topology'
       'scene    controls'
       'timeline inspector'
-      'payments rogue';
+      'payments rogue'
+      'output   output';
   }
   .area-topology-bar { grid-area: topology; }
   .area-scene-picker { grid-area: scene; }
@@ -52,6 +53,7 @@ a { color: var(--accent); text-decoration: none; }
   .area-inspector { grid-area: inspector; }
   .area-payment-log { grid-area: payments; }
   .area-rogue-panel { grid-area: rogue; }
+  .area-job-output { grid-area: output; }
 }
 .panel { min-width: 0; min-height: 80px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
 .panel h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
