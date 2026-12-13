@@ -32,7 +32,7 @@ description: Нарезать ТЗ на вехи (вертикальные ср�
 ```bash
 E=$(bd create "M<n>: <суть>" -t epic --silent)
 G1=$(bd create "M<n>: апрув naezo" -t gate -l machine:naezo --silent)
-G2=$(bd create "M<n>: апрув artem" -t gate -l machine:artem --silent)
+G2=$(bd create "M<n>: апрув unwinned" -t gate -l machine:unwinned --silent)
 GD=$(bd create "M<n>: общая демо" -t gate --silent)
 bd dep add $GD $G1 && bd dep add $GD $G2
 ```

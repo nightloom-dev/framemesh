@@ -63,9 +63,9 @@ CKB, Replay — запись.
 
 - naezo (~59 агент-часов): `root`, `protocol` (контракт), `web`, `addon`, `scenes`, `acceptance`
   (живой e2e, Playwright, `metrics.ts`, экспорт Replay).
-- artem (~57): `fnn` (клиент и пробы), `coordinator` (включая artist-agent и L1), `worker`, `infra`
+- unwinned (~57): `fnn` (клиент и пробы), `coordinator` (включая artist-agent и L1), `worker`, `infra`
   (compose, ноды, каналы, Stake Cells, ребаланс).
-- Контракт — `packages/protocol`: владелец naezo, правка экспортов — только с approve artem.
+- Контракт — `packages/protocol`: владелец naezo, правка экспортов — только с approve unwinned.
 
 ## Главные риски (§13)
 

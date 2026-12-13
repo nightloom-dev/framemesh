@@ -8,7 +8,7 @@ web          naezo  apps/web/
 addon        naezo  addon/
 scenes       naezo  scenes/
 acceptance   naezo  scripts/verify-e2e.ts scripts/metrics.ts scripts/export-replay.ts
-fnn          artem  packages/fnn/
-coordinator  artem  apps/coordinator/
-worker       artem  apps/worker/
-infra        artem  infra/ scripts/setup-channels.ts scripts/register-workers.ts scripts/rebalance.ts
+fnn          unwinned  packages/fnn/
+coordinator  unwinned  apps/coordinator/
+worker       unwinned  apps/worker/
+infra        unwinned  infra/ scripts/setup-channels.ts scripts/register-workers.ts scripts/rebalance.ts

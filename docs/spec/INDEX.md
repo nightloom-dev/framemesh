@@ -2,7 +2,7 @@
 
 > Карточка задачи ссылается на раздел строкой `read: docs/spec/SPEC.md#4.3` (подраздел) или `#4.` (весь
 > раздел, с точкой). Модули — по `OWNERS` (PHASE0 §1): naezo — `root`, `protocol`, `web`, `addon`, `scenes`,
-> `acceptance`; artem — `fnn`, `coordinator`, `worker`, `infra`. «все» — читают все модули.
+> `acceptance`; unwinned — `fnn`, `coordinator`, `worker`, `infra`. «все» — читают все модули.
 > Расхождения источников — `CONFLICTS.md#R-<n>`, сценарии — `ACCEPTANCE.md#AC-<n>`.
 
 ## Разделы
