@@ -6,10 +6,15 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "start": "node src/main.ts"
   },
   "dependencies": {
     "@framemesh/fnn": "*",
-    "@framemesh/protocol": "*"
+    "@framemesh/protocol": "*",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }

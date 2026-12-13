@@ -3,6 +3,8 @@
 `apps/coordinator` (`@framemesh/coordinator`): чистая логика без сети и таймеров. Экспорт:
 `createCoordinator(ports, opts)` и типы портов. HTTP/WS, платёжный агент, эталоны, CB, Replay, L1 оборачивают ядро.
 
+Сетевая оболочка (HTTP, сокеты, blob, точка входа) — в [coordinator-http.md](coordinator-http.md).
+
 ## API ядра
 
 `submit(spec)`, `info(id)`, `pause/resume/cancel(id)` → `{ok, value}` или `{ok:false, error: not_found|bad_state}`,
