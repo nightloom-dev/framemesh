@@ -20,7 +20,7 @@ import type {
 const job_id = 'job-demo-1';
 const k = 3;
 const node_id = `0x02${'ab'.repeat(32)}` as const; // w1, 33 байта
-const payment_hash = `0x${'11'.repeat(32)}` as const;
+const payment_hash = '0x9f72ea0cf49536e3c66c787f705186df9a4378083753ae9536d65b3ad7fcddc4'; // SHA-256(preimage)
 const preimage = `0x${'22'.repeat(32)}` as const;
 const nonce = `0x${'33'.repeat(12)}` as const;
 const tx_hash = `0x${'44'.repeat(32)}` as const;
@@ -32,6 +32,8 @@ const network = {
     { role: 'artist', node_id: `0x02${'a1'.repeat(32)}` },
     { role: 'hub', node_id: `0x02${'b2'.repeat(32)}` },
     { role: 'w1', node_id },
+    { role: 'w2', node_id: `0x02${'c2'.repeat(32)}` },
+    { role: 'w3', node_id: `0x02${'c3'.repeat(32)}` },
   ],
   channels: [
     {
@@ -40,13 +42,24 @@ const network = {
       to: 'hub',
       funding_tx: tx_hash,
       capacity: 100_000_000_000,
-      local_balance: 99_985_000_000,
-      remote_balance: 15_000_000,
+      local_balance: 99_984_985_000, // минус цена кадра и комиссия
+      remote_balance: 15_015_000,
       fee_ppm: 1000,
       ready: true,
     },
+    ...(['w1', 'w2', 'w3'] as const).map((to, i) => ({
+      channel_id: `0x${`6${i + 1}`.repeat(32)}` as const,
+      from: 'hub' as const,
+      to,
+      funding_tx: tx_hash,
+      capacity: 10_000_000_000,
+      local_balance: to === 'w1' ? 9_985_000_000 : 10_000_000_000,
+      remote_balance: to === 'w1' ? 15_000_000 : 0,
+      fee_ppm: 1000,
+      ready: true,
+    })),
   ],
-  hub_peers: [node_id],
+  hub_peers: [node_id, `0x02${'c2'.repeat(32)}`, `0x02${'c3'.repeat(32)}`],
   explorer_tx_url: 'https://pudge.explorer.nervos.org/transaction/{tx}',
 } satisfies NetworkInfo;
 
@@ -110,8 +123,8 @@ export const fixtures = {
     balances: {
       type: 'balances',
       ts: 1_765_000_003_100,
-      artist: 99_985_000_000,
-      hub: 99_985_000_000,
+      artist: 99_984_985_000,
+      hub: 30_000_015_000, // 15_015_000 в канале Artist→Hub + 3 канала Hub→Wi
       workers: { w1: 15_000_000, w2: 0, w3: 0 },
     },
     job_done: { type: 'job_done', ts: 1_765_000_009_000 },
