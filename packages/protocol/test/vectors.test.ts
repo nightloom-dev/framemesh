@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { crop, toGray } from '../src/image.ts';
 import { ssim } from '../src/ssim.ts';
-import { TILE_SIZE, decodePng, encodeAad, encryptFrame, hexToBytes, sha256, verifyFrame } from '../src/index.ts';
+import { DEFAULT_THRESHOLDS, TILE_SIZE, decodePng, encodeAad, encryptFrame, hexToBytes, sha256, verifyFrame } from '../src/index.ts';
 import type { Hex, Verdict } from '../src/index.ts';
 
 // Векторы — make-vectors.py (настоящие рендеры Blender трёх демо-сцен).
@@ -29,7 +29,7 @@ describe('векторы AC-2 на кадрах демо-сцен', () => {
       });
       console.log(`${v.name}: ${r.verdict} ssim=${r.ssim?.toFixed(4)} tile_score=${r.tile_score?.toFixed(4)} laplace_ratio=${r.laplace_ratio?.toFixed(4)}`);
       expect(r.verdict).toBe(v.expect);
-      if (v.expect === 'TILE_FAIL' && v.name.includes('upscale')) expect(r.ssim).toBeGreaterThanOrEqual(0.8); // SSIM_FAIL не должен ловить апскейл раньше тайла
+      if (v.expect === 'TILE_FAIL' && v.name.includes('upscale-x3')) expect(r.ssim).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.ssim_min); // апскейл ×3 проходит уровень 1 и падает на тайле
     });
   }
 });

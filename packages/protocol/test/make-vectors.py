@@ -14,18 +14,20 @@ import bpy
 import numpy as np
 
 SCENES = {"neon-fiber-crystal": 12, "architectural-loft": 11, "low-poly-cyber-rover": 20}
-W, H, REF_W, REF_SPP, TILE, FAKE_SPP = 384, 216, 128, 4, 64, 4
+W, H, REF_W, REF_SPP, TILE, FAKE_SPP = 384, 216, 128, 16, 64, 4  # REF_SPP — constants.ts; эталон с денойзом OIDN (только он)
 sid, k, out, tmp = sys.argv[sys.argv.index("--") + 1:][:4]
 k = int(k)
 sc = bpy.context.scene
 spp = SCENES[sid]
 
 
-def render(path, w, h, samples, frame, border=None):
+def render(path, w, h, samples, frame, border=None, denoise=False):
     r = sc.render
     sc.render.engine = "CYCLES"
     sc.cycles.device, sc.cycles.seed, sc.cycles.samples = "CPU", 7, samples
-    sc.cycles.use_denoising = sc.cycles.use_adaptive_sampling = False
+    sc.cycles.use_adaptive_sampling = False
+    sc.cycles.use_denoising = denoise
+    sc.cycles.denoiser = "OPENIMAGEDENOISE"
     r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
     r.use_border = r.use_crop_to_border = border is not None
     if border:  # (x, y) от левого верхнего угла в пикселях; Blender — доли от нижнего края
@@ -77,7 +79,7 @@ def luma(a):
 
 p = lambda name: os.path.join(tmp, name + ".png")
 o = lambda name: os.path.join(out, f"{sid}-{name}.png")
-render(p("ref"), REF_W, H * REF_W // W, REF_SPP, k)
+render(p("ref"), REF_W, H * REF_W // W, REF_SPP, k, denoise=True)
 ref = load(p("ref"))
 # тайл — в самом «текстурном» месте: максимум дисперсии яркости эталона в окне 64/3 ≈ 21 px, шаг 3 px полного кадра
 g, s = luma(ref), TILE * REF_W // W
@@ -99,14 +101,16 @@ if tile.shape == crop.shape:
     tc["mean_abs_diff_8bit"] = float(d.mean())
 render(p("fake-frame"), W, H, spp, k + 5)
 save(o("fake-frame"), load(p("fake-frame")))
-render(p("small"), W // 8, H // 8, FAKE_SPP, k)  # 48×27
-small = load(p("small"))
-save(o("fake-upscale"), cubic(cubic(small, H, 0), W, 1))
+# подделка «апскейл»: рендер шириной REF_W (128×72) при 4 spp, растянутый бикубикой (коэффициент 3) до полного кадра
+render(p("small"), REF_W, H * REF_W // W, FAKE_SPP, k)
+save(o("fake-upscale"), cubic(cubic(load(p("small")), H, 0), W, 1))
+render(p("small8"), W // 8, H // 8, FAKE_SPP, k)  # 48×27, мельче эталона: ловится уже по SSIM
+save(o("fake-upscale8"), cubic(cubic(load(p("small8")), H, 0), W, 1))
 render(p("fake-spp"), W, H, FAKE_SPP, k)
 save(o("fake-spp"), load(p("fake-spp")))
 jp = os.path.join(out, "vectors.json")  # дописываем записи сцены: вердикты — ожидаемые, проверяет vectors.test.ts
 vs = [v for v in (json.load(open(jp)) if os.path.exists(jp) else []) if v["scene"] != sid]
-for name, frame, want in [("honest", "honest", "PASS"), ("k+5", "fake-frame", "SSIM_FAIL"), ("upscale-1/8", "fake-upscale", "TILE_FAIL"), ("4spp", "fake-spp", "TILE_FAIL")]:
+for name, frame, want in [("honest", "honest", "PASS"), ("k+5", "fake-frame", "SSIM_FAIL"), ("upscale-x3", "fake-upscale", "TILE_FAIL"), ("upscale-1/8", "fake-upscale8", "SSIM_FAIL"), ("4spp", "fake-spp", "TILE_FAIL")]:
     vs.append({"name": f"{sid} {name}", "scene": sid, "k": k, "frame": f"{sid}-{frame}.png", "ref": f"{sid}-ref.png", "tile": f"{sid}-tile.png", "x": x, "y": y, "expect": want})
 json.dump(vs, open(jp, "w"), indent=1)
 print("tilecrop", sid, json.dumps(tc), "ref_var", var)
