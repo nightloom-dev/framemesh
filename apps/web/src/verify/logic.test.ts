@@ -1,0 +1,82 @@
+import { fixtures } from '@framemesh/protocol/fixtures';
+import { describe, expect, it, vi } from 'vitest';
+import { jobReducer, initialJobView } from '../state/job.ts';
+import type { JobSource } from '../source/types.ts';
+import { cellState, mosaicPixels, paymentRows, progress, verdictMismatch } from './logic.ts';
+import { createCheckStore } from './store.ts';
+
+const ev = fixtures.events;
+const paid = [ev.frame_assigned, ev.frame_encrypted, ev.frame_paid].reduce(jobReducer, initialJobView);
+const a = paid.frames[ev.frame_paid.k]!.at(-1)!;
+
+describe('verdictMismatch', () => {
+  it('расхождение только когда оба вердикта известны и разные', () => {
+    expect(verdictMismatch('PASS', 'GCM_AUTH_FAIL')).toBe(true);
+    expect(verdictMismatch('PASS', 'PASS')).toBe(false);
+    expect(verdictMismatch('PASS', undefined)).toBe(false);
+    expect(verdictMismatch(undefined, 'PASS')).toBe(false);
+  });
+});
+
+describe('cellState / progress / rows', () => {
+  it('состояния по стадии попытки', () => {
+    expect(cellState({ worker: a.worker, assigned_ts: 0 })).toBe('assigned');
+    expect(cellState({ ...a, preimage: undefined })).toBe('encrypted');
+    expect(cellState(a)).toBe('paid');
+    expect(cellState(a, 'PASS')).toBe('verified');
+    expect(cellState(a, 'GCM_AUTH_FAIL')).toBe('failed');
+    expect(cellState({ ...a, preimage: undefined }, 'PASS')).toBe('encrypted');
+  });
+  it('progress считает PASS по последней попытке', () => {
+    expect(progress(paid.frames, () => 'PASS')).toEqual({ done: 1, total: ev.frame_paid.k + 1 });
+    expect(progress(paid.frames, () => 'SSIM_FAIL').done).toBe(0);
+    const unpaid = { [ev.frame_paid.k]: [{ ...a, preimage: undefined }] };
+    expect(progress(unpaid, () => 'PASS').done).toBe(0);
+  });
+  it('строка лога на оплаченную попытку', () => {
+    const rows = paymentRows(paid.frames, () => undefined);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.hashOk).toBeNull();
+  });
+});
+
+describe('mosaicPixels', () => {
+  it('заполняет все пиксели непрозрачно из байт ct', () => {
+    const px = mosaicPixels(new Uint8Array([10, 20, 30, 40]), 2, 2);
+    expect(px).toHaveLength(16);
+    expect(px[0]).toBe(10);
+    expect(px[3]).toBe(255);
+  });
+});
+
+describe('check store', () => {
+  const mk = (): JobSource & { refs: ReturnType<typeof vi.fn>; blob: ReturnType<typeof vi.fn> } =>
+    ({ blob: vi.fn(async () => new Uint8Array(32)), refs: vi.fn(async () => null) }) as never;
+
+  it('до оплаты запрашивается только blob, refs - никогда (AC-22)', async () => {
+    const s = createCheckStore();
+    const src = mk();
+    const enc = { ...a, preimage: undefined };
+    s.loadBlob(src, 0, enc);
+    s.verify(src, 0, enc);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(src.blob).toHaveBeenCalledTimes(1);
+    expect(src.refs).not.toHaveBeenCalled();
+    expect(s.get(a.payment_hash!)?.blob).toBeDefined();
+  });
+
+  it('после оплаты запрашивает refs; проверка один раз на payment_hash', async () => {
+    vi.useFakeTimers();
+    const s = createCheckStore();
+    const src = mk();
+    s.loadBlob(src, 0, a);
+    s.verify(src, 0, a);
+    s.verify(src, 0, a);
+    await vi.runAllTimersAsync();
+    expect(src.refs).toHaveBeenCalledWith(0, a.payment_hash);
+    expect(src.blob).toHaveBeenCalledTimes(1);
+    expect(s.get(a.payment_hash!)?.error).toMatch(/refs/);
+    vi.useRealTimers();
+  });
+});

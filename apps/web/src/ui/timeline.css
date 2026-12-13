@@ -1,3 +1,10 @@
-/* Timeline: стили области; общие переменные темы — в ../styles.css */
-.timeline {
-}
+.timeline .progress { margin: 0 0 8px; color: var(--muted); }
+.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.timeline .frame { position: relative; padding: 0; border: 2px solid var(--border); border-radius: 4px; background: #000; color: inherit; cursor: pointer; text-align: left; }
+.timeline .frame canvas { display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; }
+.timeline .frame .label { display: flex; justify-content: space-between; gap: 4px; padding: 2px 4px; font-size: 11px; background: var(--panel); }
+.timeline .frame[data-state='verified'] { border-color: var(--ok); }
+.timeline .frame[data-state='failed'] { border-color: var(--danger); }
+.timeline .frame[data-selected='true'] { outline: 2px solid var(--accent); }
+.timeline .frame .verdict-mismatch { padding: 2px 4px; font-size: 11px; font-weight: 700; background: #ffb020; color: #000; }
+.timeline .frame .fail { padding: 2px 4px; font-size: 11px; color: var(--danger); }

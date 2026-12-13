@@ -1,11 +1,100 @@
+import { useEffect, useRef } from 'react';
+import type { Verdict } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
+import type { Attempt } from '../state/job.ts';
+import { checkStore } from '../verify/store.ts';
+import { useCheckVersion, useFrameCheck, useFrameVerification } from '../verify/index.ts';
+import { cellState, cellVerdict, mosaicPixels, progress, verdictMismatch } from '../verify/logic.ts';
 import './timeline.css';
+
+const MOSAIC_W = 64;
+const MOSAIC_H = 36;
+
+function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt[] }) {
+  const { selectedK, select } = useJobSession();
+  const check = useFrameCheck(attempt.payment_hash);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const browser: Verdict | undefined = attempt.preimage ? check?.result?.verdict : undefined;
+  const state = cellState(attempt, browser);
+  const verdict = cellVerdict(attempt, browser);
+  const png = attempt.preimage ? check?.result?.png : undefined;
+  const blob = check?.blob;
+
+  useEffect(() => {
+    const c = canvas.current;
+    const ctx = c?.getContext('2d');
+    if (!c || !ctx) return;
+    let live = true;
+    if (png) {
+      createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' })).then((bmp) => {
+        if (!live) return;
+        c.width = bmp.width;
+        c.height = bmp.height;
+        ctx.drawImage(bmp, 0, 0);
+      }, () => {});
+    } else if (blob) {
+      c.width = MOSAIC_W;
+      c.height = MOSAIC_H;
+      ctx.putImageData(new ImageData(mosaicPixels(blob, MOSAIC_W, MOSAIC_H) as ImageData['data'], MOSAIC_W, MOSAIC_H), 0, 0);
+    }
+    return () => {
+      live = false;
+    };
+  }, [png, blob]);
+
+  return (
+    <button
+      type="button"
+      className="frame"
+      data-testid={`frame-${k}`}
+      data-state={state}
+      data-verdict={browser ?? ''}
+      data-selected={selectedK === k}
+      onClick={() => select(k)}
+    >
+      <canvas ref={canvas} width={MOSAIC_W} height={MOSAIC_H} />
+      <span className="label">
+        <span>#{k}</span>
+        <span>{attempt.worker}</span>
+      </span>
+      {verdictMismatch(browser, attempt.verdict) && (
+        <div className="verdict-mismatch" data-testid="verdict-mismatch">
+          Mismatch: browser {browser}, server {attempt.verdict}
+        </div>
+      )}
+      {past.map((p, i) => {
+        const reason = p.verdict ?? p.cb?.reason ?? 'FAILED';
+        return (
+          <div key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
+            {p.worker}: {reason}
+          </div>
+        );
+      })}
+      {check?.error && !browser && (
+        <div className="fail" data-testid="frame-error">{check.error}</div>
+      )}
+      {state === 'failed' && <div className="fail">{verdict ?? attempt.cb?.reason}</div>}
+    </button>
+  );
+}
 
 export function Timeline() {
   const { view } = useJobSession();
+  useFrameVerification();
+  useCheckVersion(); // прогресс зависит от браузерных вердиктов
+  const { done, total } = progress(view.frames, (h) => checkStore.get(h)?.result?.verdict);
+  const ks = Object.keys(view.frames).map(Number).sort((a, b) => a - b);
   return (
     <section className="panel area-timeline timeline" data-testid="timeline" data-status={view.status ?? ''}>
       <h2>Timeline</h2>
+      <p className="progress num" data-testid="job-progress" data-done={done} data-total={total}>
+        {done} / {total} frames verified
+      </p>
+      <div className="grid">
+        {ks.map((k) => (
+          <Cell key={k} k={k} attempt={view.frames[k]!.at(-1)!} past={view.frames[k]!.slice(0, -1)} />
+        ))}
+      </div>
     </section>
   );
 }
