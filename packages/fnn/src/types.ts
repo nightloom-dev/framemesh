@@ -118,6 +118,10 @@ export interface Invoice {
   /** `payee_public_key` attribute; null when the invoice does not carry it. */
   payee_node_id: Hex | null;
   expiry_seconds: number | null;
+  /** `data.timestamp`: creation time in ms; the node expires the invoice at this plus `expiry_seconds` */
+  created_at_ms: number;
+  /** `signature` present; `parse_invoice` accepts unsigned invoices, `send_payment` refuses them */
+  signed: boolean;
 }
 export interface Payment {
   payment_hash: Hex;

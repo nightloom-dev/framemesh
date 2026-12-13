@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | `clock.now()` | `ts` событий | оболочка |
 | `workers.send(w, msg)` | `assign`, `cancel` | WS `/ws/worker` (920.19) |
-| `payments.check(draft)` | SPEC §4.4 п.1: разбор и проверка инвойса, отдаёт `payment_hash`; `ok:false` = `INVOICE_FAIL` | artist-agent (920.20) |
+| `payments.check(draft)` | SPEC §4.4 п.1: разбор и проверка инвойса, отдаёт `payment_hash`; `ok:false` = `INVOICE_FAIL` | artist-agent (920.20), см. [coordinator-payments.md](coordinator-payments.md) |
 | `payments.pay(attempt)` | ОДНА попытка `send_payment` + опрос, без повтора; `ok:false` = сбой маршрута. Повтор (один) решает ядро | artist-agent |
 | `payments.verify(attempt, preimage)` | `verifyFrame`; бросил = баг эталона, кадр в очередь без бана; `HASH_MISMATCH` — тоже наш баг | artist-agent + эталоны (920.21) |
 | `references.prepare(job, k)` | ядро ждёт его до `assign`; reject = кадр в очередь, не отправлен. Должен быть идемпотентным по (job, k): вызовы могут перекрываться (disconnect во время подготовки и повторная выдача) и повторяться (после Pause) — это забота задачи эталонов | 920.21 |

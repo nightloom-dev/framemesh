@@ -715,3 +715,56 @@ describe('invariant: no worker holds two paid-unverified frames', () => {
     for (const id of ['a', 'b']) expect(['done', 'failed', 'cancelled']).toContain(c.info(id)?.status);
   });
 });
+
+describe('a payment that stays in flight (the node has not settled it yet)', () => {
+  const MIN = 60_000;
+  const assignsOf = (sent: { w: WorkerId; msg: CoordinatorMessage }[]) =>
+    sent.filter((s) => s.msg.type === 'assign').map((s) => `${s.w}:${(s.msg as { job_id: string; k: number }).job_id}:${(s.msg as { k: number }).k}`);
+
+  it('keeps worker and frame through pause, resume, disconnect and cancel; the outcome is handled when it ends', async () => {
+    const { c, up, down, sent, calls } = rig({ pay: () => 30 * MIN });
+    c.submit(spec('a', 3));
+    c.submit(spec('b', 3));
+    W.forEach(up);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(assignsOf(sent)).toHaveLength(3);
+    c.pause('a');
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    down('w1'); // a disconnect must not free a slot whose payment is in flight
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    up('w1');
+    c.resume('a');
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(assignsOf(sent)).toHaveLength(3);
+    expect([...calls.pay.values()]).toEqual([1, 1, 1]);
+    expect(ev(c, 'a', 'frame_paid')).toHaveLength(0);
+    c.cancel('a');
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(assignsOf(sent)).toHaveLength(3); // the workers are still held: job b gets nothing yet
+    expect(ev(c, 'a', 'frame_paid')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(40 * MIN);
+    expect(ev(c, 'a', 'frame_paid')).toHaveLength(3);
+    expect(ev(c, 'a', 'frame_verified')).toHaveLength(3);
+    expect(c.info('a')?.status).toBe('cancelled');
+    expect(assignsOf(sent).some((s) => s.includes(':b:'))).toBe(true); // released at the verdict
+  });
+
+  it('a job failing on the re-queue cap does not free a worker whose payment is in flight', async () => {
+    const { c, up, sent } = rig({ pay: () => 30 * MIN, render: (w) => (w === 'w2' ? 2e9 : 20) });
+    c.submit(spec('a', 2));
+    c.submit(spec('b', 2));
+    up('w1');
+    up('w2');
+    await vi.advanceTimersByTimeAsync(100); // w1: frame 0 paying; w2: frame 1 rendering for ever
+    for (let i = 0; i < 3; i++) {
+      c.onWorkerMessage('w2', { type: 'frame_error', job_id: 'a', k: 1, error: 'x' });
+      await vi.advanceTimersByTimeAsync(5);
+    }
+    expect(c.info('a')?.status).toBe('failed');
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(assignsOf(sent).filter((s) => s.startsWith('w1:'))).toEqual(['w1:a:0']); // w1 is still held by its payment
+    await vi.advanceTimersByTimeAsync(40 * MIN);
+    expect(ev(c, 'a', 'frame_paid')).toHaveLength(1);
+    expect(assignsOf(sent).filter((s) => s.startsWith('w1:')).length).toBeGreaterThan(1);
+  });
+});
