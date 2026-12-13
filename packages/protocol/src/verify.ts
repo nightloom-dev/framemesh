@@ -1,5 +1,5 @@
-// verifyFrame (SPEC §4.5, §5.1; ADR-0005): хэш → GCM → SSIM кадра → tile-check. Вход недоверенный: провалы — вердикт, не throw.
-import { DEFAULT_THRESHOLDS, TILE_SIZE } from './constants.ts';
+// verifyFrame (SPEC §4.5, §5.1; ADR-0005): хэш → GCM → SSIM кадра → tile-check. Кадр и платёж — вердикт без throw; эталон/тайл/x/y — throw.
+import { DEFAULT_THRESHOLDS, REF_WIDTH, TILE_SIZE } from './constants.ts';
 import { decryptFrame, hexToBytes, sha256 } from './crypto.ts';
 import { crop, downscale, toGray } from './image.ts';
 import type { Gray } from './image.ts';
@@ -7,31 +7,48 @@ import { decodePng } from './png.ts';
 import { laplacianVariance, ssim } from './ssim.ts';
 import type { VerifyInput, VerifyResult } from './types.ts';
 
-const gray = (png: Uint8Array): Promise<Gray | null> => decodePng(png).then(toGray, () => null);
+/** Эталон приходит от стороны художника: негодный — баг coordinator-а, исключение, не вердикт. */
+async function refGray(png: Uint8Array, what: string): Promise<Gray> {
+  try {
+    return toGray(await decodePng(png));
+  } catch (e) {
+    throw new Error(`verifyFrame: ${what} не декодируется: ${e instanceof Error ? e.message : e}`);
+  }
+}
 
+/** Кадр и платёж — от недоверенной стороны: что бы ни прислали, это вердикт, не исключение. */
 export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
   const t0 = performance.now();
   const done = (r: Omit<VerifyResult, 'verify_ms'>): VerifyResult => ({ ...r, verify_ms: performance.now() - t0 });
+  const { x, y } = input;
   const none = { ssim: null, tile_score: null, laplace_ratio: null };
-  if ((await sha256(hexToBytes(input.preimage))) !== input.payment_hash.toLowerCase()) {
+  let hash: Uint8Array;
+  try {
+    hash = hexToBytes(input.preimage);
+  } catch {
     return done({ verdict: 'HASH_MISMATCH', ...none });
   }
+  if ((await sha256(hash)) !== input.payment_hash.toLowerCase()) return done({ verdict: 'HASH_MISMATCH', ...none });
   const png = await decryptFrame(input.ct, input.preimage, input.nonce, input.aad);
   if (!png) return done({ verdict: 'GCM_AUTH_FAIL', ...none });
 
   const th = input.thresholds ?? DEFAULT_THRESHOLDS;
-  const [frame, ref] = await Promise.all([gray(png), gray(input.ref_png)]);
-  if (!frame || !ref || ref.width > frame.width || ref.height > frame.height) {
+  const frame = await decodePng(png).catch(() => null); // кадр, не эталон: исключения не выпускаем
+  if (!frame) return done({ verdict: 'SSIM_FAIL', ...none, ssim: 0, png });
+
+  const ref = await refGray(input.ref_png, 'ref_png');
+  const tile = await refGray(input.tile_png, 'tile_png');
+  if (tile.width !== TILE_SIZE || tile.height !== TILE_SIZE) throw new Error(`verifyFrame: тайл ${tile.width}x${tile.height}, нужен ${TILE_SIZE}x${TILE_SIZE}`);
+  if (ref.width !== REF_WIDTH) throw new Error(`verifyFrame: ширина эталона ${ref.width}, нужна ${REF_WIDTH}`);
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) throw new Error(`verifyFrame: x,y = ${x},${y}, нужны целые ≥ 0`);
+
+  if (ref.width > frame.width || ref.height > frame.height) {
     return done({ verdict: 'SSIM_FAIL', ...none, ssim: 0, png });
   }
   const s = ssim(downscale(frame, ref.width, ref.height), ref);
   if (!(s >= th.ssim_min)) return done({ verdict: 'SSIM_FAIL', ...none, ssim: s, png });
 
-  const { x, y } = input;
-  const tile = await gray(input.tile_png);
-  const inside =
-    Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x + TILE_SIZE <= frame.width && y + TILE_SIZE <= frame.height;
-  if (!tile || !inside || tile.width !== TILE_SIZE || tile.height !== TILE_SIZE) {
+  if (x + TILE_SIZE > frame.width || y + TILE_SIZE > frame.height) {
     return done({ verdict: 'TILE_FAIL', ssim: s, tile_score: 0, laplace_ratio: 0, png });
   }
   const cropped = crop(frame, x, y, TILE_SIZE);
