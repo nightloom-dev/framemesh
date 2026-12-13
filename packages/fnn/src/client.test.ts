@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createFnn, createRpc, FnnBadBodyError, FnnHttpError, FnnNetworkError, FnnRangeError, FnnRpcError, FnnShapeError,
-  FnnTimeoutError, isChannelReady, paidPreimage, readSafeInt, writeQuantity,
+  FnnDuplicateAttrError, FnnTimeoutError, isChannelReady, paidPreimage, readNodeId, readSafeInt, writeQuantity,
 } from './index.ts';
 import { loadFixture } from './fixtures.ts';
 import { join } from 'node:path';
@@ -66,6 +66,12 @@ describe('request encoding', () => {
 });
 
 describe('response decoding', () => {
+  it('normalises node ids: 0x / 0X / none, any case; wrong length is an error', () => {
+    const id = 'AB'.repeat(33);
+    for (const v of [id, `0x${id}`, `0X${id}`, id.toLowerCase()]) expect(readNodeId(v, 'id')).toBe(`0x${id.toLowerCase()}`);
+    expect(() => readNodeId('0xab', 'id')).toThrow();
+  });
+
   it('parses hex quantities and rejects above 2^53', () => {
     expect(readSafeInt('0x2710', 'x')).toBe(10_000);
     expect(readSafeInt('0x1fffffffffffff', 'x')).toBe(Number.MAX_SAFE_INTEGER);
@@ -84,6 +90,25 @@ describe('response decoding', () => {
     expect(paidPreimage(p)).toBe(H('22'));
     expect(() => paidPreimage({ ...p, preimage: null })).toThrow(FnnShapeError);
     expect(() => paidPreimage({ ...p, status: 'Inflight' })).toThrow(FnnShapeError);
+  });
+
+  it('reads creation time and signature; refuses a repeated attribute we read; timestamp is strict', async () => {
+    const base = fx('parse_invoice').response as { invoice: { signature: unknown; data: { timestamp: unknown; attrs: object[] } } };
+    const parse = async (r: unknown) => createFnn('http://x', { fetch: fakeFetch((q) => ok(q.id, r)).f }).parse_invoice('i');
+    expect(await parse(base)).toMatchObject({ created_at_ms: 0x19b0000000000, signed: false });
+    const signed = structuredClone(base);
+    signed.invoice.signature = 'abcd';
+    expect((await parse(signed)).signed).toBe(true);
+    for (const attr of [{ hash_algorithm: 'ckb_hash' }, { description: 'x' }, { payee_public_key: PK }, { expiry_time: '0x1' }]) {
+      const dup = structuredClone(base);
+      dup.invoice.data.attrs.push(attr);
+      await expect(parse(dup)).rejects.toThrow(FnnDuplicateAttrError);
+    }
+    const noTs = structuredClone(base);
+    noTs.invoice.data.timestamp = '0x20000000000000'; // above 2^53
+    await expect(parse(noTs)).rejects.toThrow(FnnRangeError);
+    noTs.invoice.data.timestamp = 5;
+    await expect(parse(noTs)).rejects.toThrow(FnnShapeError);
   });
 
   it('accepts a node id with and without 0x, in any case', async () => {

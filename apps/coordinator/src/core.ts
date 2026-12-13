@@ -46,8 +46,12 @@ export interface Attempt extends AttemptDraft {
 
 export type PayOutcome =
   | { ok: true; preimage: Hex; fee: Shannons; payment_ms: number }
-  /** this one attempt failed (route, timeout): nobody's fault; the core decides about the single retry (SPEC 4.4) */
-  | { ok: false };
+  /**
+   * this one attempt failed (route, timeout): nobody's fault; the core decides about the single retry (SPEC 4.4).
+   * It is returned only when the payment is final (the node reports Failed or has no session): while a payment may
+   * still settle, `pay` stays pending and the worker stays held. `reason` is for the log, never a key.
+   */
+  | { ok: false; reason?: string };
 
 export interface Payments {
   /** SPEC 4.4 step 1: parse and check the invoice; ok:false = INVOICE_FAIL. Returns the attempt's payment_hash. */
@@ -330,7 +334,7 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
     if (!paid.ok) {
       slot.paying = false;
       slot.pays++;
-      log(`${where}: payment attempt ${slot.pays} failed`);
+      log(`${where}: payment attempt ${slot.pays} failed${paid.reason ? `: ${paid.reason}` : ''}`);
       if (slot.pays >= 2) return release(slot, 'route_failure');
       if (job.status === 'running') return settle(slot, attempt);
       if (job.status === 'paused') return; // no new payment until resume

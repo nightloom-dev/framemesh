@@ -52,6 +52,11 @@ export class FnnShapeError extends FnnError {
   override name = 'FnnShapeError';
 }
 
+/** An invoice repeats an attribute we read (the node uses the first, a naive reader the last): never trust it. */
+export class FnnDuplicateAttrError extends FnnShapeError {
+  override name = 'FnnDuplicateAttrError';
+}
+
 /** A number outside what we can carry: above 2^53 or negative. Never rounded silently. */
 export class FnnRangeError extends FnnError {
   override name = 'FnnRangeError';

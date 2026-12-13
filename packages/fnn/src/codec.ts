@@ -1,5 +1,5 @@
 import type { Hex } from '@framemesh/protocol';
-import { FnnShapeError } from './errors.ts';
+import { FnnDuplicateAttrError, FnnShapeError } from './errors.ts';
 import {
   opt, pubkeyOnWire, readArr, readBool, readHash, readHex, readNodeId, readObj, readSafeInt, readStr,
   writeQuantity,
@@ -118,6 +118,8 @@ export const decodeOpenChannel = (raw: unknown): { temporary_channel_id: Hex } =
 export const decodeAcceptChannel = (raw: unknown): { channel_id: Hex } =>
   ({ channel_id: readHash(readObj(raw, 'accept_channel').channel_id, 'accept_channel.channel_id') });
 
+/** attributes we read: a second one of the same kind makes the invoice ambiguous */
+const SINGLE_ATTRS: readonly string[] = ['hash_algorithm', 'description', 'payee_public_key', 'expiry_time'];
 const CURRENCIES: readonly string[] = ['Fibb', 'Fibt', 'Fibd'];
 
 /** `raw` is a `CkbInvoice` (the `invoice` field of new_invoice / parse_invoice answers). */
@@ -129,7 +131,10 @@ export function decodeInvoice(raw: unknown, invoice_address: string): Invoice {
   const attrs: Record<string, unknown> = {};
   for (const [i, a] of readArr(data.attrs, 'invoice.data.attrs').entries()) {
     const one = readObj(a, `invoice.data.attrs[${i}]`);
-    for (const k of Object.keys(one)) attrs[k] = one[k];
+    for (const k of Object.keys(one)) {
+      if (k in attrs && SINGLE_ATTRS.includes(k)) throw new FnnDuplicateAttrError(`invoice attribute ${k} appears twice`);
+      attrs[k] = one[k];
+    }
   }
   const algo = opt(attrs.hash_algorithm, (v) => readStr(v, 'attr.hash_algorithm')) ?? 'ckb_hash';
   if (algo !== 'ckb_hash' && algo !== 'sha256') throw new FnnShapeError('attr.hash_algorithm: unknown algorithm');
@@ -142,6 +147,8 @@ export function decodeInvoice(raw: unknown, invoice_address: string): Invoice {
     hash_algorithm: algo as HashAlgorithm,
     payee_node_id: opt(attrs.payee_public_key, (v) => readNodeId(v, 'attr.payee_public_key')),
     expiry_seconds: opt(attrs.expiry_time, (v) => readSafeInt(v, 'attr.expiry_time')),
+    created_at_ms: readSafeInt(data.timestamp, 'invoice.data.timestamp'),
+    signed: o.signature !== undefined && o.signature !== null,
   };
 }
 
