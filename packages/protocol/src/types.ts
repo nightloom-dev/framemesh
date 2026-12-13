@@ -19,6 +19,13 @@ export type CbReason = 'GCM_AUTH_FAIL' | 'SSIM_FAIL' | 'TILE_FAIL' | 'INVOICE_FA
 export type VerifyFail = 'HASH_MISMATCH' | 'GCM_AUTH_FAIL' | 'SSIM_FAIL' | 'TILE_FAIL';
 export type Verdict = 'PASS' | VerifyFail;
 
+/** Декодированный PNG: RGBA 8 бит, 4 байта на пиксель, построчно. */
+export interface RgbaImage {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
 export interface Resolution {
   width: number;
   height: number;

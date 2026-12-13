@@ -32,6 +32,9 @@ decryptFrame(ct: Uint8Array, key: Hex, nonce: Hex, aad: string): Promise<Uint8Ar
 merkleRoot(payment_hashes: Hex[]): Promise<Hex>   // SPEC §7.2: SHA-256(left‖right) по 32 байтам, нечётный
                                                   // последний дублируется; 1 лист — он сам; 0 — 0x00…00
 isWorkerMessage(x: unknown): x is WorkerMessage   // проверка формы входящего от воркера
+decodePng(png: Uint8Array): Promise<RgbaImage>    // бросает на битом/неподдерживаемом; 16 бит → 8 бит
+encodePng(img: RgbaImage): Promise<Uint8Array>    // RGBA 8 бит — тесты, синтетический Replay
+// RgbaImage = { width: number; height: number; data: Uint8ClampedArray }  (RGBA, 4 байта на пиксель)
 verifyFrame(input: VerifyInput): Promise<VerifyResult>
 ```
 

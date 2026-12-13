@@ -22,7 +22,8 @@
 - Вариант 2: один код без встроенных модулей Node (`depcruise:protocol-isomorphic`). AES-256-GCM, nonce
   12 байт, тег 16 байт в конце шифротекста (как WebCrypto), SHA-256 — `crypto.subtle`.
 - PNG-декодер свой на `DecompressionStream('deflate')`: без interlace, цвет 0/2/4/6, глубина 8/16 —
-  то, что пишет Blender; остальное — ошибка декодирования. Зависимостей у protocol нет.
+  то, что пишет Blender; остальное — ошибка декодирования. Экспортируются `decodePng`/`encodePng`:
+  coordinator выбирает тайл по эталону (SPEC §4.1), web и тесты собирают синтетические кадры. Зависимостей нет.
 - Типы — `src/types.ts`, константы — `src/constants.ts`; это контракт. Сводка, сигнатуры функций и
   форматы — `docs/architecture/contracts/protocol.md`.
 - Фикстуры — TS-модуль `@framemesh/protocol/fixtures`: объект на каждый DTO §6.1, событие §6.2 и сообщение
