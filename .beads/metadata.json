@@ -4,7 +4,6 @@
   "dolt_mode": "server",
   "dolt_server_host": "longhaul-vps",
   "dolt_server_port": 3306,
-  "dolt_server_user": "naezo",
   "dolt_database": "framemesh",
   "project_id": "b1392493-e2f7-42fe-b080-a5d1ff65fc3d"
 }

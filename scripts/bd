@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""bd with this machine's env and reliable writes. Use instead of bare `bd` — no `eval hydrate env` needed.
+
+  scripts/bd <any bd arguments>
+
+- Env (BEADS_ACTOR, Dolt user/host) comes from ~/.config/longhaul/machine.toml, so bd never runs as
+  someone else's Dolt user.
+- Network hiccups to the Dolt server are retried.
+- `create` and `comment` are not blindly retried (that would duplicate): after a failure the wrapper
+  checks whether the write landed; after a success it reads the record back. A write that did not land
+  exits non-zero with a clear message instead of being lost silently.
+"""
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lhlib import TRANSIENT, bd_env, bd_json, load_profile  # noqa: E402
+
+
+def call(env, args, tries=1):
+    """bd with stdout and stderr kept apart (JSON stays parseable); retry transient errors `tries` times."""
+    for n in range(tries):
+        r = subprocess.run(["bd", *args], env=env, capture_output=True, text=True, timeout=120)
+        if r.returncode == 0 or not TRANSIENT.search(r.stdout + r.stderr) or n == tries - 1:
+            return r.returncode, r.stdout, r.stderr
+        time.sleep(2 * 3 ** n)
+
+
+def emit(out, err):
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+
+
+def positional(args, start):
+    """First argument after `start` that is not a flag or a flag's value."""
+    skip = False
+    for a in args[start:]:
+        if skip:
+            skip = False
+        elif a.startswith("-"):
+            skip = "=" not in a and a not in ("--json",)
+        else:
+            return a
+    return None
+
+
+def landed_issue(p, title, actor):
+    data, _ = bd_json(p, "list", "--title-contains", title[:60], "--all", "-n", "20", "--sort", "created")
+    since = datetime.now(timezone.utc) - timedelta(minutes=10)
+    for i in data or []:
+        ts = i.get("created_at") or ""
+        if i.get("title") == title and i.get("created_by") in (actor, None) and ts and \
+                datetime.fromisoformat(ts.replace("Z", "+00:00")) >= since:
+            return i["id"]
+    return None
+
+
+def landed_comment(p, issue, text, actor):
+    data, _ = bd_json(p, "comments", issue)
+    return any(c.get("text", "").strip() == text.strip() and c.get("author") in (actor, None) for c in (data or [])[-5:])
+
+
+def main(args):
+    p = load_profile()
+    env = bd_env(p)
+    actor = env.get("BEADS_ACTOR", "")
+    cmd = args[0] if args else ""
+    if cmd == "create":
+        title = positional(args, 1)
+        rc, out, err = call(env, args)
+        if rc != 0 and TRANSIENT.search(out + err) and title:
+            for n in range(3):
+                time.sleep(2 * 3 ** n)
+                found = landed_issue(p, title, actor)
+                if found:
+                    print(f"✓ Created issue: {found} — {title} (запись дошла, ответ потерялся в сети)")
+                    return 0
+                rc, out, err = call(env, args)
+                if rc == 0 or not TRANSIENT.search(out + err):
+                    break
+        emit(out, err)
+        if rc == 0:
+            m = re.search(r"Created issue:\s*(\S+)", out) or re.search(r'"id":\s*"([^"]+)"', out)
+            if m and bd_json(p, "show", m.group(1))[0] is None:
+                print(f"bd: {m.group(1)} не читается после создания — запись не дошла, повтори", file=sys.stderr)
+                return 1
+        return rc
+    if cmd in ("comment", "comments") and len(args) >= 3:
+        rest = args[2:] if cmd == "comments" and args[1] == "add" else args[1:]
+        issue = positional(rest, 0)
+        text = positional(rest, rest.index(issue) + 1) if issue else None
+        rc, out, err = call(env, args)
+        if rc != 0 and TRANSIENT.search(out + err) and issue and text:
+            for n in range(3):
+                time.sleep(2 * 3 ** n)
+                if landed_comment(p, issue, text, actor):
+                    print(f"✓ комментарий в {issue} дошёл (ответ потерялся в сети)")
+                    return 0
+                rc, out, err = call(env, args)
+                if rc == 0 or not TRANSIENT.search(out + err):
+                    break
+        emit(out, err)
+        if rc == 0 and issue and text and not landed_comment(p, issue, text, actor):
+            print(f"bd: комментарий в {issue} не читается после записи — повтори", file=sys.stderr)
+            return 1
+        return rc
+    rc, out, err = call(env, args, tries=3)
+    emit(out, err)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

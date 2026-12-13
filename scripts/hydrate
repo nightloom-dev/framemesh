@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+"""Longhaul context packs. The repo and bd are the source of truth; the model context is a cache.
+
+  hydrate lead            lead pack: head ≤ BUDGET chars to stdout (SessionStart injects it),
+                          full pack in .longhaul/tmp/pack-lead.md; runs `sync` first
+  hydrate status          one compact view: my turn in messages, my tasks, ready queue, PRs and CI,
+                          people's queue, neighbour activity (instead of dozens of git/gh/bd calls)
+  hydrate worker <id>     pack for one task (worker / external CLI): card, read-list, module, ADR, checks
+  hydrate review <id>     reviewer protocol + worker pack + diff of the branch, in one call
+  hydrate state [--set]   STATE of this machine from bd (`--set` reads new text from stdin)
+  hydrate journal [n]     journal built from bd close reasons and merges to main (nothing to write by hand)
+  hydrate sync            close tasks whose PR `<id>: …` is merged, reclaim stale claims
+  hydrate wait [sec]      block until a bd event for this machine (message, reply, ready, gate); print it
+  hydrate gc [--dry-run]  remove merged worktrees and branches, run the project's [gc] hook
+  hydrate coverage        acceptance scenarios (AC-*) without a task
+  hydrate doctor          what is missing on this machine
+  hydrate --snapshot      bd + git snapshot to .longhaul/tmp/snapshot.<machine>.md (PreCompact)
+  hydrate env             shell exports: BEADS_ACTOR, Dolt user/host, LONGHAUL_MACHINE, LC_ALL
+  hydrate profile [--json] machine profile (~/.config/longhaul/machine.toml)
+"""
+import json
+import os
+import re
+import shutil
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lhlib import ROOT, bd_env, bd_json, bd_run, git, load_profile, owners, project_conf, run  # noqa: E402
+
+BUDGET = 9500  # chars; Claude Code caps SessionStart context at 10k
+DOCS = ROOT / "docs"
+TMP = ROOT / ".longhaul" / "tmp"
+NOW = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+STATE_LABEL = "longhaul:state"
+ACTIVE = ("in_progress", "review", "approved", "merging")
+ID_RE = r"[A-Za-z0-9_-]+-[a-z0-9]{3,}(?:\.\d+)*"
+_fetched = []
+
+
+def read(p):
+    p = Path(p)
+    return p.read_text() if p.is_file() else ""
+
+
+def fresh():
+    """Fetch origin/main once per run; True if it is available."""
+    if not _fetched:
+        _fetched.append(run(["git", "fetch", "-q", "origin", "main"], timeout=20)[0] == 0)
+    return _fetched[0]
+
+
+def doc(rel):
+    """A repo file as on origin/main (fresh after one fetch), else the working tree. The main checkout
+    of a busy lead lags behind main; packs must not show yesterday's milestones."""
+    if fresh():
+        rc, out = run(["git", "show", f"origin/main:{rel}"])
+        if rc == 0:
+            return out
+    return read(ROOT / rel)
+
+
+def utc(ts):
+    return (ts or "?")[:16].replace("T", " ") + ("Z" if ts else "")
+
+
+def clip(text, n, ref):
+    text = text.strip()
+    return text if len(text) <= n else text[:n] + f"\n… (обрезано, полностью: {ref})"
+
+
+def section(text, heading_re):
+    """Markdown section whose heading matches `heading_re`, up to the next heading of the same or higher level."""
+    lines = text.splitlines()
+    for i, l in enumerate(lines):
+        m = re.match(r"(#+)\s", l)
+        if m and re.search(heading_re, l):
+            lvl, out = len(m.group(1)), [l]
+            for x in lines[i + 1:]:
+                mm = re.match(r"(#+)\s", x)
+                if mm and len(mm.group(1)) <= lvl:
+                    break
+                out.append(x)
+            return "\n".join(out)
+    return ""
+
+
+# ---------- bd views ----------
+
+def fmt_issue(i):
+    labels = ",".join(l for l in i.get("labels") or [] if not l.startswith("machine:"))
+    st = i.get("status")
+    who = f" @{i['assignee']}" if i.get("assignee") and st in ACTIVE else ""
+    meta = i.get("metadata") if isinstance(i.get("metadata"), dict) else {}
+    pr = meta.get("pr")
+    stage = f" [{st}]" if st in ACTIVE and st != "in_progress" else ""
+    return f"- «{i.get('title', '')}» ({i['id']}){stage}{who}" + (f" [{labels}]" if labels else "") + \
+           (f" PR {pr.rsplit('/', 1)[-1]}" if pr else "")
+
+
+def comments_of(p, ids):
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda i: (i, bd_json(p, "comments", i)[0] or []), ids))
+    return dict(res)
+
+
+def status_lines(p, heartbeat=True):
+    m = p["machine"] or "local"
+    _, proc = project_conf()
+    mine, err = bd_json(p, "list", "--label", f"machine:{m}", "-n", "0")
+    if err:
+        return [f"bd недоступен: {err}",
+                "→ проверь `scripts/bd ping` и Tailscale. Без bd новые задачи не брать."]
+    mine = [i for i in mine if STATE_LABEL not in (i.get("labels") or [])]
+    with ThreadPoolExecutor(5) as ex:
+        f_gates = ex.submit(bd_json, p, "list", "-t", "gate", "--status", "open", "-n", "0")
+        f_ready = ex.submit(bd_json, p, "ready", "--label", f"machine:{m}", "--exclude-type", "epic,gate,message", "-n", "0")
+        f_msgs = ex.submit(bd_json, p, "list", "-t", "message", "--status", "open", "-n", "0")
+        f_recent = ex.submit(bd_json, p, "list", "--all", "--sort", "updated", "-n", "40")
+        f_prs = ex.submit(run, ["gh", "pr", "list", "--state", "open", "--json",
+                                "number,title,headRefName,statusCheckRollup,mergeable"], ROOT, None, 30)
+    ready = sorted(f_ready.result()[0] or [], key=lambda i: (i.get("priority", 2), -(i.get("dependent_count") or 0)))
+    msgs = f_msgs.result()[0] or []
+    out = []
+
+    active = [i for i in mine if i.get("status") in ACTIVE]
+    if heartbeat:
+        wts = git("worktree", "list", "--porcelain")
+        for i in active:
+            if i.get("status") == "in_progress" and i["id"] in wts:
+                bd_run(p, ["heartbeat", i["id"]], timeout=20, tries=1)
+    out.append("**Мои задачи в работе:** " + ("—" if not active else ""))
+    out += [fmt_issue(i) for i in active]
+
+    relevant = [x for x in msgs if f"to:{m}" in (x.get("labels") or []) or x.get("created_by") == m]
+    threads = comments_of(p, [x["id"] for x in relevant if x.get("comment_count")])
+    turn, answered, long_threads = [], [], []
+    for x in relevant:
+        cs = threads.get(x["id"], [])
+        last = cs[-1] if cs else None
+        if last and last.get("author") == m:
+            continue
+        if f"to:{m}" in (x.get("labels") or []):
+            who = last.get("author") if last else x.get("created_by")
+            when = utc(last.get("created_at") if last else x.get("created_at"))
+            urgent = " СРОЧНО" if x.get("priority") == 0 else ""
+            turn.append(f"- «{x['title'][:90]}» ({x['id']}){urgent} — {who}, {when}, реплик {len(cs)}")
+        elif last:
+            answered.append(x["id"])
+        if len(cs) >= 5:
+            long_threads.append(x["id"])
+    out.append("**Сообщения: ждут твоего ответа:** " + ("—" if not turn else ""))
+    out += turn
+    if answered:
+        out.append(f"**Сосед ответил на твои ({len(answered)}) — прочитай, решённое закрой (`bd close <id>`):** "
+                   + ", ".join(answered[:10]))
+    if long_threads:
+        out.append(f"⚠ 5+ реплик без человека: {', '.join(long_threads)} — стоп, вопрос `to:human`.")
+
+    human = [x for x in msgs if "to:human" in (x.get("labels") or [])]
+    if human:
+        out.append("**Ждёт людей:**")
+        for x in human:
+            owner = next((l.split(":", 1)[1] for l in x.get("labels") or [] if l.startswith("human:")), "кто?")
+            due = x.get("due_at") or x.get("due") or ""
+            late = " ПРОСРОЧЕНО" if due and due[:16] < NOW[:16] else ""
+            out.append(f"- «{x['title']}» ({x['id']}) → {owner}" + (f", срок {utc(due)}{late}" if due else ""))
+
+    out.append(f"**Готово к работе ({len(ready)}), по приоритету и числу разблокируемых:** " + ("—" if not ready else ""))
+    out += [fmt_issue(i) + (f" · разблокирует {i['dependent_count']}" if i.get("dependent_count") else "")
+            for i in ready[:8]]
+    mock = [i for i in mine if "mock-only" in (i.get("labels") or [])]
+    if mock:
+        out.append(f"**Работает на моке, ждёт сервер:** {len(mock)} — " + ", ".join(i["id"] for i in mock[:6]))
+
+    rc, js = f_prs.result()
+    if rc == 0 and js.strip().startswith("["):
+        prs = json.loads(js)
+        if prs:
+            out.append("**Открытые PR:**")
+            for pr in prs:
+                checks = pr.get("statusCheckRollup") or []
+                states = {(c.get("conclusion") or c.get("status") or "").upper() for c in checks}
+                ci = "нет проверок" if not checks else "красный" if states & {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT"} \
+                    else "идёт" if states - {"SUCCESS", "SKIPPED", "NEUTRAL"} else "зелёный"
+                conflict = ", конфликт" if pr.get("mergeable") == "CONFLICTING" else ""
+                out.append(f"- #{pr['number']} {pr['title'][:70]} — CI {ci}{conflict}")
+
+    others = {}
+    for i in f_recent.result()[0] or []:
+        for who in (i.get("assignee"), i.get("created_by")):
+            if who and who != m and who not in others:
+                others[who] = (i.get("updated_at"), i)
+    for who, (ts, i) in others.items():
+        out.append(f"**Активность {who}:** {utc(ts)} — «{i.get('title', '')[:50]}» ({i['id']})")
+    if not proc["gates"]:
+        out.append("Гейты выключены (`[process] gates = false`): вехи идут подряд, демо — сообщением `to:human`.")
+    else:
+        g = f_gates.result()[0] or []
+        if g:
+            out.append(f"Открытые гейты: {len(g)} (закрывает человек).")
+    return out
+
+
+# ---------- STATE ----------
+
+def state_issue(p):
+    m = p["machine"] or "local"
+    data, err = bd_json(p, "list", "--label", STATE_LABEL, "--status", "pinned", "-n", "0")
+    if err:
+        return None, err
+    return next((i for i in data or [] if f"machine:{m}" in (i.get("labels") or [])), None), None
+
+
+def state_text(p):
+    m = p["machine"] or "local"
+    cache = TMP / f"STATE.{m}.md"
+    issue, err = state_issue(p)
+    if issue:
+        text = issue.get("description") or ""
+        TMP.mkdir(parents=True, exist_ok=True)
+        cache.write_text(text)
+        return text, f"bd {issue['id']}"
+    if err and cache.is_file():
+        return cache.read_text(), f"кэш {cache.relative_to(ROOT)} (bd недоступен)"
+    legacy = doc(f"docs/state/STATE.{m}.md")
+    if legacy:
+        return legacy, f"docs/state/STATE.{m}.md (старое место — перенеси: scripts/hydrate state --set)"
+    return read(DOCS / "state" / "STATE.template.md"), "шаблон — заполни и сохрани: scripts/hydrate state --set < файл"
+
+
+def state_set(p, text):
+    m = p["machine"] or "local"
+    _, proc = project_conf()
+    if len(text) > proc["state_chars"]:
+        print(f"STATE {len(text)} символов > лимита {proc['state_chars']}: оставь «где мы сейчас», "
+              "история — в журнале bd, решения — в ADR.", file=sys.stderr)
+        return 1
+    TMP.mkdir(parents=True, exist_ok=True)
+    (TMP / f"STATE.{m}.md").write_text(text)
+    issue, err = state_issue(p)
+    if err:
+        print(f"bd недоступен ({err}); STATE сохранён в кэш, повтори позже", file=sys.stderr)
+        return 1
+    if issue:
+        rc, out = bd_run(p, ["update", issue["id"], "-d", text], timeout=60)
+    else:
+        rc, out = bd_run(p, ["create", f"STATE {m}", "-t", "chore", "-l", f"{STATE_LABEL},machine:{m}", "-d", text,
+                             "--json"], timeout=60, tries=1)
+        found = re.search(r'"id":\s*"([^"]+)"', out)
+        if rc != 0 or not found:
+            print(f"bd create: {out.strip()[-200:]}", file=sys.stderr)
+            return 1
+        sid = found.group(1)
+        rc, out = bd_run(p, ["update", sid, "--status", "pinned"], timeout=60)
+    if rc != 0:
+        print(out, file=sys.stderr)
+        return 1
+    print(f"STATE {m} → bd ({len(text)} симв.)")
+    return 0
+
+
+# ---------- journal, sync ----------
+
+def journal_lines(p, n=10):
+    data, _ = bd_json(p, "list", "--status", "closed", "--sort", "closed", "-n", str(n * 2))
+    items, ids = [], set()
+    for i in data or []:
+        if i.get("issue_type") in ("message", "gate") or STATE_LABEL in (i.get("labels") or []):
+            continue
+        ids.add(i["id"])
+        reason = re.sub(r"\s+", " ", i.get("close_reason") or "")
+        items.append((i.get("closed_at") or "", f"- {utc(i.get('closed_at'))} закрыта «{i.get('title', '')}» "
+                                               f"({i['id']}) — {reason[:160]}"))
+    log = git("log", "origin/main" if fresh() else "HEAD", f"-{n}", "--format=%cI\t%s")
+    for line in log.splitlines():
+        ts, _, subj = line.partition("\t")
+        m = re.match(rf"({ID_RE}):", subj)
+        if m and m.group(1) in ids:
+            continue
+        t = datetime.fromisoformat(ts).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        items.append((t, f"- {utc(t)} main: {subj[:120]}"))
+    return [x for _, x in sorted(items)][-n:]
+
+
+def sync(p, dry=False):
+    """Close my tasks whose PR is merged; give stale claims back to the queue. Returns report lines."""
+    m = p["machine"] or "local"
+    out = []
+    mine, err = bd_json(p, "list", "--label", f"machine:{m}", "-n", "0")
+    rc, js = run(["gh", "pr", "list", "--state", "merged", "--limit", "60", "--json", "number,title,url"], timeout=30)
+    if not err and rc == 0 and js.strip().startswith("["):
+        open_ids = {i["id"]: i for i in mine or []}
+        for pr in json.loads(js):
+            mm = re.match(rf"({ID_RE}):\s*(.*)", pr["title"])
+            if mm and mm.group(1) in open_ids:
+                tid = mm.group(1)
+                if dry:
+                    out.append(f"- закрою {tid} (PR #{pr['number']} смержен)")
+                    continue
+                bd_run(p, ["update", tid, "--set-metadata", f"pr={pr['url']}"], timeout=30)
+                r, o = bd_run(p, ["close", tid, "--reason", f"PR #{pr['number']} смержен: {mm.group(2)[:200]}"], timeout=30)
+                out.append(f"- закрыта {tid} (PR #{pr['number']} смержен)" if r == 0 else f"- {tid}: не закрылась: {o.strip()[-120:]}")
+    if dry:
+        return out
+    r, o = bd_run(p, ["reclaim", "--older-than", "3h", "--label-any", f"machine:{m}"], timeout=30, tries=1)
+    for line in o.splitlines():
+        if re.search(ID_RE, line) and "reclaim" in line.lower():
+            out.append(f"- возвращена в очередь (воркер умер): {line.strip()[:120]}")
+    return out
+
+
+# ---------- packs ----------
+
+def adr_titles():
+    out = []
+    for f in sorted((DOCS / "architecture" / "adr").glob("[0-9][0-9][0-9][0-9]-*.md")):
+        if f.name.startswith("0000-"):
+            continue
+        first = read(f).splitlines()[:4]
+        st = next((l.split(":", 1)[1].strip() for l in first if "Статус" in l or "Status" in l), "")
+        out.append(f"- {first[0].lstrip('# ') if first else f.name} [{st}] — {f.name}")
+    return out
+
+
+def active_milestone():
+    for sec in re.split(r"(?m)^(?=## )", doc("docs/state/MILESTONES.md")):
+        if re.search(r"status:\s*(active|demo)", sec.splitlines()[0] if sec else ""):
+            return sec.strip()
+    return "(нет вехи со status: active)"
+
+
+def lead():
+    p = load_profile()
+    m = p["machine"] or "local"
+    synced = sync(p)
+    state, src = state_text(p)
+    snap = read(TMP / f"snapshot.{m}.md").strip()
+    # (title, lines, min_lines) — trimmed from the end of the list when over budget
+    sections = [
+        ("Пакет лида", [f"Проект {ROOT.name}, машина `{m}`, {NOW}. Ты — лид: протокол в `.longhaul/prompts/lead.md`, "
+                        "правила — AGENTS.md (уже в контексте). Полный пакет без обрезки: `.longhaul/tmp/pack-lead.md`; "
+                        "свежая сводка в любой момент — `scripts/hydrate status`."], 1),
+        ("Сверка (авто)", synced or ["- нечего: смерженные PR закрыты, протухших claim нет"], 2),
+        (f"STATE ({src})", (state or "—").splitlines(), 999),
+        ("Сейчас", status_lines(p), 10),
+        ("Снимок перед компактом", snap.splitlines()[1:] if snap else ["—"], 2),
+        ("Текущая веха (MILESTONES.md, origin/main)", active_milestone().splitlines(), 6),
+        ("Журнал (из bd и main, последние 10)", journal_lines(p, 10), 3),
+        ("ADR", adr_titles(), 5),
+        ("INVARIANTS.md", doc("docs/architecture/INVARIANTS.md").splitlines(), 3),
+    ]
+    if not p["_path"]:
+        sections[0][1].append("⚠ Нет ~/.config/longhaul/machine.toml — машина неизвестна, см. README Longhaul.")
+
+    def render():
+        return "\n\n".join(f"## {t}\n" + "\n".join(ls) for t, ls, _ in sections)
+
+    TMP.mkdir(parents=True, exist_ok=True)
+    (TMP / "pack-lead.md").write_text(render() + "\n")
+    cut = "… (обрезано по бюджету — полный текст в .longhaul/tmp/pack-lead.md)"
+    for t, ls, mn in reversed(sections):
+        trimmed = False
+        while len(render()) + len(cut) > BUDGET and len(ls) > mn:
+            ls.pop(0 if t.startswith("Журнал") else -1)
+            trimmed = True
+        if trimmed:
+            ls.append(cut)
+    text = render()
+    print(text)
+    print(f"\n(пакет {len(text)} симв., бюджет {BUDGET})")
+    if len(text) > BUDGET:
+        print(f"hydrate: пакет {len(text)} > бюджета {BUDGET}", file=sys.stderr)
+        return 3
+    return 0
+
+
+def read_list(t):
+    """`read:` lines of the card → the exact fragments the worker needs (file, file:a-b, file#heading)."""
+    refs = []
+    for key in ("description", "design", "notes", "acceptance_criteria"):
+        for line in (t.get(key) or "").splitlines():
+            mm = re.match(r"\s*[-*]?\s*read:\s*(.+)", line, re.I)
+            if mm:
+                refs += [r.strip(" `") for r in re.split(r",\s*(?=[\w./-]+(?:[:#]|$))", mm.group(1)) if r.strip()]
+    out, total = [], 0
+    for ref in refs:
+        path, sep, sel = re.match(r"([^:#]+)([:#]?)(.*)", ref).groups()
+        text = read(ROOT / path.strip())
+        if not text:
+            out.append(f"### {ref}\n(нет файла)")
+            continue
+        if sep == ":" and re.match(r"\d+-\d+$", sel):
+            a, b = map(int, sel.split("-"))
+            frag = "\n".join(text.splitlines()[a - 1:b])
+        elif sep == "#":
+            num = re.escape(sel.strip().lstrip("§"))
+            frag = section(text, rf"^#+\s*(§?\s*{num}\b|.*{num})") or f"(раздел «{sel}» не найден — открой {path} сам)"
+        else:
+            frag = text
+        frag = clip(frag, 8000, ref)
+        total += len(frag)
+        if total > 30000:
+            out.append(f"### {ref}\n(не вставлено: список чтения больше 30 тыс. символов — открой сам)")
+            continue
+        out.append(f"### {ref}\n{frag}")
+    return out
+
+
+def worker_pack(task_id):
+    p = load_profile()
+    data, err = bd_json(p, "show", task_id)
+    if err or not data:
+        return None, f"не могу прочитать задачу {task_id}: {err}"
+    t = data[0] if isinstance(data, list) else data
+    labels = t.get("labels") or []
+    module = next((l.split(":", 1)[1] for l in labels if l.startswith("module:")), None)
+    own = owners().get(module)
+    out = [f"# Пакет воркера: «{t.get('title', '')}» ({t['id']})",
+           f"Рабочая папка: `{ROOT}` — читай и пиши только в ней. Ветка: `{module or '<модуль>'}/{t['id']}`. "
+           "Готово = `scripts/verify` exit 0 + approve ревьюера.",
+           "", read(ROOT / ".longhaul" / "prompts" / "worker.md").strip()]
+    notes = read(ROOT / ".longhaul" / "worker-notes.md").strip()
+    if notes:
+        out += ["", "## Заметки проекта для воркера", notes]
+    out += ["", "## Карточка задачи"]
+    for key, title in [("description", "Описание"), ("acceptance_criteria", "Критерии готовности"),
+                       ("design", "Дизайн"), ("notes", "Заметки")]:
+        if t.get(key):
+            out += [f"### {title}", t[key].strip()]
+    out.append(f"Метки: {', '.join(labels) or '—'}; родитель: {t.get('parent') or '—'}")
+    deps = [d for d in t.get("dependencies") or [] if d.get("dependency_type") != "parent-child"]
+    if deps:
+        out.append("Зависимости: " + "; ".join(f"{d['id']} ({d.get('status')}) {d.get('title', '')}" for d in deps))
+    rl = read_list(t)
+    if rl:
+        out += ["\n## Что прочитать (вставлено из `read:` карточки — других доков не открывай без нужды)"] + rl
+
+    out.append("\n## Модуль")
+    if module:
+        out.append(f"`{module}`: владелец {own[0]}, пути: {' '.join(own[1])}" if own
+                   else f"`{module}` нет в OWNERS — остановись и создай задачу decision для лида.")
+        out.append(clip(read(DOCS / "modules" / f"{module}.md") or f"(нет docs/modules/{module}.md)", 12000,
+                        f"docs/modules/{module}.md"))
+    else:
+        out.append("У задачи нет метки module:<имя> — уточни у лида (decision).")
+
+    cdir = DOCS / "architecture" / "contracts"
+    contracts = [f for f in sorted(cdir.rglob("*")) if f.is_file() and f.name != "README.md"]
+    out.append("\n## Контракты")
+    for f in contracts:
+        rel = f.relative_to(ROOT)
+        out += [f"### {rel}", "```", read(f).strip(), "```"] if module and module in f.name else [f"- {rel}"]
+    if not contracts:
+        out.append("(нет)")
+
+    blob = json.dumps(t, ensure_ascii=False) + read(DOCS / "modules" / f"{module}.md")
+    refs = sorted(set(re.findall(r"ADR-(\d{4})", blob)))
+    out.append("\n## ADR (по ссылкам задачи и модуля — раздел «Решение»; полный текст — в файле)")
+    for n in refs:
+        for f in (DOCS / "architecture" / "adr").glob(f"{n}-*.md"):
+            text = read(f)
+            body = section(text, r"Решение|Decision") or text
+            out += [f"### {f.name}", clip(body, 4000, str(f.relative_to(ROOT)))]
+    out += ["\n## INVARIANTS.md", read(DOCS / "architecture" / "INVARIANTS.md").strip()]
+    check = section(read(ROOT / ".longhaul" / "prompts" / "reviewer.md"), r"Чек-лист")
+    if check:
+        out += ["\n## Самопроверка до отчёта (это проверит ревьюер — каждый пункт = reject)", check]
+    return "\n".join(out), None
+
+
+def worker(task_id):
+    text, err = worker_pack(task_id)
+    if err:
+        print(f"hydrate worker: {err}", file=sys.stderr)
+        return 2
+    print(text)
+    return 0
+
+
+def review(task_id):
+    p = load_profile()
+    text, err = worker_pack(task_id)
+    if err:
+        print(f"hydrate review: {err}", file=sys.stderr)
+        return 2
+    base = git("merge-base", "HEAD", "origin/main") or git("merge-base", "HEAD", "main")
+    head = git("rev-parse", "HEAD")
+    data, _ = bd_json(p, "show", task_id)
+    t = (data[0] if isinstance(data, list) else data) or {}
+    meta = t.get("metadata") if isinstance(t.get("metadata"), dict) else {}
+    out = [read(ROOT / ".longhaul" / "prompts" / "reviewer.md").strip(), "",
+           f"## Ревью: ветка `{git('rev-parse', '--abbrev-ref', 'HEAD')}`, HEAD `{head[:10]}`, база `{base[:10]}`"]
+    prev = meta.get("review_sha")
+    if meta.get("review") == "rejected" and prev and git("cat-file", "-t", prev) == "commit":
+        out += [f"Повторное ревью после reject на `{prev[:10]}`: проверь, что замечания исправлены, и смотри только "
+                f"изменения после него. Полный дифф уже был одобрен по остальным пунктам.",
+                "```diff", clip(git("diff", f"{prev}..HEAD"), 40000, f"git diff {prev[:10]}..HEAD"), "```"]
+    else:
+        out += ["```", git("diff", "--stat", f"{base}..HEAD"), "```", "```diff",
+                clip(git("diff", f"{base}..HEAD"), 60000, f"git diff {base[:10]}..HEAD"), "```"]
+    e2e = git("diff", "--name-only", f"{base}..HEAD", "--", "e2e/")
+    if e2e:
+        out.append(f"⚠ Ветка меняет e2e: {', '.join(e2e.splitlines())} — проверь, что сценарии не ослаблены.")
+    out += ["", f"Вердикт — первой строкой: `VERDICT: approve {head[:10]}` или `VERDICT: reject {head[:10]}`.",
+            "", "---", "# Пакет задачи (то же, что видел воркер)", text]
+    print("\n".join(out))
+    return 0
+
+
+# ---------- maintenance ----------
+
+def wait(args):
+    js = ROOT / ".longhaul" / "adapters" / "claude" / "wake.mjs"
+    os.execvp("node", ["node", str(js), "--wait", *(args[:1] or ["3600"])])
+
+
+def gc(dry):
+    """Remove what is provably done. A branch goes only if its tip is the head of a merged PR or it holds
+    no commit of its own; a worktree goes only with such a branch and a clean tree. A fresh worker
+    branch (no commits yet) is never touched while a worktree has it checked out."""
+    p = load_profile()
+    run(["git", "fetch", "-q", "--prune", "origin"], timeout=60)
+    rc, js = run(["gh", "pr", "list", "--state", "merged", "--limit", "500", "--json", "headRefName,headRefOid"],
+                 timeout=60)
+    merged = {(x["headRefName"], x["headRefOid"]) for x in json.loads(js)} if rc == 0 and js.strip().startswith("[") \
+        else set()
+    main_wt = str(Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent)
+    wts, cur = {}, {}
+    for line in git("worktree", "list", "--porcelain").splitlines() + [""]:
+        if line.startswith("worktree "):
+            cur = {"path": line[9:]}
+        elif line.startswith("branch "):
+            cur["branch"] = line[len("branch refs/heads/"):]
+        elif not line and cur.get("path"):
+            wts[cur["path"]] = cur.get("branch")
+            cur = {}
+    checked_out = {b: path for path, b in wts.items() if b}
+    acts = []
+    for b in git("for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines():
+        if b == "main" or checked_out.get(b) == main_wt:
+            continue
+        landed = (b, git("rev-parse", b)) in merged
+        own = run(["git", "rev-list", "--count", b, "--not", f"--exclude=refs/heads/{b}", "--all"])[1].strip()
+        if not landed and (b in checked_out or own != "0"):
+            continue
+        path = checked_out.get(b)
+        if path:
+            if git("-C", path, "status", "--porcelain"):
+                acts.append(f"- оставлена {path} ({b}): есть незакоммиченное")
+                continue
+            acts.append(f"- worktree {path}")
+            if not dry:
+                run(["git", "worktree", "remove", "--force", path])
+        acts.append(f"- ветка {b}" + (" (PR смержен)" if landed else " (своих коммитов нет)"))
+        if not dry:
+            run(["git", "branch", "-D", b])
+    if not dry:
+        run(["git", "worktree", "prune"])
+    conf, _ = project_conf()
+    hook = conf.get("gc", {}).get("run")
+    if hook:
+        acts.append(f"- проектная уборка: {hook}")
+        if not dry:
+            r, o = run(hook, env=bd_env(p), timeout=600)
+            acts += [f"  {x}" for x in o.strip().splitlines()[-5:]]
+    print(("Будет удалено:\n" if dry else "Удалено:\n") + ("\n".join(acts) or "- нечего"))
+    return 0
+
+
+def coverage():
+    p = load_profile()
+    acs = list(dict.fromkeys(re.findall(r"\bAC-[\w.-]*\d\b", doc("docs/spec/ACCEPTANCE.md"))))
+    data, err = bd_json(p, "list", "--all", "-n", "0")
+    if err:
+        print(f"bd недоступен: {err}", file=sys.stderr)
+        return 1
+    text = " ".join(" ".join([i.get("title") or "", i.get("description") or "", " ".join(i.get("labels") or [])])
+                    for i in data if i.get("issue_type") not in ("message", "gate"))
+    miss = [a for a in acs if not re.search(rf"\b{re.escape(a)}\b", text)]
+    print(f"Сценариев приёмки: {len(acs)}, без задачи: {len(miss)}")
+    for a in miss:
+        print(f"- {a}")
+    return 1 if miss else 0
+
+
+def doctor():
+    p = load_profile()
+    rows = []
+    for tool, need in [("git", True), ("gh", True), ("bd", True), ("node", True), ("python3", True),
+                       ("rg", False), ("gitleaks", False), ("docker", False)]:
+        rows.append(f"{'ok ' if shutil.which(tool) else ('НЕТ' if need else 'нет')} {tool}")
+    pm = shutil.which("pnpm") or shutil.which("corepack")
+    if (ROOT / "pnpm-workspace.yaml").is_file() or "pnpm" in read(ROOT / "package.json"):
+        rows.append(f"{'ok ' if pm else 'НЕТ'} pnpm" + ("" if shutil.which("pnpm") or not pm else " (через corepack: `corepack enable pnpm`)"))
+    rows.append(f"{'ok ' if p['_path'] else 'НЕТ'} machine.toml ({p['_path'] or 'нет — longhaul machine --name <имя>'})")
+    rc, out = bd_run(p, ["ping"], timeout=30, tries=1)
+    rows.append(f"{'ok ' if rc == 0 else 'НЕТ'} bd ping: {out.strip().splitlines()[-1][:100] if out.strip() else rc}")
+    meta = read(ROOT / ".beads" / "metadata.json")
+    if '"dolt_server_user"' in meta:
+        rows.append("⚠  .beads/metadata.json хранит пользователя Dolt — без env bd пойдёт под ним; убери поле")
+    rows.append(f"{'ok ' if run(['gh', 'auth', 'status'], timeout=20)[0] == 0 else 'НЕТ'} gh auth")
+    rows.append(f"ok  LC_ALL для агентов: {bd_env(p).get('LC_ALL')}")
+    print("\n".join(rows))
+    return 0
+
+
+def snapshot():
+    p = load_profile()
+    m = p["machine"] or "local"
+    data, err = bd_json(p, "list", "--status", "in_progress", "--label", f"machine:{m}")
+    wip = "; ".join(f"{i['id']} {i.get('title', '')}" for i in data or []) or (f"bd: {err}" if err else "—")
+    TMP.mkdir(parents=True, exist_ok=True)
+    f = TMP / f"snapshot.{m}.md"
+    f.write_text(f"## Снимок (auto, перед компактом)\n- {NOW}; ветка {git('rev-parse', '--abbrev-ref', 'HEAD')}; "
+                 f"изменённых файлов: {len(git('status', '--porcelain').splitlines())}; "
+                 f"коммит: {git('log', '--oneline', '-1')}\n- in_progress: {wip}\n")
+    print(f"snapshot → {f.relative_to(ROOT)}")
+    return 0
+
+
+def env():
+    p = load_profile()
+    for k, v in sorted(bd_env(p).items()):
+        if k.startswith(("BEADS_", "BD_")) or k == "LC_ALL":
+            print(f"export {k}={v}")
+    if p["machine"]:
+        print(f"export LONGHAUL_MACHINE={p['machine']}")
+    return 0
+
+
+def profile(as_json):
+    p = load_profile()
+    if as_json:
+        print(json.dumps(p, ensure_ascii=False))
+    else:
+        for k, v in p.items():
+            if isinstance(v, dict):
+                for kk, vv in v.items():
+                    print(f"{k}.{kk}={vv}")
+            else:
+                print(f"{k}={v}")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    p = load_profile
+    if cmd == "lead":
+        return lead()
+    if cmd == "status":
+        print("\n".join(status_lines(p())))
+        return 0
+    if cmd == "worker" and len(rest) == 1:
+        return worker(rest[0])
+    if cmd == "review" and len(rest) == 1:
+        return review(rest[0])
+    if cmd == "state":
+        if "--set" in rest:
+            return state_set(p(), sys.stdin.read())
+        text, src = state_text(p())
+        print(f"<!-- STATE из {src} -->\n{text}")
+        return 0
+    if cmd == "journal":
+        print("\n".join(journal_lines(p(), int(rest[0]) if rest else 20)))
+        return 0
+    if cmd == "sync":
+        print("\n".join(sync(p(), "--dry-run" in rest)) or "нечего сверять")
+        return 0
+    if cmd == "wait":
+        return wait(rest)
+    if cmd == "gc":
+        return gc("--dry-run" in rest)
+    if cmd == "coverage":
+        return coverage()
+    if cmd == "doctor":
+        return doctor()
+    if cmd == "--snapshot":
+        return snapshot()
+    if cmd == "env":
+        return env()
+    if cmd == "profile":
+        return profile("--json" in rest)
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
