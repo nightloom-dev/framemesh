@@ -35,7 +35,8 @@
   `Authorization: Bearer <token>`.
 - Проба `e2e/probe-m0.spec.ts` (Playwright 1.66, Chromium 160, Node 22/24): AES-GCM и SHA-256 побайтно
   совпадают, `DecompressionStream('deflate')` читает zlib-поток, `routeWebSocket` подменяет WS (для AC-25).
-- Провал расшифровки — `null`, не исключение; ожидаемые провалы проверки — вердикт, не throw.
+- Провал расшифровки — `null`, не исключение. `verifyFrame`: всё, что прислал воркер, — вердикт; негодный
+  эталон (баг coordinator-а) — исключение, без CB. Кадр ограничен `MAX_FRAME_PIXELS` до распаковки.
 
 ## Последствия
 
