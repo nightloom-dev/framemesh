@@ -15,3 +15,6 @@ react-dom ADR-0007
 vite ADR-0007
 @types/react ADR-0007
 @types/react-dom ADR-0007
+ws ADR-0004
+@types/ws ADR-0004
+@ckb-ccc/ccc ADR-0004
