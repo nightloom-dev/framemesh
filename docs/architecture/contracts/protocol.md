@@ -18,6 +18,7 @@ ADR-0005. Владелец — naezo; правка экспортов — ADR na
 | токен воркера | WS — поле `token` в `hello`; HTTP — `Authorization: Bearer <token>` |
 | WS | текстовые JSON-кадры, поле `type`; события джоба — ещё `ts` (мс с эпохи) |
 | refs | `FrameRefs`: `x, y` — угол тайла в полном кадре; `ref_png`, `tile_png` — PNG в base64 |
+| эталон и тайл | рендерит coordinator тем же образом Blender: эталон — ширина `REF_WIDTH`, `REF_SPP` = 16, денойз OpenImageDenoise **включён** (A-6); тайл `TILE_SIZE²` и кадр воркера — целевой spp, без денойза, adaptive off, тот же seed |
 
 ## Функции
 
