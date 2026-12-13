@@ -4,13 +4,13 @@
 !package-lock.json
 !packages/*/package.json
 !packages/protocol
-!packages/fnn
+!packages/fnn/src
 !apps/*/package.json
 !apps/worker
 !scenes/*.blend
 # Explicit, in case an allow line above widens later.
-.env
-.env.*
+**/.env
+**/.env.*
 .git
 .longhaul
 **/node_modules

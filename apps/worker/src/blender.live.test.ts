@@ -69,4 +69,20 @@ describe.skipIf(!bin)('real Blender', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+
+  it('an uploaded scene with use_file_extension turned off still gives the frame', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fm-live-ext-'));
+    try {
+      const s = DEMO_SCENES[0]!;
+      const noExt = join(dir, 'noext.blend');
+      const py = `import bpy;bpy.context.scene.render.use_file_extension=False;bpy.ops.wm.save_as_mainfile(filepath=${JSON.stringify(noExt)})`;
+      expect(spawnSync(bin!, ['-b', join(scenesDir, `${s.scene_id}.blend`), '--python-expr', py], { stdio: 'ignore', timeout: 60_000 }).status).toBe(0);
+      const fetchScene = (async () => new Response(readFileSync(noExt))) as unknown as typeof fetch;
+      const r = createBlenderRenderer({ bin: bin!, scenesDir, coordinatorUrl: 'http://127.0.0.1:1', token: 'x', jobsRoot: root, fetch: fetchScene });
+      const out = await r.render({ job_id: 'live', k: 3, seed_k: 7, spp: 2, res: { width: 64, height: 36 }, scene: 'upload' }, new AbortController().signal);
+      expect((await decodePng(out)).width).toBe(64);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

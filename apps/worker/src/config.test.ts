@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.ts';
 
@@ -26,5 +27,13 @@ describe('loadConfig', () => {
       expect(() => loadConfig({ ...ok, ...bad })).toThrow(/WORKER_ID|PRICE_PER_FRAME_SHANNONS|COORDINATOR_URL/);
     }
     expect(() => loadConfig({ ...ok, WORKER_ID: 'w9' })).not.toThrow(/w9/);
+  });
+  it('an empty or blank WORKER_TOKEN is refused, naming the variable and not the value', () => {
+    for (const v of ['', '   ']) expect(() => loadConfig({ ...ok, WORKER_TOKEN: v })).toThrow('WORKER_TOKEN');
+    expect(() => loadConfig({ ...ok, WORKER_TOKEN: '' })).not.toThrow(/test-token/);
+  });
+  it('.env.example ships WORKER_TOKEN empty, like the other secrets', () => {
+    const env = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(env).toMatch(/^WORKER_TOKEN=$/m);
   });
 });

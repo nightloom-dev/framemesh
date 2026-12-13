@@ -8,7 +8,8 @@ export interface FrameOutput {
   wrongKey: boolean;
 }
 
-const UPSCALE_DIV = 8;
+/** Upscale cheat: render at 1/UPSCALE_FACTOR of the size along each axis (384x216 -> 128x72), then scale up. */
+export const UPSCALE_FACTOR = 3;
 const UPSCALE_SPP = 4;
 
 /** Catmull-Rom weights for the 4 taps around fractional offset t. */
@@ -38,7 +39,7 @@ function bicubicUpscale(src: RgbaImage, width: number, height: number): RgbaImag
 /**
  * The only place that makes the worker dishonest (SPEC §5.4). `render` is the honest renderer.
  *  - garbage: noise PNG of the requested size.
- *  - upscale: render at 1/8 of the resolution with 4 spp, bicubic upscale to the requested size.
+ *  - upscale: render at 1/UPSCALE_FACTOR of the resolution with 4 spp, bicubic upscale to the requested size.
  *  - wrong_key: honest PNG, flagged so the caller encrypts with a key that is not the preimage.
  */
 export async function produceFrame(
@@ -55,8 +56,8 @@ export async function produceFrame(
   }
   if (mode === 'upscale') {
     const small = {
-      width: Math.max(1, Math.ceil(width / UPSCALE_DIV)),
-      height: Math.max(1, Math.ceil(height / UPSCALE_DIV)),
+      width: Math.max(1, Math.round(width / UPSCALE_FACTOR)),
+      height: Math.max(1, Math.round(height / UPSCALE_FACTOR)),
     };
     const img = await decodePng(await render({ ...req, res: small, spp: UPSCALE_SPP }));
     return { png: await encodePng(bicubicUpscale(img, width, height)), wrongKey: false };

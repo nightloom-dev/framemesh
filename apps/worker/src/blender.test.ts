@@ -1,12 +1,12 @@
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodePng } from '@framemesh/protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildBlenderArgs, childEnv, createBlenderRenderer, MAX_SCENE_BYTES } from './blender.ts';
 import type { BlenderRendererOptions } from './blender.ts';
 import type { RenderRequest } from './renderer.ts';
@@ -60,7 +60,7 @@ describe('buildBlenderArgs', () => {
   });
   it('the Python expression carries seed, samples, resolution, denoise and adaptive sampling off, CPU', () => {
     const expr = a[a.indexOf('--python-expr') + 1]!;
-    for (const part of ['c.seed=104', 'c.samples=12', 'c.use_denoising=False', 'c.use_adaptive_sampling=False', "c.device='CPU'", 's.render.resolution_x=384', 's.render.resolution_y=216', 's.render.resolution_percentage=100']) {
+    for (const part of ['c.seed=104', 'c.samples=12', 'c.use_denoising=False', 'c.use_adaptive_sampling=False', "c.device='CPU'", 's.render.resolution_x=384', 's.render.resolution_y=216', 's.render.resolution_percentage=100', 's.render.use_file_extension=True']) {
       expect(expr).toContain(part);
     }
   });
@@ -171,16 +171,49 @@ describe('renderer', () => {
     expect(readdirSync(target)).toEqual([]);
   });
 
-  it('upload: a redirect from the scene endpoint is refused', async () => {
-    const server = createServer((_q, r) => { r.writeHead(302, { location: 'http://127.0.0.1:1/x' }).end(); });
+  it('a symlink as the jobs root is refused; a loose existing root is tightened to 0700', async () => {
+    const real = join(root, 'real');
+    mkdirSync(real);
+    const link = join(root, 'link');
+    symlinkSync(real, link);
+    const { spawn, calls } = fakeSpawn(() => {});
+    await expect(createBlenderRenderer(opts({ spawn, jobsRoot: link })).render(req, ctl().signal)).rejects.toThrow('cannot create the job directory');
+    expect(calls).toHaveLength(0);
+    expect(readdirSync(real)).toEqual([]);
+
+    const loose = join(root, 'loose');
+    mkdirSync(loose, { mode: 0o777 });
+    chmodSync(loose, 0o777);
+    const ok = fakeSpawn((a, c) => { void png(8, 6).then((b) => { writeOut(a, b); exit0(c); }); });
+    await createBlenderRenderer(opts({ spawn: ok.spawn, jobsRoot: loose })).render(req, ctl().signal);
+    expect(lstatSync(loose).mode & 0o777).toBe(0o700);
+  });
+
+  it('a jobs root that cannot be created gives a short error without the path', async () => {
+    const file = join(root, 'plain-file');
+    writeFileSync(file, 'x');
+    const { spawn } = fakeSpawn(() => {});
+    const err = (await createBlenderRenderer(opts({ spawn, jobsRoot: join(file, 'sub') })).render(req, ctl().signal).catch((e: Error) => e)) as Error;
+    expect(err.message).toBe('cannot create the job directory');
+    expect(err.message).not.toContain(root);
+  });
+
+  it('upload: a redirect from the scene endpoint is refused and its target is not touched', async () => {
+    let hits = 0;
+    const target = createServer((_q, r) => { hits++; r.end('x'); });
+    await new Promise<void>((r) => target.listen(0, '127.0.0.1', r));
+    const tUrl = `http://127.0.0.1:${(target.address() as AddressInfo).port}/x`;
+    const server = createServer((_q, r) => { r.writeHead(302, { location: tUrl }).end(); });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     try {
       const { spawn, calls } = fakeSpawn(() => {});
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       await expect(createBlenderRenderer(opts({ spawn, fetch, coordinatorUrl: url })).render({ ...req, scene: 'upload' }, ctl().signal)).rejects.toThrow();
       expect(calls).toHaveLength(0);
+      expect(hits).toBe(0);
     } finally {
       server.close();
+      target.close();
     }
   });
 
@@ -235,6 +268,11 @@ setInterval(() => {}, 1000);
       for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 50));
       return cond();
     };
+    // Registered first: runs even when the test itself times out, so no fake blender or grandchild outlives it.
+    onTestFinished(() => {
+      ac.abort();
+      if (existsSync(pidFile)) for (const x of readFileSync(pidFile, 'utf8').split(' ').map(Number)) { try { process.kill(x, 'SIGKILL'); } catch { /* gone */ } }
+    });
     const p = createBlenderRenderer(opts({ bin, jobsRoot: join(root, 'jobs'), timeoutMs: 1500 })).render(req, ac.signal).catch((e: Error) => e);
     try {
       expect(await wait(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').includes(' '))).toBe(true);
@@ -246,7 +284,7 @@ setInterval(() => {}, 1000);
       ac.abort();
       for (const x of pids) { try { process.kill(x, 'SIGKILL'); } catch { /* gone */ } }
     }
-  });
+  }, 15_000);
 });
 
 describe('Dockerfile', () => {
@@ -259,7 +297,10 @@ describe('Dockerfile', () => {
   });
   it('has an ignore file that keeps secrets and the task state out of the build context', () => {
     const ig = readFileSync(new URL('../Dockerfile.dockerignore', import.meta.url), 'utf8');
-    expect(ig).toMatch(/^\.env$/m);
+    expect(ig).toMatch(/^\*\*\/\.env$/m); // at any depth, not only in the root
+    expect(ig).toMatch(/^\*\*\/\.env\.\*$/m);
+    expect(ig).toMatch(/^!packages\/fnn\/src$/m);
+    expect(ig).not.toMatch(/^!packages\/fnn$/m); // fixtures, scripts and tests of fnn stay out of the image context
     expect(ig).toMatch(/^\.longhaul$/m);
     expect(ig).toMatch(/^\.git$/m);
   });
