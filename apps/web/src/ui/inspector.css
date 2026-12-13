@@ -1,3 +1,13 @@
 /* Inspector: стили области; общие переменные темы — в ../styles.css */
-.inspector {
-}
+.inspector .attempts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.inspector .attempts button { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.inspector .attempts button[aria-pressed='true'] { border-color: var(--accent); }
+.inspector dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.inspector dt { color: var(--muted); }
+.inspector dd { margin: 0; overflow-wrap: anywhere; }
+.inspector .ok { color: var(--ok); }
+.inspector .bad { color: var(--danger); }
+.inspector .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.inspector .tiles figure { margin: 0; }
+.inspector .tiles canvas { display: block; width: 128px; height: 128px; image-rendering: pixelated; background: #000; }
+.inspector .tiles figcaption { color: var(--muted); font-size: 12px; }
