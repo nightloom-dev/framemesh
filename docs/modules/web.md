@@ -1,0 +1,47 @@
+# Модуль web
+
+- Владелец: naezo (см. OWNERS)
+- Пути: apps/web/
+- Контракты: docs/architecture/contracts/protocol.md
+- Связанные ADR: ADR-0007
+
+## Назначение
+
+Браузерная студия: Live (WS + /api координатора) и Replay (запись `/replay/<run>/`), проверка кадров
+в браузере. Без роутера и стейт-менеджера (ADR-0007).
+
+## Публичный API
+
+- `src/session.tsx` — `JobSessionProvider` (монтируется один раз в `App.tsx`) и `useJobSession()`:
+  `{ mode: 'live'|'replay'; view: JobView; source: JobSource|null; network: NetworkInfo|null; jobId: string|null;
+  selectedK: number|null; error: string|null; startLive(jobId); startReplay(); select(k|null) }`.
+  Live: network из `GET /api/network` при монтировании; `startLive` подписывает на `/ws/jobs/:id` и пишет `?job=`
+  (после перезагрузки подписка восстанавливается). Replay (`?mode=replay`): run = `?run=` или `default` из
+  `/replay/index.json`; нет записи -> `error`, без падения; `startReplay` проигрывает заново. Единственное место,
+  где создаются реальные `fetch`/`WebSocket`. Смена источника сбрасывает `view`, `selectedK`, `error`.
+- `src/session-logic.ts` — чистые функции: `parseSessionQuery`, `resolveRun`, `replayBase`, `withJob`.
+- `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource`. `src/state/job.ts` — `jobReducer`, `JobView`.
+- Области (`src/ui/<Имя>.tsx` + `<имя>.css` рядом), каждая читает `useJobSession()`:
+
+| Компонент | data-testid | Заметка |
+| --- | --- | --- |
+| TopologyBar | topology-bar | |
+| ScenePicker | scene-picker | |
+| Timeline | timeline | |
+| PaymentLog | payment-log | |
+| Inspector | inspector | |
+| RoguePanel | rogue-panel | |
+| JobControls | job-controls | первым в `.studio` (на мобильной ширине сверху) |
+| JobOutput | job-output | финал: видео/ZIP/anchor |
+| CbBanner | cb-banner | над сеткой `.studio` |
+
+## Зависит от
+
+`@framemesh/protocol`, react, react-dom.
+
+## Заметки для воркера
+
+- Наполняй только свой файл компонента и свой css; `App.tsx` и `session.tsx` не правь. Нужно новое поле сессии —
+  сообщение лиду, не правка.
+- Позиции областей в grid (`.area-<testid>`) заданы в `styles.css`; класс области в css компонента — `.<testid>`.
+- Время в тестах — фейковые таймеры. Replay без записи — `error`, не исключение.
