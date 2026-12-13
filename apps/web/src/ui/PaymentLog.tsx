@@ -15,17 +15,17 @@ export function PaymentLog() {
       <h2>Payments</h2>
       <table className="num">
         <thead>
-          <tr><th>k</th><th>Worker</th><th>CKB</th><th>ms</th><th>Hash</th><th>SSIM</th><th>Tile</th></tr>
+          <tr><th>k</th><th>Worker</th><th>Fee, CKB</th><th>ms</th><th>Hash</th><th>SSIM</th><th>Tile</th></tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} data-testid="payment-row" data-k={r.k}>
+            <tr key={r.key} data-testid="payment-row" data-k={r.k} data-verdict={r.verdict ?? ''}>
               <td>{r.k}</td>
               <td>{r.worker}</td>
               <td>{r.ckb}</td>
               <td>{r.payment_ms ?? '-'}</td>
-              <td className={r.hashOk === false ? 'bad' : r.hashOk ? 'ok' : ''}>
-                {r.hashOk === null ? '...' : r.hashOk ? 'SHA-256 OK' : 'SHA-256 MISMATCH'}
+              <td className={r.verdict && r.verdict !== 'PASS' ? 'bad' : r.hashOk ? 'ok' : ''}>
+                {r.verdict && r.verdict !== 'PASS' ? r.verdict : r.hashOk ? 'SHA-256 OK' : '...'}
               </td>
               <td>{n(r.ssim)}</td>
               <td>{n(r.tile)}</td>

@@ -4,9 +4,9 @@ import type { Attempt } from '../state/job.ts';
 
 export type CellState = 'assigned' | 'encrypted' | 'paid' | 'verified' | 'failed';
 
-/** Вердикт браузера главнее серверного; ячейка показывает актуальную (последнюю) попытку. */
+/** Вердикт браузера главнее серверного, но только для оплаченной попытки (кэш живёт между проигрываниями). */
 export function cellVerdict(a: Attempt, browser?: Verdict): Verdict | undefined {
-  return browser ?? a.verdict;
+  return (a.preimage ? browser : undefined) ?? a.verdict;
 }
 
 export function cellState(a: Attempt, browser?: Verdict): CellState {
@@ -53,6 +53,8 @@ export interface PaymentRow {
   payment_ms: number | undefined;
   /** null — проверка в браузере ещё не завершена */
   hashOk: boolean | null;
+  /** браузерный вердикт, пока нет - серверный */
+  verdict: Verdict | undefined;
   ssim: number | null | undefined;
   tile: number | null | undefined;
 }
@@ -74,6 +76,7 @@ export function paymentRows(
         ckb: formatCkb(a.fee ?? 0),
         payment_ms: a.payment_ms,
         hashOk: r ? r.verdict !== 'HASH_MISMATCH' : null,
+        verdict: r?.verdict ?? a.verdict,
         ssim: r ? r.ssim : a.ssim,
         tile: r ? r.tile_score : a.tile_score,
       });

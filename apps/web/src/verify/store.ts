@@ -17,6 +17,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function createCheckStore() {
   const cache = new Map<Hex, FrameCheck>();
   const started = new Set<string>();
+  const blobs = new Map<Hex, Promise<Uint8Array>>();
+  const getBlob = (source: JobSource, k: number, h: Hex) => {
+    let p = blobs.get(h);
+    if (!p) blobs.set(h, (p = source.blob(k, h)));
+    return p;
+  };
   const listeners = new Set<() => void>();
   let version = 0;
   const patch = (h: Hex, p: FrameCheck) => {
@@ -40,7 +46,7 @@ export function createCheckStore() {
     /** Мозаика: только blob, refs не трогаем. */
     loadBlob(source: JobSource, k: number, a: Attempt) {
       const h = a.payment_hash;
-      if (h) once('blob', h, async () => patch(h, { blob: await source.blob(k, h) }));
+      if (h) once('blob', h, async () => patch(h, { blob: await getBlob(source, k, h) }));
     },
     /** Только оплаченная попытка (preimage есть): refs до frame_paid не запрашиваются (SPEC §4.6, AC-22). */
     verify(source: JobSource, k: number, a: Attempt) {
@@ -48,7 +54,7 @@ export function createCheckStore() {
       if (!h || !a.preimage || !a.nonce || !a.aad) return;
       const { preimage, nonce, aad } = a;
       once('verify', h, async () => {
-        const blob = await source.blob(k, h);
+        const blob = await getBlob(source, k, h);
         patch(h, { blob });
         let refs = await source.refs(k, h);
         // эталон может появиться чуть позже frame_paid

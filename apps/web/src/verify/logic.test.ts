@@ -25,10 +25,13 @@ describe('cellState / progress / rows', () => {
     expect(cellState(a)).toBe('paid');
     expect(cellState(a, 'PASS')).toBe('verified');
     expect(cellState(a, 'GCM_AUTH_FAIL')).toBe('failed');
+    expect(cellState({ ...a, preimage: undefined }, 'PASS')).toBe('encrypted');
   });
   it('progress считает PASS по последней попытке', () => {
     expect(progress(paid.frames, () => 'PASS')).toEqual({ done: 1, total: ev.frame_paid.k + 1 });
     expect(progress(paid.frames, () => 'SSIM_FAIL').done).toBe(0);
+    const unpaid = { [ev.frame_paid.k]: [{ ...a, preimage: undefined }] };
+    expect(progress(unpaid, () => 'PASS').done).toBe(0);
   });
   it('строка лога на оплаченную попытку', () => {
     const rows = paymentRows(paid.frames, () => undefined);
@@ -67,6 +70,7 @@ describe('check store', () => {
     vi.useFakeTimers();
     const s = createCheckStore();
     const src = mk();
+    s.loadBlob(src, 0, a);
     s.verify(src, 0, a);
     s.verify(src, 0, a);
     await vi.runAllTimersAsync();

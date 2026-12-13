@@ -10,14 +10,14 @@ import './timeline.css';
 const MOSAIC_W = 64;
 const MOSAIC_H = 36;
 
-function Cell({ k, attempt }: { k: number; attempt: Attempt }) {
+function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt[] }) {
   const { selectedK, select } = useJobSession();
   const check = useFrameCheck(attempt.payment_hash);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const browser: Verdict | undefined = check?.result?.verdict;
+  const browser: Verdict | undefined = attempt.preimage ? check?.result?.verdict : undefined;
   const state = cellState(attempt, browser);
   const verdict = cellVerdict(attempt, browser);
-  const png = check?.result?.png;
+  const png = attempt.preimage ? check?.result?.png : undefined;
   const blob = check?.blob;
 
   useEffect(() => {
@@ -62,6 +62,17 @@ function Cell({ k, attempt }: { k: number; attempt: Attempt }) {
           Mismatch: browser {browser}, server {attempt.verdict}
         </div>
       )}
+      {past.map((p, i) => {
+        const reason = p.verdict ?? p.cb?.reason ?? 'FAILED';
+        return (
+          <div key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
+            {p.worker}: {reason}
+          </div>
+        );
+      })}
+      {check?.error && !browser && (
+        <div className="fail" data-testid="frame-error">{check.error}</div>
+      )}
       {state === 'failed' && <div className="fail">{verdict ?? attempt.cb?.reason}</div>}
     </button>
   );
@@ -81,7 +92,7 @@ export function Timeline() {
       </p>
       <div className="grid">
         {ks.map((k) => (
-          <Cell key={k} k={k} attempt={view.frames[k]!.at(-1)!} />
+          <Cell key={k} k={k} attempt={view.frames[k]!.at(-1)!} past={view.frames[k]!.slice(0, -1)} />
         ))}
       </div>
     </section>
