@@ -1,6 +1,6 @@
 # infra: скрипт каналов
 
-Вынесено из `infra.md` (лимит размера). Запуск из корня репозитория: `node packages/fnn/scripts/setup-channels.ts` (папка `scripts/` закрыта ветке воркера; логика — `packages/fnn/src/setup.ts`).
+Вынесено из `infra.md` (лимит размера). Запуск из корня репозитория: `npm run setup-channels` (переходник `scripts/setup-channels.ts`) или `node packages/fnn/scripts/setup-channels.ts` (папка `scripts/` закрыта ветке воркера; логика — `packages/fnn/src/setup.ts`).
 
 ## Что нужно
 
