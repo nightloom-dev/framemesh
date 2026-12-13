@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { decodePng, fromBase64, verifyFrame } from '@framemesh/protocol';
+import { initialJobView, jobReducer } from './state/job.ts';
 import type { FrameRefs, JobEvent, ReplayManifest } from '@framemesh/protocol';
 
 const dir = new URL('../public/replay/synthetic/', import.meta.url);
@@ -50,18 +51,51 @@ describe('synthetic replay', () => {
     expect(of('frame_verified').find((v) => v.verdict === 'GCM_AUTH_FAIL')).toMatchObject({ ssim: null, tile_score: null });
   });
 
-  it('балансы: Δartist = −(Δworkers + Δhub) до shannon, комиссия 5%', () => {
-    const [first, ...rest] = of('balances');
-    if (!first) throw new Error("no balances");
-    expect(rest).toHaveLength(manifest.frames + 1);
-    for (const b of rest) {
-      const dw = b.workers.w1 + b.workers.w2 + b.workers.w3;
-      expect(first.artist - b.artist).toBe(dw + (b.hub - first.hub));
+  it('балансы по порядку ts: снимок после каждого платежа, Δartist = −(Δworkers + Δhub) до shannon', () => {
+    const ARTIST0 = 100_000_000_000;
+    const HUB0 = 30_000_000_000;
+    const fee = (manifest.price * 50_000) / 1_000_000;
+    const paidBy: Record<string, number> = { w1: 0, w2: 0, w3: 0 };
+    const encWorker = new Map<number, string>();
+    let n = 0;
+    let prev: Extract<JobEvent, { type: 'balances' }> | undefined;
+    for (const e of events) {
+      if (e.type === 'frame_encrypted') encWorker.set(e.k, e.worker);
+      if (e.type === 'frame_paid') {
+        n++;
+        paidBy[encWorker.get(e.k)!]!++;
+      }
+      if (e.type !== 'balances') continue;
+      expect(e.artist).toBe(ARTIST0 - n * (manifest.price + fee));
+      expect(e.hub).toBe(HUB0 + n * fee); // A-3: сумма local_balance Hub по каналам
+      for (const w of ['w1', 'w2', 'w3'] as const) expect(e.workers[w]).toBe(manifest.price * paidBy[w]!);
+      expect(ARTIST0 - e.artist).toBe(e.workers.w1 + e.workers.w2 + e.workers.w3 + (e.hub - HUB0));
+      if (prev) {
+        expect(e.artist).toBeLessThanOrEqual(prev.artist);
+        for (const w of ['w1', 'w2', 'w3'] as const) expect(e.workers[w]).toBeGreaterThanOrEqual(prev.workers[w]);
+      }
+      prev = e;
     }
-    const last = rest.at(-1)!;
-    expect(first.artist - last.artist).toBe((manifest.frames + 1) * 15_750_000);
-    expect(last.hub - first.hub).toBe((manifest.frames + 1) * 750_000);
-    expect(last.workers.w2).toBe(of('frame_encrypted').filter((e) => e.worker === 'w2').length * 15_000_000); // платёж до вердикта: W2 получил и за кадр 5
+    expect(n).toBe(manifest.frames + 1);
+    expect(of('balances')).toHaveLength(n + 1);
+    expect(prev!.workers.w2).toBe(paidBy.w2! * manifest.price); // платёж до вердикта: W2 получил и за кадр 5
+  });
+
+  it('повторная попытка кадра 5 получает другой тайл', () => {
+    const hashes = of('frame_encrypted').filter((e) => e.k === 5).map((e) => e.payment_hash);
+    expect(hashes).toHaveLength(2);
+    const [a, b] = hashes.map((h) => JSON.parse(read(`refs/${h}.json`).toString()) as FrameRefs);
+    expect([a!.x, a!.y]).not.toEqual([b!.x, b!.y]);
+  });
+
+  it('события проходят jobReducer: две попытки кадра 5, один breaker, итоговые балансы', () => {
+    const view = events.reduce(jobReducer, initialJobView);
+    expect(view.frames[5]).toHaveLength(2);
+    expect(view.frames[5]!.map((a) => a.verdict)).toEqual(['GCM_AUTH_FAIL', 'PASS']);
+    expect(view.breakers).toHaveLength(1);
+    expect(view.done).toBe(true);
+    const { artist, hub, workers } = of('balances').at(-1)!;
+    expect(view.balances).toEqual({ artist, hub, workers });
   });
 
   it('ts не убывают, метрик по строке на проверку, размер ≤ 3 МБ', () => {

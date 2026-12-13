@@ -2,7 +2,7 @@
 // Запуск: npm run replay:synthetic -w apps/web. Детерминирована: seed, ключи/nonce из PRNG, ts от фиксированной даты.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import {
-  REF_WIDTH, bytesToHex, encodeAad, encodePng, encryptFrame, invoiceDescription, sha256, toBase64,
+  REF_WIDTH, bytesToHex, encodeAad, hexToBytes, encodePng, encryptFrame, invoiceDescription, sha256, toBase64,
 } from '@framemesh/protocol';
 import type {
   FrameMetrics, JobEvent, NetworkInfo, ReplayManifest, RgbaImage, Shannons, Verdict, WorkerId,
@@ -13,7 +13,8 @@ const W = 480;
 const H = 270;
 const FRAMES = 12;
 const PRICE: Shannons = 15_000_000;
-const FEE: Shannons = PRICE * 0.05; // комиссия Hub 5% (SPEC §4.7, A-3)
+const FEE_PPM = 50_000; // комиссия Hub 5% (SPEC §4.7), как fee_ppm каналов
+const FEE: Shannons = (PRICE * FEE_PPM) / 1_000_000;
 const BAD_K = 5;
 const BAD_WORKER: WorkerId = 'w2';
 const OUT = new URL('../public/replay/synthetic/', import.meta.url);
@@ -89,7 +90,7 @@ const network: NetworkInfo = {
     ...c,
     local_balance: c.from === 'artist' ? ARTIST0 : HUB_CH0,
     remote_balance: 0,
-    fee_ppm: 50_000,
+    fee_ppm: FEE_PPM,
   })),
 };
 
@@ -101,21 +102,24 @@ const dead = new Set<WorkerId>();
 const files: [string, Uint8Array | string][] = [];
 
 const framePng: RgbaImage[] = [];
-const refs: { x: number; y: number; ref: string; tile: string }[] = [];
+const refRefs: string[] = [];
 for (let k = 0; k < FRAMES; k++) {
-  const img = raster(W, H, k, 1);
-  framePng.push(img);
-  const { cx, cy } = shape(k);
-  const x = Math.min(W - 64, Math.max(0, Math.round(cx) - 32));
-  const y = Math.min(H - 64, Math.max(0, Math.round(cy) - 32));
-  const ref = raster(REF_WIDTH, Math.round((H * REF_WIDTH) / W), k, 2); // REF_SPP = 4
-  refs.push({ x, y, ref: toBase64(await encodePng(ref)), tile: toBase64(await encodePng(crop(img, x, y, 64))) });
+  framePng.push(raster(W, H, k, 1));
+  refRefs.push(toBase64(await encodePng(raster(REF_WIDTH, Math.round((H * REF_WIDTH) / W), k, 2)))); // REF_SPP = 4
 }
 
-async function renderFrame(k: number, worker: WorkerId, start: number): Promise<number> {
+/** Тайл в зоне текстуры (круг фигуры); повторная попытка получает другое место (SPEC §5.3). */
+async function tileFor(k: number, attempt: number) {
+  const { cx, cy } = shape(k);
+  const x = Math.min(W - 64, Math.max(0, Math.round(cx) - 32 + 16 * attempt));
+  const y = Math.min(H - 64, Math.max(0, Math.round(cy) - 32 - 12 * attempt));
+  return { x, y, tile: toBase64(await encodePng(crop(framePng[k]!, x, y, 64))) };
+}
+
+async function renderFrame(k: number, worker: WorkerId, start: number, attempt: number): Promise<number> {
   const aad = encodeAad(job_id, k, nodeId(worker));
   const preimage = rbytes(32);
-  const payment_hash = await sha256(Uint8Array.from(preimage.slice(2).match(/../g)!, (h) => parseInt(h, 16)));
+  const payment_hash = await sha256(hexToBytes(preimage));
   const rogue = worker === BAD_WORKER && k === BAD_K && !dead.has(worker);
   const png = await encodePng(framePng[k]);
   const { nonce, ct } = await encryptFrame(png, aad, { key: rogue ? rbytes(32) : preimage, nonce: rbytes(12) });
@@ -134,10 +138,6 @@ async function renderFrame(k: number, worker: WorkerId, start: number): Promise<
     invoice: `fibt${PRICE + FEE}n1p${payment_hash.slice(2)}d${invoiceDescription(job_id, k).replace(/\W/g, '')}`,
   });
   events.push({ type: 'frame_paid', ts: tPaid, k, preimage, fee: FEE, payment_ms });
-  bal.artist -= PRICE + FEE;
-  bal.hub += FEE;
-  bal.workers[worker] += PRICE;
-  events.push({ type: 'balances', ts: tPaid + 4, artist: bal.artist, hub: bal.hub, workers: { ...bal.workers } });
   events.push(
     rogue
       ? { type: 'frame_verified', ts: tVer, k, ssim: null, tile_score: null, laplace_ratio: null, verify_ms, verdict }
@@ -148,9 +148,9 @@ async function renderFrame(k: number, worker: WorkerId, start: number): Promise<
         },
   );
   metrics.push({ k, worker, render_ms, encrypt_ms, payment_ms, verify_ms, blob_bytes: ct.length, fee: FEE, verdict });
-  const h = payment_hash;
-  files.push([`blobs/${h}.bin`, ct]);
-  files.push([`refs/${h}.json`, JSON.stringify({ k, x: refs[k].x, y: refs[k].y, ref_png: refs[k].ref, tile_png: refs[k].tile })]);
+  const { x, y, tile } = await tileFor(k, attempt);
+  files.push([`blobs/${payment_hash}.bin`, ct]);
+  files.push([`refs/${payment_hash}.json`, JSON.stringify({ k, x, y, ref_png: refRefs[k], tile_png: tile })]);
   if (rogue) {
     dead.add(worker);
     events.push({ type: 'circuit_breaker', ts: tVer + 3, k, worker, reason: 'GCM_AUTH_FAIL', loss: PRICE + FEE });
@@ -166,13 +166,12 @@ const pick = (after = 0) =>
 
 events.push({ type: 'job_state', ts: T0, status: 'queued', position: 0, eta_s: 30 });
 events.push({ type: 'job_state', ts: T0 + 600, status: 'running' });
-events.push({ type: 'balances', ts: T0 + 610, artist: bal.artist, hub: bal.hub, workers: { ...bal.workers } });
 for (let k = 0; k < FRAMES; k++) {
   const w = k === BAD_K ? BAD_WORKER : pick();
-  const cb = await renderFrame(k, w, free[w]);
+  const cb = await renderFrame(k, w, free[w], 0);
   if (k === BAD_K) {
     const w2 = pick(cb);
-    await renderFrame(k, w2, Math.max(cb + 20, free[w2]));
+    await renderFrame(k, w2, Math.max(cb + 20, free[w2]), 1);
   }
 }
 const end = Math.max(...events.map((e) => e.ts)) + 50;
@@ -180,13 +179,29 @@ events.push({ type: 'job_state', ts: end, status: 'done' });
 events.push({ type: 'job_done', ts: end + 1 });
 events.sort((a, b) => a.ts - b.ts); // стабильная: равные ts сохраняют порядок вставки
 
+// Балансы считаем по отсортированным событиям: снимок сразу после каждого frame_paid (A-3).
+const timeline: JobEvent[] = [];
+const snap = (ts: number): JobEvent => ({ type: 'balances', ts, artist: bal.artist, hub: bal.hub, workers: { ...bal.workers } });
+const encWorker = new Map<number, WorkerId>();
+for (const e of events) {
+  timeline.push(e);
+  if (e.type === 'job_state' && e.status === 'running') timeline.push(snap(e.ts));
+  if (e.type === 'frame_encrypted') encWorker.set(e.k, e.worker);
+  if (e.type === 'frame_paid') {
+    bal.artist -= PRICE + e.fee;
+    bal.hub += e.fee;
+    bal.workers[encWorker.get(e.k)!] += PRICE;
+    timeline.push(snap(e.ts));
+  }
+}
+
 const manifest: ReplayManifest = {
   version: 1, run: 'synthetic', job_id, scene: 'neon-fiber-crystal', frames: FRAMES, price: PRICE,
   started_at: new Date(T0).toISOString().replace('.000', ''), network,
 };
 const jsonl = (rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 files.push(['manifest.json', JSON.stringify(manifest, null, 2) + '\n']);
-files.push(['events.jsonl', jsonl(events)]);
+files.push(['events.jsonl', jsonl(timeline)]);
 files.push(['metrics.jsonl', jsonl(metrics)]);
 
 rmSync(OUT, { recursive: true, force: true });
