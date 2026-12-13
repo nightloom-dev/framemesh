@@ -25,6 +25,8 @@ export const DEFAULT_PRICE_PER_FRAME: Shannons = 15_000_000;
 export const REF_WIDTH = 128;
 export const REF_SPP = 4;
 export const TILE_SIZE = 64;
+/** Потолок пикселей кадра (1080p): PNG крупнее отклоняется по IHDR до распаковки (память под недоверенный кадр). */
+export const MAX_FRAME_PIXELS = 1920 * 1080;
 
 /** Пороги по умолчанию (SPEC §5.1); калибруются по записи (N11). Сервер может переопределить env. */
 export const DEFAULT_THRESHOLDS: Thresholds = { ssim_min: 0.8, tile_ssim_min: 0.85, laplace_ratio_min: 0.5 };

@@ -99,7 +99,7 @@ const tileOf = (f: RgbaImage) => {
   return rgba(TILE_SIZE, TILE_SIZE, (x, y) => c.data[y * TILE_SIZE + x]!);
 };
 const honest = rgba(W, H, T);
-// «4 spp»: ref усреднён, тайл — тот же участок, но с сильным шумом; кадр воркера — чистый
+// шум «4 spp» — на эталоне; тайл и кадр воркера — чистые
 const noisy = (f: (x: number, y: number) => number, a: number) => (x: number, y: number) => Math.min(255, Math.max(0, f(x, y) + a * (hash(x, y, 7) - 0.5)));
 
 describe('verifyFrame уровни 1–2', () => {
@@ -111,7 +111,7 @@ describe('verifyFrame уровни 1–2', () => {
     expect(r.laplace_ratio).toBeCloseTo(1, 6);
     expect(r.png).toEqual(await encodePng(honest));
   });
-  it('эталон/тайл с 4-spp шумом, кадр честный → PASS', async () => {
+  it('эталон зашумлён, тайл чистый, кадр честный → PASS', async () => {
     const ref = refOf(rgba(W, H, noisy(T, 40)));
     const r = await verifyFrame(await mk(honest, ref, tileOf(honest)));
     expect(r.verdict).toBe('PASS');
@@ -148,19 +148,60 @@ describe('verifyFrame уровни 1–2', () => {
     const r = await verifyFrame({ ...m, thresholds: { ssim_min: 1.1, tile_ssim_min: 0, laplace_ratio_min: 0 } });
     expect(r.verdict).toBe('SSIM_FAIL');
   });
-  it('битые PNG и вход вне границ → вердикт без исключений', async () => {
+  it('негодный эталон — исключение (баг coordinator-а), не вердикт', async () => {
     const m = await mk(honest, refOf(honest), tileOf(honest));
     const junk = Uint8Array.of(1, 2, 3);
-    expect(await verifyFrame({ ...m, ref_png: junk })).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0 });
-    expect(await verifyFrame({ ...m, tile_png: junk })).toMatchObject({ verdict: 'TILE_FAIL' });
-    for (const [x, y] of [[-1, 0], [0, -1], [W - TILE_SIZE + 1, 0], [0, H], [0.5, 0], [NaN, 0]] as [number, number][])
+    await expect(verifyFrame({ ...m, ref_png: junk })).rejects.toThrow(Error);
+    await expect(verifyFrame({ ...m, tile_png: junk })).rejects.toThrow(Error);
+    await expect(verifyFrame({ ...m, tile_png: await encodePng(rgba(32, 32, T)) })).rejects.toThrow(/тайл/);
+    await expect(verifyFrame({ ...m, ref_png: await encodePng(rgba(100, 56, T)) })).rejects.toThrow(/ширина эталона/);
+    for (const [x, y] of [[-1, 0], [0, -1], [0.5, 0], [0, 1.5], [NaN, 0]] as [number, number][])
+      await expect(verifyFrame({ ...m, x, y }), `${x},${y}`).rejects.toThrow(/целые/);
+  });
+  it('тайл за пределами кадра → TILE_FAIL; эталон больше кадра → SSIM_FAIL', async () => {
+    const m = await mk(honest, refOf(honest), tileOf(honest));
+    for (const [x, y] of [[W - TILE_SIZE + 1, 0], [0, H], [0, H - TILE_SIZE + 1]] as [number, number][])
       expect(await verifyFrame({ ...m, x, y }), `${x},${y}`).toMatchObject({ verdict: 'TILE_FAIL' });
-    // эталон больше кадра
-    const big = await encodePng(rgba(W + 1, H, T));
-    expect(await verifyFrame({ ...m, ref_png: big })).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0 });
-    // тайл не 64×64
-    const t32 = await encodePng(rgba(32, 32, T));
-    expect((await verifyFrame({ ...m, tile_png: t32 })).verdict).toBe('TILE_FAIL');
+    const small = rgba(RW - 8, 40, T); // кадр меньше эталона
+    expect(await verifyFrame(await mk(small, refOf(honest), tileOf(honest)))).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0 });
+  });
+  it('не-hex preimage и payment_hash → HASH_MISMATCH без исключения', async () => {
+    const m = await mk(honest, refOf(honest), tileOf(honest));
+    for (const preimage of ['zz', '0x12', '', '0xgg'] as never[]) expect((await verifyFrame({ ...m, preimage })).verdict).toBe('HASH_MISMATCH');
+    expect((await verifyFrame({ ...m, payment_hash: 'не hex' as never })).verdict).toBe('HASH_MISMATCH');
+  });
+  it('кадр больше MAX_FRAME_PIXELS → SSIM_FAIL ssim 0', async () => {
+    const big = rgba(1921, 1081, () => 0); // 2 076 601 > 1920×1080
+    const m = await mk(big, refOf(honest), tileOf(honest));
+    expect(await verifyFrame(m)).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0 });
+  });
+  it('метрики честных кадров не изменились после рефакторинга (до 1e-12)', async () => {
+    // значения сняты до правки на прежнем коде: яркость целым серым кадром, дисперсия E[v²]−E[v]²
+    const cases = [
+      [512, 288, 1, 100, 40, 0, 0.9907219052602949, 0.9904588018004773, 14.055169151714802],
+      [960, 540, 3, 333, 77, 0, 0.9855750526659992, 0.9894620842187071, 13.87261903454601],
+      [384, 216, 2, 5, 150, 30, 0.9930720582887794, 0.9838745786027102, 23.007097538822762],
+      [500, 281, 4, 10, 20, 60, 0.9920001742776796, 0.9893323283452526, 15.861457553391991],
+    ] as const;
+    for (const [w, h, seed, x, y, noise, ssimV, tileV, lapV] of cases) {
+      const T2 = truth(seed);
+      const col = (f: (x: number, y: number) => number, cw: number = w, ch: number = h) => {
+        const data = new Uint8ClampedArray(cw * ch * 4);
+        for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) { const v = f(px, py); data.set([v, 255 - v / 2, v * 0.3, 255], 4 * (py * cw + px)); }
+        return { width: cw, height: ch, data };
+      };
+      const frame = col((px, py) => Math.min(255, Math.max(0, T2(px, py) + noise * (hash(px, py, 7) - 0.5))));
+      const clean = col(T2);
+      const rh = Math.round((128 * h) / w);
+      const d = downscale(toGray(clean), 128, rh).data, c = crop(toGray(clean), x, y, TILE_SIZE);
+      const ref = col((px, py) => d[py * 128 + px]!, 128, rh), tile = col((px, py) => c.data[py * 64 + px]!, 64, 64);
+      const m = await mk(frame, ref, tile, { x, y });
+      const r = await verifyFrame(m);
+      expect(r.verdict).toBe('PASS');
+      expect(Math.abs(r.ssim! - ssimV)).toBeLessThan(1e-12);
+      expect(Math.abs(r.tile_score! - tileV)).toBeLessThan(1e-12);
+      expect(Math.abs(r.laplace_ratio! - lapV)).toBeLessThan(1e-12);
+    }
   });
   it('кадр не PNG (после расшифровки) → SSIM_FAIL ssim 0', async () => {
     const aad = encodeAad('job_1', 0, '0xabc');
