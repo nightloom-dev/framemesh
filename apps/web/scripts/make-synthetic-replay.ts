@@ -107,7 +107,7 @@ const framePng: RgbaImage[] = [];
 const refRefs: string[] = [];
 for (let k = 0; k < FRAMES; k++) {
   framePng.push(raster(W, H, k, 1));
-  refRefs.push(toBase64(await encodePng(raster(REF_WIDTH, Math.round((H * REF_WIDTH) / W), k, 2)))); // REF_SPP = 4
+  refRefs.push(toBase64(await encodePng(raster(REF_WIDTH, Math.round((H * REF_WIDTH) / W), k, 2))));
 }
 
 /** Тайл в зоне текстуры (круг фигуры); повторная попытка получает другое место (SPEC §5.3). */
