@@ -12,14 +12,27 @@ export interface ReplayOptions {
 }
 
 export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): JobSource {
-  const manifest = async () => (await (await ok(await fetch(`${base}/manifest.json`))).json()) as ReplayManifest;
+  // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
+  const notFound = () => new Error(`Replay recording not found: ${base}`);
+  const text = async (name: string) => {
+    const res = await ok(await fetch(`${base}/${name}`));
+    if (res.headers.get('content-type')?.includes('text/html')) throw notFound();
+    return res.text();
+  };
+  const parse = <T>(s: string): T => {
+    try {
+      return JSON.parse(s) as T;
+    } catch {
+      throw notFound();
+    }
+  };
+  const manifest = async () => parse<ReplayManifest>(await text('manifest.json'));
   return {
     subscribe(onEvent, onError) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let stopped = false;
       (async () => {
-        const text = await (await ok(await fetch(`${base}/events.jsonl`))).text();
-        const events = text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as JobEvent);
+        const events = (await text('events.jsonl')).split('\n').filter((l) => l.trim()).map((l) => parse<JobEvent>(l));
         if (stopped) return;
         onEvent({ type: 'reset' });
         const play = (i: number) => {

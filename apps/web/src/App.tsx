@@ -1,4 +1,5 @@
-import { JobSessionProvider, useJobSession } from './session.tsx';
+import { JobSessionProvider } from './session.tsx';
+import { parseSessionQuery } from './session-logic.ts';
 import { CbBanner } from './ui/CbBanner.tsx';
 import { Inspector } from './ui/Inspector.tsx';
 import { JobControls } from './ui/JobControls.tsx';
@@ -10,8 +11,7 @@ import { Timeline } from './ui/Timeline.tsx';
 import { TopologyBar } from './ui/TopologyBar.tsx';
 
 function Header({ guide }: { guide: boolean }) {
-  const { mode } = useJobSession();
-  const replay = mode === 'replay';
+  const replay = parseSessionQuery(location.search).mode === 'replay';
   return (
     <header className="header">
       <a className="brand" href="/">FrameMesh</a>
@@ -30,7 +30,7 @@ function Header({ guide }: { guide: boolean }) {
 export function App() {
   const guide = location.pathname === '/guide';
   return (
-    <JobSessionProvider>
+    <>
       <Header guide={guide} />
       {guide ? (
         <main className="page" data-testid="guide">
@@ -38,7 +38,7 @@ export function App() {
           <p>Coming soon.</p>
         </main>
       ) : (
-        <>
+        <JobSessionProvider>
           <CbBanner />
           {/* job-controls выше остальных в DOM: на мобильной ширине он сверху; на десктопе позицию задаёт grid-area */}
           <main className="studio">
@@ -51,8 +51,8 @@ export function App() {
             <RoguePanel />
             <JobOutput />
           </main>
-        </>
+        </JobSessionProvider>
       )}
-    </JobSessionProvider>
+    </>
   );
 }

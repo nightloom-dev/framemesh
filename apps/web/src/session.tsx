@@ -27,7 +27,7 @@ const createSocket = (path: string) =>
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function JobSessionProvider({ children }: { children: ReactNode }) {
-  const { mode, run, jobId: initialJob } = useMemo(() => parseSessionQuery(location.search), []);
+  const { mode, run, speed, jobId: initialJob } = useMemo(() => parseSessionQuery(location.search), []);
   const [view, dispatch] = useReducer(jobReducer, initialJobView);
   const [source, setSource] = useState<JobSource | null>(null);
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
@@ -62,7 +62,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
         const name = resolveRun(run, index);
         if (!name) throw new Error('Replay: запись не выбрана (?run= или /replay/index.json)');
         if (cancelled) return;
-        const src = createReplaySource({ base: replayBase(name), fetch: realFetch });
+        const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed });
         attach(src);
         src.network().then((n) => !cancelled && setNetwork(n), (e) => !cancelled && setError(msg(e)));
       })().catch((e) => !cancelled && setError(msg(e)));
@@ -71,7 +71,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       unsub();
     };
-  }, [mode, run, jobId, replayRun]);
+  }, [mode, run, speed, jobId, replayRun]);
 
   const startLive = useCallback((id: string) => {
     history.replaceState(null, '', location.pathname + withJob(location.search, id));

@@ -6,11 +6,15 @@ export interface SessionQuery {
   run: string | null;
   /** ?job= (только Live) */
   jobId: string | null;
+  /** ?speed= (только Replay): 0.1…100, по умолчанию 1 */
+  speed: number;
 }
 
 export function parseSessionQuery(search: string): SessionQuery {
   const q = new URLSearchParams(search);
-  return { mode: q.get('mode') === 'replay' ? 'replay' : 'live', run: q.get('run') || null, jobId: q.get('job') || null };
+  const n = Number(q.get('speed') || 1);
+  const speed = Number.isFinite(n) ? Math.min(100, Math.max(0.1, n)) : 1;
+  return { mode: q.get('mode') === 'replay' ? 'replay' : 'live', run: q.get('run') || null, jobId: q.get('job') || null, speed };
 }
 
 /** run из ?run=, иначе default из /replay/index.json; null — выбрать нечего. */
