@@ -42,7 +42,7 @@
 | fnn-w2 | 10.77.4.2:8227 | 10.77.12.3:8228 |
 | fnn-w3 | 10.77.5.2:8227 | 10.77.13.3:8228 |
 
-Coordinator на `rpc_*` имеет адрес .3, `worker-i` на `rpc_wi` — .4. RPC слушает только на своём адресе (`RPC_LISTENING_ADDR`, переменная окружения, её читает fnn: `crates/fiber-lib/src/rpc/config.rs` тега v0.10.1). Конфиги держат `127.0.0.1:8227`: адрес `0.0.0.0` или публичный fnn без `rpc.biscuit_public_key` не принимает и не стартует. Токена в этом этапе нет; приватный адрес 10.x для fnn не публичный. Переменные `FNN_*_RPC` у coordinator и воркеров заданы один раз в compose (блок `x-rpc-url`).
+Coordinator на `rpc_*` имеет адрес .3, `worker-i` на `rpc_wi` — .4. RPC слушает только на своём адресе (`RPC_LISTENING_ADDR`, переменная окружения, её читает fnn: `crates/fiber-lib/src/rpc/config.rs` тега v0.10.1). Конфиги держат `127.0.0.1:8227`: адрес `0.0.0.0` или публичный fnn без `rpc.biscuit_public_key` не принимает и не стартует. Токена нет; адрес 10.x для fnn не публичный. Переменные `FNN_*_RPC` у coordinator и воркеров заданы один раз в compose (блок `x-rpc-url`).
 
 ## Ключи и пароли: кладёт человек на сервере
 
@@ -75,13 +75,17 @@ docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d  
 - Caddy: `wget` на admin API `127.0.0.1:2019`.
 - coordinator ждёт здоровых Artist и Hub, `worker-i` — свою ноду (`depends_on: service_healthy`).
 - Все сервисы: `restart: unless-stopped`, логи `json-file` 10 МБ x 3.
-- Лимитов памяти и CPU для нод нет: в SPEC для них чисел нет (§8.2 даёт их только песочнице воркера, без цифр).
-- Rate limit в Caddy не делается: SPEC §6.4 относит его к coordinator.
+- Лимитов памяти и CPU для нод нет: в SPEC для них чисел нет.
+- Rate limit — в coordinator (SPEC §6.4), не в Caddy.
 
 ## Что осталось заглушкой
 
-Профиль `app` (образ `alpine:3.21`, `sleep infinity`, healthcheck `true`): `coordinator` (задача coordinator: образ, healthcheck `/api/health`, переменные, порт 8080), `worker-1..3` (образ Blender, песочница по §8.2: read-only корень, tmpfs `/tmp`, лимиты), `web` (образ, порт 80). Размещение сетей у них уже настоящее. `infra/network.json` и `scripts/setup-channels.ts` — отдельные задачи.
+Профиль `app` (образ `alpine:3.21`, `sleep infinity`, healthcheck `true`): `coordinator` (задача coordinator: образ, healthcheck `/api/health`, переменные, порт 8080), `worker-1..3` (образ Blender, песочница по §8.2: read-only корень, tmpfs `/tmp`, лимиты), `web` (образ, порт 80). Размещение сетей у них уже настоящее.
 
 ## Не проверено без запуска
 
 Сборка образа, имена файлов в архиве (`fnn`, `fnn-cli`, `config/` по `package-release.sh` тега), код выхода `fnn-cli` при недоступной ноде, формат вывода `pubkey`, запуск от uid 10001 с бинарём `portable`, теги `debian:bookworm-slim`, `caddy:2-alpine`, `alpine:3.21` (без закрепления по digest).
+
+## Каналы
+
+Скрипт `node packages/fnn/scripts/setup-channels.ts`, запуск, суммы, что пишет: [infra-channels.md](infra-channels.md).

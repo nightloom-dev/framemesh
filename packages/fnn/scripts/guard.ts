@@ -1,11 +1,11 @@
 // Safety guard of the live recorder: the recorder may only run against nodes that hold no coins.
 // Refuse on any doubt: unknown mode, missing URL, unexpected answer, funded lock, a channel that is ready or funded.
 import type { Fnn } from '../src/index.ts';
-import { createRpc, isChannelReady } from '../src/index.ts';
+import { CHANNEL_MIN_FUNDING_SHANNONS, createRpc, isChannelReady } from '../src/index.ts';
 
 export const NO_COINS_MODE = '--no-coins';
 /** Minimum funding of an opener (fnn v0.10.1): below this a lock cannot pay for a channel. */
-export const MIN_CHANNEL_SHANNONS = 10_000_000_000n;
+export const MIN_CHANNEL_SHANNONS = BigInt(CHANNEL_MIN_FUNDING_SHANNONS);
 
 export interface LockScript { code_hash: string; hash_type: string; args: string }
 export interface GuardNode { fnn: Fnn; lock: LockScript; chain_hash: string }

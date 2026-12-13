@@ -2,7 +2,9 @@ import { hexToBytes, sha256 } from '@framemesh/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FnnRangeError, FnnRpcError, FnnShapeError, paidPreimage } from './index.ts';
 import type { Fnn } from './index.ts';
-import { FakeFnn } from './fixtures.ts';
+import { FakeFnn, loadFixture, type Fixture } from './fixtures.ts';
+import { peerIdOf } from './peerid.ts';
+import { join } from 'node:path';
 
 const KEY = `0x${'ab'.repeat(32)}` as const;
 const pay = (n: Fnn, invoice: string, extra = {}) => n.send_payment({ invoice, max_fee_amount: 10_000, max_fee_rate: 100, ...extra });
@@ -230,5 +232,129 @@ describe('FakeFnn views', () => {
     expect(c!.funding_tx).toBe(`0x${c!.channel_outpoint!.slice(2, 66)}`);
     await artist.update_channel({ channel_id: c!.channel_id, tlc_fee_proportional_millionths: 7 });
     expect((await artist.list_channels())[0]?.tlc_fee_proportional_millionths).toBe(7);
+  });
+});
+
+describe('FakeFnn follows the live node (live/ fixtures)', () => {
+  const live = (name: string) => loadFixture(join(import.meta.dirname, '..', 'fixtures', 'live', `${name}.json`)) as Fixture & { more: Fixture[] };
+  const FIVE = { amount: 10_000_000_000 };
+  function pair(opts = {}) {
+    const fake = new FakeFnn(opts);
+    const a = fake.addNode('a'), b = fake.addNode('b');
+    return { fake, a, b };
+  }
+  const addr = (fake: FakeFnn, who: string) => `/ip4/10.0.0.2/tcp/8228/p2p/${peerIdOf(fake.nodeId(who))}`;
+
+  it('node_info.addresses is empty by default (live/node_info.json) and settable', async () => {
+    expect((live('node_info').response as { addresses: unknown[] }).addresses).toEqual([]);
+    const fake = new FakeFnn();
+    expect((await fake.addNode('a').node_info()).addresses).toEqual([]);
+    expect((await fake.addNode('b', { addresses: ['/ip4/1.2.3.4/tcp/8228'] }).node_info()).addresses).toEqual(['/ip4/1.2.3.4/tcp/8228']);
+  });
+
+  it('connect_peer takes /ip4/<ip>/tcp/<port>/p2p/<PeerId> and finds the node by peer id (live/connect_peer.json)', async () => {
+    expect((live('connect_peer').request as { address: string }).address).toMatch(/^\/ip4\/[\d.]+\/tcp\/\d+\/p2p\/Qm/);
+    const { fake, a, b } = pair();
+    await a.connect_peer({ address: addr(fake, 'b') });
+    expect((await a.list_peers()).map((p) => p.node_id)).toEqual([fake.nodeId('b')]);
+    expect((await b.list_peers()).map((p) => p.node_id)).toEqual([fake.nodeId('a')]);
+    expect((await a.list_peers())[0]!.address).toBe(`/ip4/127.0.0.1/tcp/8228/p2p/${peerIdOf(fake.nodeId('b'))}`);
+  });
+  it('connect_peer rejects a bad address and a dial to self', async () => {
+    const { fake, a } = pair();
+    await expect(a.connect_peer({ address: fake.nodeId('b') })).rejects.toThrow(FnnRpcError);
+    await expect(a.connect_peer({ address: addr(fake, 'a') })).rejects.toThrow(FnnRpcError);
+  });
+
+  it('open_channel answers a temporary id at once; the channel negotiates, then markReady funds it (live/open_channel.json)', async () => {
+    expect((live('open_channel').response as { temporary_channel_id: string }).temporary_channel_id).toMatch(/^0x[0-9a-f]{64}$/);
+    const { fake, a, b } = pair();
+    await a.connect_peer({ address: addr(fake, 'b') });
+    const { temporary_channel_id } = await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: 2 * FIVE.amount });
+    expect(await a.list_channels()).toMatchObject([{ channel_id: temporary_channel_id, state: 'NegotiatingFunding', channel_outpoint: null, funding_tx: null, local_balance: 0 }]);
+    expect((await a.node_info()).channel_count).toBe(1); // live/node_info.json `more`: counted while negotiating
+    const id = fake.markReady(temporary_channel_id, { channel_id: `0x${'ab'.repeat(32)}`, outpoint: `0x${'cd'.repeat(32)}00000000` });
+    const [c] = await a.list_channels();
+    expect(c).toMatchObject({ channel_id: id, state: 'ChannelReady', funding_tx: `0x${'cd'.repeat(32)}`, local_balance: FIVE.amount });
+    expect(await b.list_channels()).toMatchObject([{ channel_id: id, state: 'ChannelReady', local_balance: 0, remote_balance: FIVE.amount }]);
+    expect(() => fake.markReady(temporary_channel_id)).toThrow(FnnRpcError);
+  });
+  it('open_channel below the minimum or to a peer that is not connected is an RPC error (live/open_channel.json `more`)', async () => {
+    expect((live('open_channel').more[0]!.error as { code: number }).code).toBe(-32000);
+    const { fake, a } = pair();
+    await expect(a.open_channel({ node_id: fake.nodeId('b'), funding_amount: 2 * FIVE.amount })).rejects.toThrow(FnnRpcError);
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await expect(a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount - 1 })).rejects.toThrow(FnnRpcError);
+  });
+  it('the opener sets its own side fee; the acceptor keeps its default', async () => {
+    const { fake, a, b } = pair();
+    await a.connect_peer({ address: addr(fake, 'b') });
+    const { temporary_channel_id } = await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount, tlc_fee_proportional_millionths: 50_000 });
+    fake.markReady(temporary_channel_id);
+    expect((await a.list_channels())[0]!.tlc_fee_proportional_millionths).toBe(50_000);
+    expect((await b.list_channels())[0]!.tlc_fee_proportional_millionths).toBe(1000);
+  });
+
+  it('connect_peer by node id alone is refused until an address for that peer is known (live nodes announce none)', async () => {
+    const { fake, a, b } = pair();
+    await expect(a.connect_peer({ node_id: fake.nodeId('b') })).rejects.toThrow(FnnRpcError);
+    expect(await a.list_peers()).toEqual([]);
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await expect(b.connect_peer({ node_id: fake.nodeId('a') })).resolves.toBeUndefined(); // known now: the link exists
+  });
+  it('a dial to an unknown or unreachable peer id resolves without connecting, like the live node', async () => {
+    const fake = new FakeFnn();
+    const a = fake.addNode('a');
+    fake.addNode('b', { unreachable: true });
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await a.connect_peer({ address: `/ip4/10.0.0.2/tcp/8228/p2p/${peerIdOf(`0x02${'11'.repeat(32)}`)}` });
+    expect(await a.list_peers()).toEqual([]);
+  });
+  it('deferConnections: the peer is listed, and a channel can be opened, only after connectPending', async () => {
+    const { fake, a, b } = pair({ deferConnections: true });
+    await a.connect_peer({ address: addr(fake, 'b') });
+    expect(await a.list_peers()).toEqual([]);
+    await expect(a.open_channel({ node_id: fake.nodeId('b'), funding_amount: 2 * FIVE.amount })).rejects.toThrow(FnnRpcError);
+    fake.connectPending();
+    expect((await a.list_peers()).map((p) => p.node_id)).toEqual([fake.nodeId('b')]);
+    expect((await b.list_peers()).map((p) => p.node_id)).toEqual([fake.nodeId('a')]);
+    await expect(a.open_channel({ node_id: fake.nodeId('b'), funding_amount: 2 * FIVE.amount })).resolves.toBeDefined();
+  });
+
+  it('list_channels: the acceptor sees the incoming request only with only_pending; the opener without flags (live/list_channels.json `more`)', async () => {
+    const { fake, a, b } = pair();
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount });
+    expect(await b.list_channels()).toEqual([]);
+    expect(await b.list_channels({ include_closed: true })).toEqual([]);
+    expect(await b.list_channels({ only_pending: true })).toMatchObject([{ state: 'NegotiatingFunding', enabled: false }]);
+    expect((await b.node_info()).channel_count).toBe(0);
+    expect(await a.list_channels({ only_pending: true })).toHaveLength(1);
+    expect(await a.list_channels({ include_closed: true })).toHaveLength(1);
+  });
+  it('list_channels: only_pending with include_closed is an RPC error -32000 (docs/modules/fnn.md)', async () => {
+    const { a } = pair();
+    const e = await a.list_channels({ only_pending: true, include_closed: true }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(FnnRpcError);
+    expect((e as FnnRpcError).code).toBe(-32000);
+  });
+  it('failOpens leaves a Closed record, hidden without flags and shown only with only_pending (live/list_channels.json)', async () => {
+    const { fake, a, b } = pair({ failOpens: true });
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount });
+    expect(await a.list_channels()).toEqual([]);
+    expect((await a.node_info()).channel_count).toBe(0);
+    expect(await a.list_channels({ include_closed: true })).toEqual([]); // the node lists aborted opens only with only_pending
+    expect(await a.list_channels({ only_pending: true })).toMatchObject([
+      { state: 'Closed', enabled: false, is_public: false, local_balance: FIVE.amount, tlc_fee_proportional_millionths: 0 },
+    ]);
+    expect(await b.list_channels({ only_pending: true })).toEqual([]);
+  });
+  it('a negotiating channel carries no payment', async () => {
+    const { fake, a, b } = pair();
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount });
+    const i = await b.new_invoice({ amount: 1000, currency: 'Fibt', hash_algorithm: 'sha256' });
+    await expect(a.send_payment({ invoice: i.invoice_address, max_fee_amount: 10 })).rejects.toThrow(FnnRpcError);
   });
 });
