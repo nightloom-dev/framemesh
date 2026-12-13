@@ -77,6 +77,10 @@ describe("merkleRoot", () => {
   const c = `0x${"cc".repeat(32)}` as Hex;
   const pair = (l: Hex, r: Hex) =>
     sha256(Uint8Array.from([...hexToBytes(l), ...hexToBytes(r)]));
+  it("лист не 32 байта → throw", async () => {
+    await expect(merkleRoot([a, "0xaabb"])).rejects.toThrow();
+    await expect(merkleRoot([`0x${"aa".repeat(33)}`])).rejects.toThrow();
+  });
   it("0, 1, 2, 3 листа", async () => {
     expect(await merkleRoot([])).toBe(z(32));
     expect(await merkleRoot([a])).toBe(a);
@@ -126,8 +130,25 @@ describe("verifyFrame", () => {
     ).toBe("GCM_AUTH_FAIL");
     const bad = m.ct.slice();
     bad[0] = bad[0]! ^ 1;
-    expect((await verifyFrame({ ...m, ct: bad })).verdict).toBe(
-      "GCM_AUTH_FAIL",
-    );
+    for (const r of [
+      await verifyFrame({ ...m, aad: encodeAad("job_1", 9, "0xabc") }),
+      await verifyFrame({ ...m, ct: bad }),
+      await verifyFrame({ ...m, nonce: "0xzz" }),
+    ]) {
+      expect(r).toMatchObject({
+        verdict: "GCM_AUTH_FAIL",
+        ssim: null,
+        tile_score: null,
+        laplace_ratio: null,
+      });
+      expect(r.png).toBeUndefined();
+    }
+  });
+  it("decryptFrame: ключ 20 байт и битый nonce → null", async () => {
+    const { key, nonce, ct } = await encryptFrame(png, aad);
+    expect(
+      await decryptFrame(ct, `0x${"11".repeat(20)}`, nonce, aad),
+    ).toBeNull();
+    expect(await decryptFrame(ct, key, "0xzz" as Hex, aad)).toBeNull();
   });
 });

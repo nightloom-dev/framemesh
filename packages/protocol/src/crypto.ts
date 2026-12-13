@@ -1,5 +1,4 @@
 // Крипта и форматы protocol v0 (ADR-0005). Только WebCrypto: один код в Node и браузере.
-import { DEFAULT_THRESHOLDS } from "./constants.ts";
 import type { Hex, VerifyInput, VerifyResult } from "./types.ts";
 
 const subtle = globalThis.crypto.subtle;
@@ -43,7 +42,7 @@ export async function sha256(b: Uint8Array): Promise<Hex> {
 }
 
 const aesKey = (key: Hex) =>
-  subtle.importKey("raw", new Uint8Array(hexToBytes(key)), "AES-GCM", false, [
+  subtle.importKey("raw", hexToBytes(key), "AES-GCM", false, [
     "encrypt",
     "decrypt",
   ]);
@@ -60,7 +59,7 @@ export async function encryptFrame(
   const ct = await subtle.encrypt(
     {
       name: "AES-GCM",
-      iv: new Uint8Array(hexToBytes(nonce)),
+      iv: hexToBytes(nonce),
       additionalData: enc.encode(aad),
     },
     await aesKey(key),
@@ -79,7 +78,7 @@ export async function decryptFrame(
     const pt = await subtle.decrypt(
       {
         name: "AES-GCM",
-        iv: new Uint8Array(hexToBytes(nonce)),
+        iv: hexToBytes(nonce),
         additionalData: enc.encode(aad),
       },
       await aesKey(key),
@@ -87,14 +86,18 @@ export async function decryptFrame(
     );
     return new Uint8Array(pt);
   } catch {
-    // ожидаемый провал: тег не сошёлся (ADR-0005). Битый hex/длина ключа бросают выше, в hexToBytes.
+    // любой провал расшифровки, включая битый hex nonce/key и длину ключа, — null (ADR-0005)
     return null;
   }
 }
 
 export async function merkleRoot(payment_hashes: Hex[]): Promise<Hex> {
   if (payment_hashes.length === 0) return `0x${"00".repeat(32)}`;
-  let level = payment_hashes.map(hexToBytes);
+  let level = payment_hashes.map((h) => {
+    const b = hexToBytes(h);
+    if (b.length !== 32) throw new Error(`merkle leaf must be 32 bytes: ${h}`);
+    return b;
+  });
   while (level.length > 1) {
     const next: Uint8Array<ArrayBuffer>[] = [];
     for (let i = 0; i < level.length; i += 2) {
@@ -131,7 +134,6 @@ export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
   );
   if (!png) return done({ verdict: "GCM_AUTH_FAIL", ...none });
   // v0 (M0): шаги 3–4 (SSIM, tile-check) — заглушка PASS; настоящие — N3 (M1).
-  void (input.thresholds ?? DEFAULT_THRESHOLDS);
   return done({
     verdict: "PASS",
     ssim: 1,
