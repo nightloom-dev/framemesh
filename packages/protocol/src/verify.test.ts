@@ -185,7 +185,7 @@ describe('verifyFrame уровни 1–2', () => {
     ] as const;
     for (const [w, h, seed, x, y, noise, ssimV, tileV, lapV] of cases) {
       const T2 = truth(seed);
-      const col = (f: (x: number, y: number) => number, cw = w, ch = h) => {
+      const col = (f: (x: number, y: number) => number, cw: number = w, ch: number = h) => {
         const data = new Uint8ClampedArray(cw * ch * 4);
         for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) { const v = f(px, py); data.set([v, 255 - v / 2, v * 0.3, 255], 4 * (py * cw + px)); }
         return { width: cw, height: ch, data };

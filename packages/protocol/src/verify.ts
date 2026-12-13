@@ -12,7 +12,7 @@ async function refGray(png: Uint8Array, what: string): Promise<Gray> {
   try {
     return toGray(await decodePng(png));
   } catch (e) {
-    throw new Error(`verifyFrame: ${what} не декодируется: ${e instanceof Error ? e.message : e}`);
+    throw new Error(`verifyFrame: ${what} не декодируется`, { cause: e });
   }
 }
 
