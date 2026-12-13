@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { crop, toGray } from '../src/image.ts';
+import { ssim } from '../src/ssim.ts';
+import { TILE_SIZE, decodePng, encodeAad, encryptFrame, hexToBytes, sha256, verifyFrame } from '../src/index.ts';
+import type { Hex, Verdict } from '../src/index.ts';
+
+// Векторы — make-vectors.py (настоящие рендеры Blender трёх демо-сцен).
+const DIR = join(import.meta.dirname, 'vectors');
+const file = (f: string) => new Uint8Array(readFileSync(join(DIR, f)));
+const vectors = JSON.parse(readFileSync(join(DIR, 'vectors.json'), 'utf8')) as {
+  name: string; scene: string; frame: string; ref: string; tile: string; x: number; y: number; expect: Verdict;
+}[];
+const KEY = `0x${'11'.repeat(32)}` as Hex;
+const NONCE = `0x${'22'.repeat(12)}` as Hex;
+const AAD = encodeAad('job-vec', 0, '0x02ab');
+
+describe('векторы AC-2 на кадрах демо-сцен', () => {
+  it('есть векторы трёх сцен', () => {
+    expect(new Set(vectors.map((v) => v.scene)).size).toBe(3);
+  });
+  for (const v of vectors) {
+    it(`${v.name} → ${v.expect}`, async () => {
+      const { ct } = await encryptFrame(file(v.frame), AAD, { key: KEY, nonce: NONCE });
+      const r = await verifyFrame({
+        ct, nonce: NONCE, aad: AAD, payment_hash: await sha256(hexToBytes(KEY)), preimage: KEY,
+        ref_png: file(v.ref), tile_png: file(v.tile), x: v.x, y: v.y,
+      });
+      console.log(`${v.name}: ${r.verdict} ssim=${r.ssim?.toFixed(4)} tile_score=${r.tile_score?.toFixed(4)} laplace_ratio=${r.laplace_ratio?.toFixed(4)}`);
+      expect(r.verdict).toBe(v.expect);
+      if (v.expect === 'TILE_FAIL' && v.name.includes('upscale')) expect(r.ssim).toBeGreaterThanOrEqual(0.8); // SSIM_FAIL не должен ловить апскейл раньше тайла
+    });
+  }
+});
+
+describe('проба SPEC §5.2: border-тайл против кропа полного рендера', () => {
+  for (const v of vectors.filter((v) => v.name.endsWith('honest'))) {
+    it(v.scene, async () => {
+      const full = await decodePng(file(v.frame));
+      const tile = await decodePng(file(v.tile));
+      const c = crop(toGray(full), v.x, v.y, TILE_SIZE);
+      const rgbaMax = Math.max(...Array.from({ length: TILE_SIZE * TILE_SIZE * 4 }, (_, i) => {
+        const px = i >> 2, ch = i & 3;
+        return Math.abs(full.data[((v.y + (px >> 6)) * full.width + v.x + (px & 63)) * 4 + ch]! - tile.data[i]!);
+      }));
+      const s = ssim(c, toGray(tile));
+      console.log(`${v.scene}: border-тайл vs кроп: SSIM=${s.toFixed(5)} max|Δ|=${rgbaMax}/255`);
+      expect(s).toBeGreaterThanOrEqual(0.99);
+    });
+  }
+});

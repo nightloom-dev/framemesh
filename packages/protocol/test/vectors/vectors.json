@@ -1,0 +1,134 @@
+[
+ {
+  "name": "neon-fiber-crystal honest",
+  "scene": "neon-fiber-crystal",
+  "k": 12,
+  "frame": "neon-fiber-crystal-honest.png",
+  "ref": "neon-fiber-crystal-ref.png",
+  "tile": "neon-fiber-crystal-tile.png",
+  "x": 57,
+  "y": 60,
+  "expect": "PASS"
+ },
+ {
+  "name": "neon-fiber-crystal k+5",
+  "scene": "neon-fiber-crystal",
+  "k": 12,
+  "frame": "neon-fiber-crystal-fake-frame.png",
+  "ref": "neon-fiber-crystal-ref.png",
+  "tile": "neon-fiber-crystal-tile.png",
+  "x": 57,
+  "y": 60,
+  "expect": "SSIM_FAIL"
+ },
+ {
+  "name": "neon-fiber-crystal upscale-1/8",
+  "scene": "neon-fiber-crystal",
+  "k": 12,
+  "frame": "neon-fiber-crystal-fake-upscale.png",
+  "ref": "neon-fiber-crystal-ref.png",
+  "tile": "neon-fiber-crystal-tile.png",
+  "x": 57,
+  "y": 60,
+  "expect": "TILE_FAIL"
+ },
+ {
+  "name": "neon-fiber-crystal 4spp",
+  "scene": "neon-fiber-crystal",
+  "k": 12,
+  "frame": "neon-fiber-crystal-fake-spp.png",
+  "ref": "neon-fiber-crystal-ref.png",
+  "tile": "neon-fiber-crystal-tile.png",
+  "x": 57,
+  "y": 60,
+  "expect": "TILE_FAIL"
+ },
+ {
+  "name": "architectural-loft honest",
+  "scene": "architectural-loft",
+  "k": 12,
+  "frame": "architectural-loft-honest.png",
+  "ref": "architectural-loft-ref.png",
+  "tile": "architectural-loft-tile.png",
+  "x": 165,
+  "y": 0,
+  "expect": "PASS"
+ },
+ {
+  "name": "architectural-loft k+5",
+  "scene": "architectural-loft",
+  "k": 12,
+  "frame": "architectural-loft-fake-frame.png",
+  "ref": "architectural-loft-ref.png",
+  "tile": "architectural-loft-tile.png",
+  "x": 165,
+  "y": 0,
+  "expect": "SSIM_FAIL"
+ },
+ {
+  "name": "architectural-loft upscale-1/8",
+  "scene": "architectural-loft",
+  "k": 12,
+  "frame": "architectural-loft-fake-upscale.png",
+  "ref": "architectural-loft-ref.png",
+  "tile": "architectural-loft-tile.png",
+  "x": 165,
+  "y": 0,
+  "expect": "TILE_FAIL"
+ },
+ {
+  "name": "architectural-loft 4spp",
+  "scene": "architectural-loft",
+  "k": 12,
+  "frame": "architectural-loft-fake-spp.png",
+  "ref": "architectural-loft-ref.png",
+  "tile": "architectural-loft-tile.png",
+  "x": 165,
+  "y": 0,
+  "expect": "TILE_FAIL"
+ },
+ {
+  "name": "low-poly-cyber-rover honest",
+  "scene": "low-poly-cyber-rover",
+  "k": 12,
+  "frame": "low-poly-cyber-rover-honest.png",
+  "ref": "low-poly-cyber-rover-ref.png",
+  "tile": "low-poly-cyber-rover-tile.png",
+  "x": 123,
+  "y": 99,
+  "expect": "PASS"
+ },
+ {
+  "name": "low-poly-cyber-rover k+5",
+  "scene": "low-poly-cyber-rover",
+  "k": 12,
+  "frame": "low-poly-cyber-rover-fake-frame.png",
+  "ref": "low-poly-cyber-rover-ref.png",
+  "tile": "low-poly-cyber-rover-tile.png",
+  "x": 123,
+  "y": 99,
+  "expect": "SSIM_FAIL"
+ },
+ {
+  "name": "low-poly-cyber-rover upscale-1/8",
+  "scene": "low-poly-cyber-rover",
+  "k": 12,
+  "frame": "low-poly-cyber-rover-fake-upscale.png",
+  "ref": "low-poly-cyber-rover-ref.png",
+  "tile": "low-poly-cyber-rover-tile.png",
+  "x": 123,
+  "y": 99,
+  "expect": "TILE_FAIL"
+ },
+ {
+  "name": "low-poly-cyber-rover 4spp",
+  "scene": "low-poly-cyber-rover",
+  "k": 12,
+  "frame": "low-poly-cyber-rover-fake-spp.png",
+  "ref": "low-poly-cyber-rover-ref.png",
+  "tile": "low-poly-cyber-rover-tile.png",
+  "x": 123,
+  "y": 99,
+  "expect": "TILE_FAIL"
+ }
+]
