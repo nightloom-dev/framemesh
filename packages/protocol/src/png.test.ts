@@ -1,4 +1,4 @@
-import { deflateSync } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { decodePng, encodePng } from './index.ts';
 
@@ -84,5 +84,36 @@ describe('png', () => {
     await expect(decodePng(build(1, 1, 8, 2, [0, 1, 2, 3, 4, 5]))).rejects.toThrow(); // длиннее
     await expect(decodePng(build(1, 1, 8, 2, [9, 1, 2, 3]))).rejects.toThrow(/фильтр/);
     await expect(decodePng(build(8193, 1, 8, 0, [0]))).rejects.toThrow(/размер/);
+  });
+
+  it('Paeth выбирает c (pa == pb > pc)', async () => {
+    // gray 2x2: строка0 = 50,100 (фильтр 0); строка1 фильтр 4: (0,0) — b; (1,1): a=0, b=100, c=50 → p=50, предсказание c
+    const raw = [0, 50, 100, 4, (0 - 50) & 255, (77 - 50) & 255];
+    const img = await decodePng(build(2, 2, 8, 0, raw));
+    expect([...img.data].filter((_, i) => i % 4 === 0)).toEqual([50, 100, 0, 77]);
+  });
+
+  it('encodePng: CRC каждого чанка сходится с zlib.crc32', async () => {
+    const png = await encodePng({ width: 3, height: 2, data: new Uint8ClampedArray(24).map((_, i) => i * 9) });
+    const dv = new DataView(png.buffer, png.byteOffset);
+    const types: string[] = [];
+    for (let p = 8; p < png.length; ) {
+      const len = dv.getUint32(p);
+      types.push(String.fromCharCode(...png.subarray(p + 4, p + 8)));
+      expect(dv.getUint32(p + 8 + len), types.at(-1)).toBe(crc32(png.subarray(p + 4, p + 8 + len)));
+      p += 12 + len;
+    }
+    expect(types).toEqual(['IHDR', 'IDAT', 'IEND']);
+  });
+
+  it('encodePng: неверные размеры и длина data → throw', async () => {
+    const d = (n: number) => new Uint8ClampedArray(n);
+    await expect(encodePng({ width: 0, height: 1, data: d(0) })).rejects.toThrow();
+    await expect(encodePng({ width: 1, height: 0, data: d(0) })).rejects.toThrow();
+    await expect(encodePng({ width: 1.5, height: 2, data: d(12) })).rejects.toThrow();
+    await expect(encodePng({ width: -1, height: -1, data: d(4) })).rejects.toThrow();
+    await expect(encodePng({ width: 8193, height: 1, data: d(8193 * 4) })).rejects.toThrow();
+    await expect(encodePng({ width: NaN, height: 1, data: d(4) })).rejects.toThrow();
+    await expect(encodePng({ width: 2, height: 2, data: d(15) })).rejects.toThrow();
   });
 });
