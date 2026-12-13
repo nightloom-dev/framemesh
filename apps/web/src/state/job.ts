@@ -1,0 +1,103 @@
+import type { CbReason, CircuitBreakerEvent, Hex, JobStatus, Shannons, Verdict, WorkerId } from '@framemesh/protocol';
+import type { SourceEvent } from '../source/types.ts';
+
+/** Одна попытка рендера кадра; после circuit_breaker кадр уходит другому воркеру — новая попытка. */
+export interface Attempt {
+  worker: WorkerId;
+  assigned_ts: number;
+  /** ключ попытки (после frame_encrypted) */
+  payment_hash?: Hex;
+  invoice?: string;
+  nonce?: Hex;
+  aad?: string;
+  preimage?: Hex;
+  fee?: Shannons;
+  payment_ms?: number;
+  verdict?: Verdict;
+  ssim?: number | null;
+  tile_score?: number | null;
+  laplace_ratio?: number | null;
+  verify_ms?: number;
+  cb?: { reason: CbReason; loss: Shannons };
+}
+
+export interface Balances {
+  artist: Shannons;
+  hub: Shannons;
+  workers: Record<WorkerId, Shannons>;
+}
+
+export interface JobView {
+  status: JobStatus | null;
+  position?: number;
+  eta_s?: number;
+  /** k → попытки по порядку; актуальная — последняя */
+  frames: Record<number, Attempt[]>;
+  /** первое и последнее событие balances */
+  initialBalances: Balances | null;
+  balances: Balances | null;
+  breakers: CircuitBreakerEvent[];
+  done: boolean;
+}
+
+export const initialJobView: JobView = {
+  status: null,
+  frames: {},
+  initialBalances: null,
+  balances: null,
+  breakers: [],
+  done: false,
+};
+
+function patchLast(view: JobView, k: number, patch: (a: Attempt) => Attempt, worker?: WorkerId): JobView {
+  const list = view.frames[k] ?? [];
+  let i = list.length - 1;
+  if (worker) while (i >= 0 && list[i]!.worker !== worker) i--;
+  if (i < 0) return view; // событие без попытки (обрезанная история) — игнорируем
+  const next = list.slice();
+  next[i] = patch(list[i]!);
+  return { ...view, frames: { ...view.frames, [k]: next } };
+}
+
+export function jobReducer(view: JobView, e: SourceEvent): JobView {
+  switch (e.type) {
+    case 'reset':
+      return initialJobView;
+    case 'job_state':
+      return { ...view, status: e.status, position: e.position, eta_s: e.eta_s };
+    case 'frame_assigned':
+      return {
+        ...view,
+        frames: { ...view.frames, [e.k]: [...(view.frames[e.k] ?? []), { worker: e.worker, assigned_ts: e.ts }] },
+      };
+    case 'frame_encrypted':
+      return patchLast(
+        view,
+        e.k,
+        (a) => ({ ...a, invoice: e.invoice, payment_hash: e.payment_hash, nonce: e.nonce, aad: e.aad }),
+        e.worker,
+      );
+    case 'frame_paid':
+      return patchLast(view, e.k, (a) => ({ ...a, preimage: e.preimage, fee: e.fee, payment_ms: e.payment_ms }));
+    case 'frame_verified':
+      return patchLast(view, e.k, (a) => ({
+        ...a,
+        verdict: e.verdict,
+        ssim: e.ssim,
+        tile_score: e.tile_score,
+        laplace_ratio: e.laplace_ratio,
+        verify_ms: e.verify_ms,
+      }));
+    case 'circuit_breaker':
+      return {
+        ...patchLast(view, e.k, (a) => ({ ...a, cb: { reason: e.reason, loss: e.loss } }), e.worker),
+        breakers: [...view.breakers, e],
+      };
+    case 'balances': {
+      const b = { artist: e.artist, hub: e.hub, workers: e.workers };
+      return { ...view, initialBalances: view.initialBalances ?? b, balances: b };
+    }
+    case 'job_done':
+      return { ...view, done: true };
+  }
+}

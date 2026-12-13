@@ -1,0 +1,17 @@
+import type { FrameRefs, JobEvent, NetworkInfo } from '@framemesh/protocol';
+
+/** `reset` — история начинается заново (подключение/переподключение WS, старт Replay): редьюсер сбрасывается. */
+export type SourceEvent = JobEvent | { type: 'reset' };
+
+/** Один интерфейс для Live и Replay (ADR-0007). */
+export interface JobSource {
+  /** Возвращает функцию отписки. onError — сбой загрузки записи Replay. */
+  subscribe(onEvent: (e: SourceEvent) => void, onError?: (err: Error) => void): () => void;
+  /** ct‖tag кадра k. Live отдаёт актуальную попытку, Replay — blobs/<payment_hash>.bin. */
+  blob(k: number, payment_hash: string): Promise<Uint8Array>;
+  /** null — эталона ещё нет (404). */
+  refs(k: number, payment_hash: string): Promise<FrameRefs | null>;
+  network(): Promise<NetworkInfo>;
+}
+
+export type FetchFn = (url: string) => Promise<Response>;

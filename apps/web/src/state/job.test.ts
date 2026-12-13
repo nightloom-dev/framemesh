@@ -1,0 +1,76 @@
+import { fixtures } from '@framemesh/protocol/fixtures';
+import { describe, expect, it } from 'vitest';
+import { initialJobView, jobReducer } from './job.ts';
+import type { SourceEvent } from '../source/types.ts';
+
+const ev = fixtures.events;
+const run = (events: SourceEvent[]) => events.reduce(jobReducer, initialJobView);
+const happy: SourceEvent[] = [ev.job_state, ev.frame_assigned, ev.frame_encrypted, ev.frame_paid, ev.frame_verified, ev.balances];
+
+describe('jobReducer', () => {
+  it('собирает попытку кадра из событий фикстур', () => {
+    const v = run([...happy, ev.job_done]);
+    expect(v.status).toBe('running');
+    expect(v.eta_s).toBe(30);
+    expect(v.done).toBe(true);
+    expect(v.frames[3]).toEqual([
+      {
+        worker: 'w1',
+        assigned_ts: ev.frame_assigned.ts,
+        invoice: ev.frame_encrypted.invoice,
+        payment_hash: ev.frame_encrypted.payment_hash,
+        nonce: ev.frame_encrypted.nonce,
+        aad: ev.frame_encrypted.aad,
+        preimage: ev.frame_paid.preimage,
+        fee: 15_000,
+        payment_ms: 120,
+        verdict: 'PASS',
+        ssim: 0.93,
+        tile_score: 0.91,
+        laplace_ratio: 0.88,
+        verify_ms: 42,
+      },
+    ]);
+  });
+
+  it('CB и переназначение кадра другому воркеру дают вторую попытку', () => {
+    const k = 4;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w2' },
+      { ...ev.frame_encrypted, k, worker: 'w2', payment_hash: `0x${'aa'.repeat(32)}` },
+      ev.circuit_breaker, // k=4, w2
+      { ...ev.frame_assigned, k, worker: 'w3', ts: ev.circuit_breaker.ts + 1 },
+      { ...ev.frame_encrypted, k, worker: 'w3', payment_hash: `0x${'bb'.repeat(32)}` },
+      { ...ev.frame_paid, k },
+      { ...ev.frame_verified, k },
+    ]);
+    const [a, b] = v.frames[k]!;
+    expect(v.frames[k]).toHaveLength(2);
+    expect(a).toMatchObject({ worker: 'w2', payment_hash: `0x${'aa'.repeat(32)}`, cb: { reason: 'GCM_AUTH_FAIL', loss: 15_015_000 } });
+    expect(a!.verdict).toBeUndefined();
+    expect(b).toMatchObject({ worker: 'w3', payment_hash: `0x${'bb'.repeat(32)}`, verdict: 'PASS' });
+    expect(b!.cb).toBeUndefined();
+    expect(v.breakers).toEqual([ev.circuit_breaker]);
+  });
+
+  it('начальные балансы — первое событие, текущие — последнее', () => {
+    const later = { ...ev.balances, artist: 1, ts: ev.balances.ts + 1 };
+    const v = run([ev.balances, later]);
+    expect(v.initialBalances?.artist).toBe(ev.balances.artist);
+    expect(v.balances?.artist).toBe(1);
+  });
+
+  it('reset перед повтором истории не дублирует кадры и CB', () => {
+    const once = run([...happy, ev.circuit_breaker]);
+    const twice = run([...happy, ev.circuit_breaker, { type: 'reset' }, ...happy, ev.circuit_breaker]);
+    expect(twice).toEqual(once);
+    expect(twice.frames[3]).toHaveLength(1);
+  });
+
+  it('не мутирует предыдущее состояние', () => {
+    const before = run([ev.frame_assigned]);
+    const snap = structuredClone(before);
+    jobReducer(before, ev.frame_encrypted);
+    expect(before).toEqual(snap);
+  });
+});
