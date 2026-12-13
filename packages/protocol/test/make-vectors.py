@@ -1,9 +1,9 @@
 """Тест-векторы AC-2/AC-3 на кадрах демо-сцен (framemesh-920.4).
 Запуск (Blender 4.5.17, один процесс на сцену, рендеры по одному, -t 2):
   blender -b --disable-autoexec scenes/<id>.blend -t 2 --python packages/protocol/test/make-vectors.py -- <id> <k> <outdir> <tmpdir>
-Параметры сцен (res, spp) — DEMO_SCENES в packages/protocol/src/constants.ts; REF_WIDTH 128, REF_SPP 4, TILE 64.
-Рендер — как SPEC §8.1: CYCLES CPU, seed 7, denoise и adaptive выключены.
-Выход: <id>-{honest,ref,tile,fake-frame,fake-upscale,fake-spp}.png, 
+Параметры сцен (res, spp) — DEMO_SCENES в packages/protocol/src/constants.ts; REF_WIDTH 128, REF_SPP 16, TILE 64.
+Рендер — как SPEC §8.1: CYCLES CPU, seed 7, adaptive выключен, denoise выключен везде, кроме эталона (OIDN).
+Выход: <id>-{honest,ref,tile,fake-frame,fake-upscale,fake-upscale8,fake-spp}.png,
 (проба §5.2: border-тайл против кропа — max|Δ| печатается здесь, SSIM — в vectors.test.ts), vectors.json.
 """
 import json
@@ -32,8 +32,10 @@ def render(path, w, h, samples, frame, border=None, denoise=False):
     r.use_border = r.use_crop_to_border = border is not None
     if border:  # (x, y) от левого верхнего угла в пикселях; Blender — доли от нижнего края
         x, y = border
-        r.border_min_x, r.border_max_x = x / w, (x + TILE) / w
-        r.border_min_y, r.border_max_y = (h - y - TILE) / h, (h - y) / h
+        # сдвиг на полпикселя: Blender отбрасывает дробную часть у border × res во float32, без сдвига
+        # граница иногда уезжает на пиксель (при H=216 тайл 64×65 или 64×63)
+        r.border_min_x, r.border_max_x = (x + 0.5) / w, (x + TILE + 0.5) / w
+        r.border_min_y, r.border_max_y = (h - y - TILE + 0.5) / h, (h - y + 0.5) / h
     sc.frame_set(sc.frame_start + frame)
     r.image_settings.file_format = "PNG"
     r.filepath = path
@@ -82,8 +84,8 @@ o = lambda name: os.path.join(out, f"{sid}-{name}.png")
 render(p("ref"), REF_W, H * REF_W // W, REF_SPP, k, denoise=True)
 ref = load(p("ref"))
 # тайл — в самом «текстурном» месте: максимум дисперсии яркости эталона в окне 64/3 ≈ 21 px, шаг 3 px полного кадра
-g, s = luma(ref), TILE * REF_W // W
-best = max(((g[j : j + 21, i : i + 21].var(), i * 3, j * 3) for j in range(0, g.shape[0] - 21 + 1) for i in range(0, g.shape[1] - 21 + 1)))
+g, s = luma(ref), TILE * REF_W // W  # окно в эталоне (21)
+best = max(((g[j : j + s, i : i + s].var(), i * 3, j * 3) for j in range(0, g.shape[0] - s + 1) for i in range(0, g.shape[1] - s + 1)))
 var, x, y = best
 x, y = min(x, W - TILE), min(y, H - TILE)
 save(o("ref"), ref)
@@ -94,11 +96,9 @@ render(p("tile"), W, H, spp, k, border=(x, y))
 tile = load(p("tile"))
 save(o("tile"), tile)
 crop = honest[y : y + TILE, x : x + TILE]
-tc = {"tile_shape": list(tile.shape[:2]), "max_abs_diff_8bit": None}
-if tile.shape == crop.shape:
-    d = np.abs(tile - crop) * 255
-    tc["max_abs_diff_8bit"] = float(d.max())
-    tc["mean_abs_diff_8bit"] = float(d.mean())
+assert tile.shape == crop.shape, f"тайл {tile.shape} вместо {crop.shape} при (x, y)=({x}, {y})"
+d = np.abs(tile - crop) * 255
+tc = {"max_abs_diff_8bit": float(d.max()), "mean_abs_diff_8bit": float(d.mean())}
 render(p("fake-frame"), W, H, spp, k + 5)
 save(o("fake-frame"), load(p("fake-frame")))
 # подделка «апскейл»: рендер шириной REF_W (128×72) при 4 spp, растянутый бикубикой (коэффициент 3) до полного кадра

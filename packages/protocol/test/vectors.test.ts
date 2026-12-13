@@ -27,7 +27,7 @@ describe('векторы AC-2 на кадрах демо-сцен', () => {
         ct, nonce: NONCE, aad: AAD, payment_hash: await sha256(hexToBytes(KEY)), preimage: KEY,
         ref_png: file(v.ref), tile_png: file(v.tile), x: v.x, y: v.y,
       });
-      console.log(`${v.name}: ${r.verdict} ssim=${r.ssim?.toFixed(4)} tile_score=${r.tile_score?.toFixed(4)} laplace_ratio=${r.laplace_ratio?.toFixed(4)}`);
+      console.log(`${v.name}: ${r.verdict} ssim=${r.ssim?.toFixed(4) ?? '—'} tile_score=${r.tile_score?.toFixed(4) ?? '—'} laplace_ratio=${r.laplace_ratio?.toFixed(4) ?? '—'}`);
       expect(r.verdict).toBe(v.expect);
       if (v.expect === 'TILE_FAIL' && v.name.includes('upscale-x3')) expect(r.ssim).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.ssim_min); // апскейл ×3 проходит уровень 1 и падает на тайле
     });
