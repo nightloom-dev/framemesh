@@ -18,3 +18,27 @@ jobs:
       - name: Playwright browsers (only if e2e specs exist)
         run: if ls e2e/*.spec.ts >/dev/null 2>&1; then npx playwright install --with-deps chromium; fi
       - run: scripts/verify
+
+  # AC-31: команды README на чистом clone, без ручных правок.
+  clean-clone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          git clone --quiet "$GITHUB_WORKSPACE" /tmp/clean && cd /tmp/clean
+          npm ci
+          npm run build
+          npm test
+          if [ -f infra/docker-compose.yml ]; then docker compose -f infra/docker-compose.yml --env-file .env.example config -q; fi
+
+  # AC-32: секретов в рабочем дереве нет.
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest dir /repo --no-banner --redact
