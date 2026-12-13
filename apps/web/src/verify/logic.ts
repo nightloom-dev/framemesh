@@ -1,4 +1,4 @@
-import type { Hex, Shannons, Verdict, VerifyResult } from '@framemesh/protocol';
+import type { Hex, Verdict, VerifyResult } from '@framemesh/protocol';
 import { formatCkb } from '../format.ts';
 import type { Attempt } from '../state/job.ts';
 
