@@ -40,7 +40,7 @@ export function pollAnchor(
 
 /** Файлы записи Replay, которые реально лежат рядом (HEAD). */
 export async function replayOutputs(base: string, fetchFn: FetchFn = fetch): Promise<{ mp4: boolean; zip: boolean }> {
-  const has = (name: string) => fetchFn(`${base}/${name}`, { method: 'HEAD' }).then((r) => r.ok, () => false);
+  const has = (name: string) => fetchFn(`${base}/${name}`, { method: 'HEAD' }).then((r) => r.ok && !r.headers.get('content-type')?.includes('text/html'), () => false);
   const [mp4, zip] = await Promise.all([has('output.mp4'), has('output.zip')]);
   return { mp4, zip };
 }

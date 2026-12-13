@@ -4,4 +4,4 @@
 .job-output video { width: 100%; max-height: 40vh; }
 .job-output .links { display: flex; gap: 1rem; }
 .job-output .hint { opacity: 0.7; }
-.job-output .error { color: #f66; }
+.job-output .error { color: var(--danger); }

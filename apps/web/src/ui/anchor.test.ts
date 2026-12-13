@@ -49,6 +49,11 @@ describe('anchor', () => {
     expect(errs).toHaveLength(2);
   });
 
+  it('replayOutputs: SPA-fallback (text/html) не считается файлом', async () => {
+    const f = vi.fn(async () => new Response('', { headers: { 'content-type': 'text/html' } }));
+    expect(await replayOutputs('/replay/r', f as never)).toEqual({ mp4: false, zip: false });
+  });
+
   it('replayOutputs: HEAD по файлам', async () => {
     const f = vi.fn(async (url: string) => new Response('', { status: url.endsWith('.mp4') ? 200 : 404 }));
     expect(await replayOutputs('/replay/r', f as never)).toEqual({ mp4: true, zip: false });

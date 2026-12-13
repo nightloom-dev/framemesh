@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useJobSession } from '../session.tsx';
 import { parseSessionQuery, replayBase, resolveRun } from '../session-logic.ts';
 import { explorerUrl, pollAnchor, postAnchor, replayOutputs } from './anchor.ts';
@@ -14,9 +14,15 @@ export function JobOutput() {
   const [tx, setTx] = useState<string | null>(null);
   const [status, setStatus] = useState<'pending' | 'committed' | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [stopPoll, setStopPoll] = useState<(() => void) | null>(null);
+  const stopPoll = useRef<() => void>(() => {});
 
-  useEffect(() => () => stopPoll?.(), [stopPoll]);
+  // смена джоба и размонтирование: стоп опроса, сброс anchor
+  useEffect(() => {
+    setTx(null);
+    setStatus(null);
+    setErr(null);
+    return () => stopPoll.current();
+  }, [jobId]);
 
   useEffect(() => {
     if (!replay) return setBase(jobId && `/api/jobs/${encodeURIComponent(jobId)}`);
@@ -42,7 +48,8 @@ export function JobOutput() {
       const { tx_hash } = await postAnchor(jobId);
       setTx(tx_hash);
       setStatus('pending');
-      setStopPoll(() => pollAnchor(jobId, (a) => setStatus(a.status), (e) => setErr(msg(e))));
+      stopPoll.current();
+      stopPoll.current = pollAnchor(jobId, (a) => setStatus(a.status), (e) => setErr(msg(e)));
     } catch (e) {
       setErr(msg(e));
     }
