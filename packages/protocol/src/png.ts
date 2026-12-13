@@ -18,6 +18,7 @@ function crc32(b: Uint8Array): number {
 
 async function pipe(stream: { writable: WritableStream; readable: ReadableStream<Uint8Array> }, input: Uint8Array, max: number): Promise<Uint8Array> {
   const w = stream.writable.getWriter();
+  // копия только ради типов: Uint8Array<ArrayBufferLike> не BufferSource в lib.dom
   w.write(new Uint8Array(input)).catch(() => {});
   w.close().catch(() => {});
   const parts: Uint8Array[] = [];
@@ -111,10 +112,13 @@ export async function decodePng(png: Uint8Array): Promise<RgbaImage> {
   const step = depth! / 8; // 16 бит → старший байт
   for (let n = 0; n < width * height; n++) {
     const s = n * bpp;
-    const px = (k: number) => rows[s + k * step]!;
     const o = n * 4;
-    if (ch < 3) data.set([px(0), px(0), px(0), ch === 2 ? px(1) : 255], o);
-    else data.set([px(0), px(1), px(2), ch === 4 ? px(3) : 255], o);
+    const r = rows[s]!;
+    const gy = ch < 3; // серый (0/4): G и B = первый канал
+    data[o] = r;
+    data[o + 1] = gy ? r : rows[s + step]!;
+    data[o + 2] = gy ? r : rows[s + 2 * step]!;
+    data[o + 3] = ch === 2 ? rows[s + step]! : ch === 4 ? rows[s + 3 * step]! : 255;
   }
   return { width, height, data };
 }
@@ -131,6 +135,8 @@ function chunk(type: string, body: Uint8Array): Uint8Array {
 
 export async function encodePng(img: RgbaImage): Promise<Uint8Array> {
   const { width, height, data } = img;
+  const side = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE;
+  if (!side(width) || !side(height)) throw new Error(`png: размер ${width}x${height}`);
   if (data.length !== width * height * 4) throw new Error('png: data не соответствует размеру');
   const stride = width * 4;
   const raw = new Uint8Array(height * (1 + stride)); // байт фильтра 0 уже нулевой

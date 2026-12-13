@@ -1,5 +1,5 @@
 // Крипта и форматы protocol v0 (ADR-0005). Только WebCrypto: один код в Node и браузере.
-import type { Hex, VerifyInput, VerifyResult } from "./types.ts";
+import type { Hex } from "./types.ts";
 
 const subtle = globalThis.crypto.subtle;
 const enc = new TextEncoder();
@@ -111,34 +111,4 @@ export async function merkleRoot(payment_hashes: Hex[]): Promise<Hex> {
     level = next;
   }
   return bytesToHex(level[0]!);
-}
-
-export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
-  const t0 = performance.now();
-  const done = (r: Omit<VerifyResult, "verify_ms">): VerifyResult => ({
-    ...r,
-    verify_ms: performance.now() - t0,
-  });
-  const none = { ssim: null, tile_score: null, laplace_ratio: null };
-  if (
-    (await sha256(hexToBytes(input.preimage))) !==
-    input.payment_hash.toLowerCase()
-  ) {
-    return done({ verdict: "HASH_MISMATCH", ...none });
-  }
-  const png = await decryptFrame(
-    input.ct,
-    input.preimage,
-    input.nonce,
-    input.aad,
-  );
-  if (!png) return done({ verdict: "GCM_AUTH_FAIL", ...none });
-  // v0 (M0): шаги 3–4 (SSIM, tile-check) — заглушка PASS; настоящие — N3 (M1).
-  return done({
-    verdict: "PASS",
-    ssim: 1,
-    tile_score: 1,
-    laplace_ratio: 1,
-    png,
-  });
 }

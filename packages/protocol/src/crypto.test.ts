@@ -107,9 +107,9 @@ describe("verifyFrame", () => {
     };
     return base;
   }
-  it("PASS с png", async () => {
+  it("расшифрованный не-PNG возвращается в png при SSIM_FAIL", async () => {
     const r = await verifyFrame(await make());
-    expect(r.verdict).toBe("PASS");
+    expect(r.verdict).toBe("SSIM_FAIL");
     expect(r.png).toEqual(png);
   });
   it("HASH_MISMATCH", async () => {
