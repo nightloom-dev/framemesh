@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { DEMO_SCENES, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
-import { createJob, sceneRequest, uploadRequest, validateBlend } from '../api.ts';
+import { createJob, sceneBody, uploadBody, validateBlend } from '../api.ts';
 import { useJobSession } from '../session.tsx';
 import './scene-picker.css';
 
@@ -11,11 +11,11 @@ export function ScenePicker() {
   const [created, setCreated] = useState<CreateJobResponse | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const run = async (init: RequestInit) => {
+  const run = async (body: object | FormData) => {
     setApiError(null);
     setBusy(true);
     try {
-      const r = await createJob((u, i) => fetch(u, i), init);
+      const r = await createJob(body);
       setCreated(r);
       startLive(r.job_id);
     } catch (e) {
@@ -24,13 +24,13 @@ export function ScenePicker() {
       setBusy(false);
     }
   };
-  const pick = (id: DemoSceneId) => (mode === 'replay' ? startReplay() : void run(sceneRequest(id)));
+  const pick = (id: DemoSceneId) => (mode === 'replay' ? startReplay() : void run(sceneBody(id)));
   const upload = (file: File | undefined) => {
     if (!file) return;
     const bad = validateBlend(file);
     if (fileRef.current) fileRef.current.value = '';
     if (bad) return setApiError(bad);
-    void run(uploadRequest(file));
+    void run(uploadBody(file));
   };
 
   const queued = view.status === 'queued' || (created?.status === 'queued' && view.status === null);
