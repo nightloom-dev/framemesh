@@ -13,7 +13,11 @@
 - Критерии демо: `scripts/verify` зелёный на main локально и в CI; `contracts/protocol.md` и
   `contracts/fnn-rpc.md` согласованы лидами; заметки проб в `docs/architecture/contracts/`; допущения
   из `ASSUMPTIONS.md` показаны.
-- Как запустить демо: —
+- Как запустить демо (половина naezo; половина unwinned — пробы fnn/Blender/ccc и compose — допишет он):
+  `npm ci && scripts/verify` — зелёный гейт (AC-0.1); `npx vitest run packages/protocol` — фикстуры и
+  крипта контракта (AC-0.3); `npx playwright test e2e/probe-m0.spec.ts` — пробы WebCrypto,
+  `DecompressionStream`, `routeWebSocket`; `blender -b --factory-startup --python addon/test_register.py`
+  (Blender 4.5.17) — проба add-on. Контракт: `docs/architecture/contracts/protocol.md`.
 - Новые допущения: A-1…A-5
 - Отчёт арх-аудита: —
 
