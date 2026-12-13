@@ -1,0 +1,57 @@
+# Модуль worker
+
+- Владелец: unwinned (см. OWNERS)
+- Пути: apps/worker/
+- Контракты: docs/architecture/contracts/protocol.md
+- Связанные ADR: ADR-0003, ADR-0005
+
+## Назначение
+
+Рендер-воркер: держит WebSocket к coordinator (`/ws/worker`), на каждый `assign` рендерит кадр, шифрует его ключом, который одновременно `payment_preimage` инвойса на своей ноде, загружает blob и сообщает `frame_ready` (SPEC §4.2, §4.3, §6.3). Blender в этой задаче не подключён: рендер за интерфейсом `Renderer`.
+
+## Публичный API
+
+- `createWorker(options)` → `{ start(), stop(), whenIdle() }`. Опции: `worker`, `token`, `coordinatorUrl` (HTTP-база, ws-адрес выводится), `fnn` (`Fnn` своей ноды), `renderer`, `price`, `WebSocket?` (конструктор, по умолчанию глобальный), `fetch?`, `log?`, `backoff?` (`{initial, max}`, 1000/30000 мс).
+- `loadConfig(env?)` → `WorkerConfig`: единственное место чтения окружения.
+- `Renderer { render(req, signal): Promise<Uint8Array> }`, `fakeRenderer` (градиент нужного размера), `RenderRequest`.
+- `src/main.ts`: `node src/main.ts`; запускается только при `import.meta.main`, при импорте не делает ничего. Пока подключён `fakeRenderer`.
+
+## Переменные окружения
+
+| Переменная | Смысл |
+| --- | --- |
+| `WORKER_ID` | `w1`, `w2` или `w3` |
+| `WORKER_TOKEN` | токен этого воркера (один из `WORKER_TOKENS` coordinator) |
+| `COORDINATOR_URL` | HTTP-адрес coordinator (общая с web переменная) |
+| `FNN_<ID>_RPC` | RPC своей ноды: `FNN_W1_RPC` для `w1` и т. д. |
+| `PRICE_PER_FRAME_SHANNONS` | цена кадра, если в `assign` нет своей |
+
+Нет переменной или значение неверно — `loadConfig` бросает ошибку с именем переменной, без значения.
+
+## Порядок шагов кадра
+
+1. `assign` → рендер (`Renderer`) → PNG.
+2. Свежие `preimage = randomBytes(32)` и `nonce = randomBytes(12)` на каждую попытку (нода отвергает повтор `payment_hash`); `encryptFrame` с `aad = encodeAad(job_id, k, node_id)`.
+3. `new_invoice({amount, currency: 'Fibt', payment_preimage, hash_algorithm: 'sha256', description: invoiceDescription(job_id, k)})`. Срок жизни не задаём: SPEC его не называет.
+4. `PUT /api/frames/:job/:k` с `Authorization: Bearer`, тело `ct‖tag`; ответ не 2xx — ошибка.
+5. Только после успешного ответа PUT: `frame_ready {job_id, k, nonce, aad, invoice}`.
+
+Любая ошибка — один `frame_error`, текст очищен от ключа. `cancel` по текущему `job_id` прерывает кадр: после него по кадру ничего не отправляется. Обрыв соединения тоже прерывает кадр (coordinator ставит его в очередь заново); переподключение — с растущей паузой до `max` и новым `hello`. Второй `assign` при занятом воркере — `frame_error` для нового, текущий кадр идёт дальше. Цена: поле `price` из `assign`, если есть, иначе конфигурация.
+
+Ключ кадра не попадает в логи, ошибки и `frame_error` (тест собирает всё залогированное и ищет ключ в обоих регистрах, с `0x` и без).
+
+## Rogue (SPEC §5.4)
+
+`rogue {mode}` запоминается до следующего `rogue`; применяется к следующим кадрам одной функцией `produceFrame` (`src/rogue.ts`). `garbage` — шумовой PNG; `upscale` — рендер в 1/8 разрешения при 4 spp и бикубический (Catmull-Rom) апскейл; `wrong_key` — честный PNG, зашифрованный случайным ключом, а инвойс создан на другой preimage. Сброс режима после срабатывания CB делает coordinator сообщением `rogue {mode: null}`.
+
+## Что подменено в этой задаче
+
+Рендер (`fakeRenderer`); WebSocket-сервер не поднимается, в тестах поддельный сокет; нода — `FakeFnn`. Тест против настоящего WS-сервера придёт с задачей coordinator.
+
+## Допущения для лида
+
+- Поля `price` в `assign` и `render_ms`/`encrypt_ms` в `frame_ready` ещё нет в контракте (задача 920.16): `price` читается, если появится; метрики не шлём.
+- Инвойс создаётся до загрузки (порядок из карточки): при сбое загрузки остаётся неоплаченный инвойс с неповторяющимся hash, это безвредно.
+- Инвойс, начатый до `cancel`/обрыва, на ноде остаётся; отменить его нечем, и он не уходит coordinator.
+- Сумма — `number` (тип `NewInvoiceReq.amount` — `Shannons`), не bigint.
+- `PUT` идёт без `?h=`: параметр контракт определяет только для `GET`.

@@ -1,0 +1,213 @@
+import { randomBytes } from 'node:crypto';
+import { bytesToHex, encodeAad, encryptFrame, invoiceDescription } from '@framemesh/protocol';
+import type { AssignMessage, Hex, RogueMode, Shannons, WorkerId, WorkerMessage } from '@framemesh/protocol';
+import type { Fnn } from '@framemesh/fnn';
+import type { Renderer } from './renderer.ts';
+import { produceFrame } from './rogue.ts';
+
+export interface WorkerOptions {
+  worker: WorkerId;
+  token: string;
+  /** HTTP base of the coordinator; the WebSocket URL is derived from it. */
+  coordinatorUrl: string;
+  /** This worker's own Fiber node. */
+  fnn: Fnn;
+  renderer: Renderer;
+  /** Fallback frame price when `assign` carries none. */
+  price: Shannons;
+  WebSocket?: new (url: string) => WebSocket;
+  fetch?: typeof fetch;
+  log?: (line: string) => void;
+  /** Reconnect backoff in ms: doubles from `initial` up to `max`. */
+  backoff?: { initial: number; max: number };
+}
+
+export interface Worker {
+  start(): void;
+  /** Closes the socket, aborts the frame in progress, clears timers. */
+  stop(): void;
+  /** Resolves when no frame run is still unwinding (including aborted ones). */
+  whenIdle(): Promise<void>;
+}
+
+interface Run { job_id: string; k: number; ac: AbortController }
+
+const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ROGUE: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function parseAssign(m: Record<string, unknown>): AssignMessage | null {
+  const { job_id, k, seed_k, spp, res } = m;
+  const r = res as Record<string, unknown> | null;
+  const ok = typeof job_id === 'string' && JOB_ID.test(job_id) && Number.isInteger(k) && (k as number) >= 0 &&
+    num(seed_k) && num(spp) && typeof r === 'object' && r !== null &&
+    Number.isInteger(r.width) && Number.isInteger(r.height) && (r.width as number) > 0 && (r.height as number) > 0;
+  return ok ? (m as unknown as AssignMessage) : null;
+}
+
+export function createWorker(o: WorkerOptions): Worker {
+  const log = o.log ?? (() => {});
+  const Ws = o.WebSocket ?? globalThis.WebSocket;
+  const doFetch = o.fetch ?? globalThis.fetch;
+  const base = o.coordinatorUrl.replace(/\/+$/, '');
+  const wsUrl = `${base.replace(/^http/, 'ws')}/ws/worker`;
+  const { initial, max } = o.backoff ?? { initial: 1000, max: 30_000 };
+
+  let socket: WebSocket | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = true;
+  let delay = initial;
+  let nodeId: Hex | null = null;
+  let rogue: RogueMode | null = null;
+  let current: Run | null = null;
+  const runs = new Set<Promise<void>>();
+
+  const send = (ws: WebSocket, msg: WorkerMessage): void => {
+    if (socket === ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+  };
+  const abortCurrent = (): void => {
+    current?.ac.abort();
+    current = null;
+  };
+
+  function connect(): void {
+    timer = null;
+    const ws = new Ws(wsUrl);
+    socket = ws;
+    ws.addEventListener('open', () => void onOpen(ws));
+    ws.addEventListener('message', (e) => onMessage(ws, (e as MessageEvent).data));
+    ws.addEventListener('close', () => onClose(ws));
+    ws.addEventListener('error', () => log('socket error'));
+  }
+
+  async function onOpen(ws: WebSocket): Promise<void> {
+    try {
+      nodeId ??= (await o.fnn.node_info()).node_id;
+    } catch (e) {
+      log(`node_info failed: ${(e as Error).message}`);
+      ws.close();
+      return;
+    }
+    if (socket !== ws) return;
+    delay = initial;
+    send(ws, { type: 'hello', worker: o.worker, node_id: nodeId, token: o.token });
+    log('connected, hello sent');
+  }
+
+  function onClose(ws: WebSocket): void {
+    if (socket !== ws) return;
+    socket = null;
+    abortCurrent(); // the coordinator re-queues the frame
+    if (stopped) return;
+    log(`socket closed, reconnecting in ${delay} ms`);
+    timer = setTimeout(connect, delay);
+    delay = Math.min(delay * 2, max);
+  }
+
+  function onMessage(ws: WebSocket, data: unknown): void {
+    let m: Record<string, unknown>;
+    try {
+      m = JSON.parse(String(data));
+    } catch {
+      return log('ignored a non-JSON message');
+    }
+    if (typeof m !== 'object' || m === null) return log('ignored a malformed message');
+    if (m.type === 'assign') {
+      const a = parseAssign(m);
+      if (!a) return log('ignored a malformed assign');
+      if (current) {
+        send(ws, { type: 'frame_error', job_id: a.job_id, k: a.k, error: 'worker busy: a frame is already in progress' });
+        return;
+      }
+      const run: Run = { job_id: a.job_id, k: a.k, ac: new AbortController() };
+      current = run;
+      const p = runFrame(ws, a, run).finally(() => {
+        runs.delete(p);
+        if (current === run) current = null;
+      });
+      runs.add(p);
+    } else if (m.type === 'cancel') {
+      if (current && current.job_id === m.job_id) {
+        log(`cancel ${current.job_id}`);
+        abortCurrent();
+      }
+    } else if (m.type === 'rogue') {
+      if (!ROGUE.includes(m.mode)) return log('ignored a malformed rogue');
+      rogue = m.mode as RogueMode | null;
+      log(`rogue mode: ${rogue ?? 'off'}`);
+    }
+  }
+
+  async function runFrame(ws: WebSocket, a: AssignMessage, { ac }: Run): Promise<void> {
+    const { signal } = ac;
+    const secrets: string[] = [];
+    const scrub = (s: string): string =>
+      secrets.reduce((acc, h) => acc.replace(new RegExp(h, 'gi'), '[redacted]'), s);
+    const price = (a as { price?: unknown }).price;
+    const amount = typeof price === 'number' && Number.isSafeInteger(price) && price > 0 ? price : o.price;
+    try {
+      log(`assign ${a.job_id}:${a.k}`);
+      const { png, wrongKey } = await produceFrame(rogue, a, (req) => o.renderer.render(req, signal));
+      signal.throwIfAborted();
+
+      // Fresh preimage and nonce per attempt: the node refuses a payment hash it already has.
+      const preimage = bytesToHex(randomBytes(32));
+      secrets.push(preimage.slice(2));
+      const aad = encodeAad(a.job_id, a.k, nodeId!);
+      const enc = await encryptFrame(png, aad, {
+        key: wrongKey ? undefined : preimage,
+        nonce: bytesToHex(randomBytes(12)),
+      });
+      secrets.push(enc.key.slice(2));
+      signal.throwIfAborted();
+
+      const invoice = await o.fnn.new_invoice({
+        amount,
+        currency: 'Fibt',
+        payment_preimage: preimage,
+        hash_algorithm: 'sha256',
+        description: invoiceDescription(a.job_id, a.k),
+      });
+      signal.throwIfAborted();
+
+      const res = await doFetch(`${base}/api/frames/${encodeURIComponent(a.job_id)}/${a.k}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${o.token}`, 'Content-Type': 'application/octet-stream' },
+        body: enc.ct as Uint8Array<ArrayBuffer>,
+        signal,
+      });
+      await res.body?.cancel();
+      if (!res.ok) throw new Error(`upload rejected: HTTP ${res.status}`);
+      signal.throwIfAborted();
+
+      send(ws, { type: 'frame_ready', job_id: a.job_id, k: a.k, nonce: enc.nonce, aad, invoice: invoice.invoice_address });
+      log(`frame_ready ${a.job_id}:${a.k}`);
+    } catch (e) {
+      if (signal.aborted) return;
+      const error = scrub(e instanceof Error ? e.message : 'unknown error');
+      log(`frame ${a.job_id}:${a.k} failed: ${error}`);
+      send(ws, { type: 'frame_error', job_id: a.job_id, k: a.k, error });
+    }
+  }
+
+  return {
+    start() {
+      if (!stopped) return;
+      stopped = false;
+      delay = initial;
+      connect();
+    },
+    stop() {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      abortCurrent();
+      const ws = socket;
+      socket = null;
+      ws?.close();
+    },
+    async whenIdle() {
+      await Promise.allSettled([...runs]);
+    },
+  };
+}
