@@ -1,22 +1,23 @@
 import { useState } from 'react';
 import type { RogueMode } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
-import { ROGUE_MODES, rogueRequest } from './rogue.ts';
+import { activeMode, arm, nextMode, ROGUE_MODES, rogueRequest, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
 export function RoguePanel() {
   const { mode: sessionMode, view } = useJobSession();
-  const [active, setActive] = useState<RogueMode | null>(null);
+  const [armed, setArmed] = useState<Armed | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const active = activeMode(armed, view.breakers);
   const replay = sessionMode === 'replay';
 
   async function pick(m: RogueMode) {
-    const next = active === m ? null : m;
+    const next = nextMode(active, m);
     const { url, init } = rogueRequest(next);
     try {
       const r = await fetch(url, init);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      setActive(next);
+      setArmed(arm(next, view.breakers));
       setErr(null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -41,6 +42,7 @@ export function RoguePanel() {
           </button>
         ))}
       </div>
+      {replay && <p className="rogue-hint">Not available in Replay</p>}
       {err && <p className="rogue-error" role="alert">{err}</p>}
     </section>
   );

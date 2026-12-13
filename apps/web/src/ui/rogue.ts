@@ -1,4 +1,4 @@
-import type { CbReason, RogueMode, RogueRequest } from '@framemesh/protocol';
+import type { CbReason, CircuitBreakerEvent, RogueMode, RogueRequest } from '@framemesh/protocol';
 
 export const ROGUE_WORKER = 'w2' as const;
 
@@ -22,4 +22,26 @@ export function rogueRequest(mode: RogueMode | null): { url: string; init: Reque
     url: '/api/demo/rogue',
     init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   };
+}
+
+export interface Armed {
+  mode: RogueMode;
+  /** сколько CB на роге W2 уже было в момент включения */
+  cbs: number;
+}
+
+const rogueCbs = (breakers: CircuitBreakerEvent[]) => breakers.filter((b) => b.worker === ROGUE_WORKER).length;
+
+/** Режим действует до первого CB на W2 (SPEC §5.4), потом сбрасывается. */
+export function activeMode(armed: Armed | null, breakers: CircuitBreakerEvent[]): RogueMode | null {
+  return armed && rogueCbs(breakers) === armed.cbs ? armed.mode : null;
+}
+
+/** Что слать по клику: повтор активного режима выключает, иначе включает кликнутый. */
+export function nextMode(active: RogueMode | null, clicked: RogueMode): RogueMode | null {
+  return active === clicked ? null : clicked;
+}
+
+export function arm(mode: RogueMode | null, breakers: CircuitBreakerEvent[]): Armed | null {
+  return mode && { mode, cbs: rogueCbs(breakers) };
 }

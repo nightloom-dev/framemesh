@@ -1,3 +1,3 @@
-.cb-banner { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; min-height: 0; color: #fff; background: #7a1f1f; border-color: var(--danger); }
+.panel.cb-banner { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; min-height: 0; margin: 12px 12px 0; color: #fff; background: #7a1f1f; border-color: var(--danger); }
 .cb-banner .cb-reason { font-weight: 700; }
 .cb-banner .num { font-variant-numeric: tabular-nums; }
