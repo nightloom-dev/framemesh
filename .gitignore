@@ -1,0 +1,16 @@
+node_modules/
+target/
+dist/
+.longhaul/tmp/
+test-results/
+playwright-report/
+.claude/settings.local.json
+.claude/worktrees/
+__pycache__/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
