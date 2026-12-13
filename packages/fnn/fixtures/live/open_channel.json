@@ -1,0 +1,24 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {
+    "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+    "funding_amount": "0x2540be400"
+  },
+  "response": {
+    "temporary_channel_id": "0x9191919191919191919191919191919191919191919191919191919191919191"
+  },
+  "more": [
+    {
+      "node": "artist",
+      "request": {
+        "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+        "funding_amount": "0x5f5e100"
+      },
+      "error": {
+        "code": -32000,
+        "message": "Failed to spawn actor: Actor panicked during startup 'Invalid parameter: The funding amount (100000000) should be greater than or equal to 10000000000'"
+      }
+    }
+  ]
+}

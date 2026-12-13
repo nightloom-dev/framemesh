@@ -74,7 +74,7 @@ export interface WireChannel {
   local_balance: string; remote_balance: string; offered_tlc_balance: string; received_tlc_balance: string;
   tlc_fee_proportional_millionths: string;
 }
-/** Attributes are externally tagged one-key objects, e.g. `{ "description": "…" }` (not confirmed live). */
+/** Attributes are externally tagged one-key objects, e.g. `{ "description": "…" }` (confirmed live, 2026-12-13). */
 export interface WireInvoice {
   currency: WireCurrency;
   amount?: string | null;

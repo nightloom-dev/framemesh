@@ -10,18 +10,20 @@ import type { FnnMethod } from './types.ts';
 // `source` is `reference` (copied from the v0.10.1 RPC reference text, NOT from a node) or `live` (a recorded
 // real answer, added by the probe task). The test of each directory runs every file through `checkFixture`.
 
-export interface Fixture { request: unknown; response: unknown }
+/** A recorded call that failed has `error` (JSON-RPC error object) instead of `response`. */
+export interface Fixture { request: unknown; response?: unknown; error?: unknown }
 
 export function loadFixture(path: string): Fixture {
   const f = JSON.parse(readFileSync(path, 'utf8')) as Fixture;
-  if (typeof f !== 'object' || f === null || !('request' in f) || !('response' in f)) {
-    throw new Error(`${path}: fixture needs "request" and "response"`);
+  if (typeof f !== 'object' || f === null || !('request' in f) || !('response' in f || 'error' in f)) {
+    throw new Error(`${path}: fixture needs "request" and "response" or "error"`);
   }
   return f;
 }
 
-/** Parses the fixture's response with the method's decoder; throws FnnShapeError / FnnRangeError when it does not fit. */
+/** Parses the fixture's response with the method's decoder; throws FnnShapeError / FnnRangeError when it does not fit. An error-only fixture has nothing to parse (undefined). */
 export function checkFixture(method: FnnMethod, fixture: Fixture) {
+  if (!('response' in fixture)) return undefined;
   const input = method === 'parse_invoice' ? (fixture.request as { invoice: string }).invoice : undefined;
   return (RESPONSE_DECODERS[method] as Decoder)(fixture.response, input);
 }

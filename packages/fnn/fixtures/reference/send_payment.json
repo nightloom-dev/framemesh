@@ -1,7 +1,7 @@
 {
   "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
   "request": {
-    "invoice": "fibt100000n1fakeinvoice",
+    "invoice": "fibt100000n1aaaaaaaaaaaa",
     "max_fee_amount": "0x7d"
   },
   "response": {

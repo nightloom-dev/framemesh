@@ -102,6 +102,6 @@ export function paidPreimage(p: Payment): Hex {
   return p.preimage;
 }
 
-/** `state_name` casing is not confirmed live (README: PascalCase); compare without case and underscores. */
+/** Live v0.10.1 prints PascalCase `state_name` (`NegotiatingFunding`; `ChannelReady` expected, to be seen in stage 2); the comparison ignores case and underscores anyway. */
 export const isChannelReady = (c: Pick<Channel, 'state'>): boolean =>
   c.state.replace(/_/g, '').toLowerCase() === 'channelready';

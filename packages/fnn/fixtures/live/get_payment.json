@@ -1,0 +1,29 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {
+    "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242"
+  },
+  "response": {
+    "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
+    "payment_preimage": null,
+    "status": "Failed",
+    "created_at": "0x1a27188558e",
+    "last_updated_at": "0x1a27188558e",
+    "failed_error": "Send payment error: Failed to build route, Insufficient balance: max outbound liquidity 0 is insufficient, required amount: 15000000",
+    "fee": "0x0",
+    "custom_records": null
+  },
+  "more": [
+    {
+      "node": "artist",
+      "request": {
+        "payment_hash": "0x5252525252525252525252525252525252525252525252525252525252525252"
+      },
+      "error": {
+        "code": -32000,
+        "message": "InvalidParameter: Payment session not found: Hash256(0x5252525252525252525252525252525252525252525252525252525252525252)"
+      }
+    }
+  ]
+}
