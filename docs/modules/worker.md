@@ -7,14 +7,14 @@
 
 ## Назначение
 
-Рендер-воркер: держит WebSocket к coordinator (`/ws/worker`), на каждый `assign` рендерит кадр, шифрует его ключом, который одновременно `payment_preimage` инвойса на своей ноде, загружает blob и сообщает `frame_ready` (SPEC §4.2, §4.3, §6.3). Blender в этой задаче не подключён: рендер за интерфейсом `Renderer`.
+Рендер-воркер: держит WebSocket к coordinator (`/ws/worker`), на каждый `assign` рендерит кадр, шифрует его ключом, который одновременно `payment_preimage` инвойса на своей ноде, загружает blob и сообщает `frame_ready` (SPEC §4.2, §4.3, §6.3). Рендер за интерфейсом `Renderer`; настоящий — раннер Blender (`src/blender.ts`), подробности в `docs/modules/worker-blender.md`.
 
 ## Публичный API
 
 - `createWorker(options)` → `{ start(), stop(), whenIdle() }`. Опции: `worker`, `token`, `coordinatorUrl` (HTTP-база, ws-адрес выводится), `fnn` (`Fnn` своей ноды), `renderer`, `price`, `WebSocket?` (конструктор, по умолчанию глобальный), `fetch?`, `log?`, `backoff?` (`{initial, max}`, 1000/30000 мс).
 - `loadConfig(env?)` → `WorkerConfig`: единственное место чтения окружения.
 - `Renderer { render(req, signal): Promise<Uint8Array> }`, `fakeRenderer` (градиент нужного размера), `RenderRequest`.
-- `src/main.ts`: `node src/main.ts`; запускается только при `import.meta.main`, при импорте не делает ничего. Пока подключён `fakeRenderer`.
+- `src/main.ts`: `node src/main.ts`; запускается только при `import.meta.main`, при импорте не делает ничего. Подключён Blender (`createBlenderRenderer`); `fakeRenderer` остался для тестов.
 
 ## Переменные окружения
 
@@ -25,6 +25,8 @@
 | `COORDINATOR_URL` | HTTP-адрес coordinator (общая с web переменная) |
 | `FNN_<ID>_RPC` | RPC своей ноды: `FNN_W1_RPC` для `w1` и т. д. |
 | `PRICE_PER_FRAME_SHANNONS` | цена кадра, если в `assign` нет своей |
+| `BLENDER_BIN` | путь к Blender 4.5.17 (обязательна; не исполняемый файл — ошибка старта с именем переменной) |
+| `SCENES_DIR` | каталог демо-сцен, по умолчанию `/opt/framemesh/scenes` |
 
 Нет переменной или значение неверно — `loadConfig` бросает ошибку с именем переменной, без значения.
 
@@ -46,7 +48,7 @@
 
 ## Что подменено в этой задаче
 
-Рендер (`fakeRenderer`); WebSocket-сервер не поднимается, в тестах поддельный сокет; нода — `FakeFnn`. Тест против настоящего WS-сервера придёт с задачей coordinator.
+Рендер в тестах — `fakeRenderer` (в проде — Blender, см. `worker-blender.md`); WebSocket-сервер не поднимается, в тестах поддельный сокет; нода — `FakeFnn`. Тест против настоящего WS-сервера придёт с задачей coordinator.
 
 ## Допущения для лида
 

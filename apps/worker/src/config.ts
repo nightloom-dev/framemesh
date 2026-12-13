@@ -8,6 +8,10 @@ export interface WorkerConfig {
   /** JSON-RPC URL of this worker's own Fiber node. */
   fnnRpc: string;
   price: Shannons;
+  /** Path to the Blender binary (BLENDER_BIN). */
+  blenderBin: string;
+  /** Directory with the demo scenes (SCENES_DIR). */
+  scenesDir: string;
 }
 
 const WORKERS = ['w1', 'w2', 'w3'] as const;
@@ -31,5 +35,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     coordinatorUrl,
     fnnRpc: need(`FNN_${worker.toUpperCase()}_RPC`),
     price,
+    blenderBin: need('BLENDER_BIN'),
+    scenesDir: env.SCENES_DIR?.trim() || '/opt/framemesh/scenes',
   };
 }
