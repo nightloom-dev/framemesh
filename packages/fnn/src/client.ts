@@ -105,3 +105,6 @@ export function paidPreimage(p: Payment): Hex {
 /** Live v0.10.1 prints PascalCase `state_name` (`NegotiatingFunding`; `ChannelReady` expected, to be seen in stage 2); the comparison ignores case and underscores anyway. */
 export const isChannelReady = (c: Pick<Channel, 'state'>): boolean =>
   c.state.replace(/_/g, '').toLowerCase() === 'channelready';
+
+/** Smallest `open_channel` funding of a live v0.10.1 node, also its reserve and its auto-accept threshold: 100 CKB (live/open_channel.json, docs/modules/fnn.md). */
+export const CHANNEL_MIN_FUNDING_SHANNONS = 10_000_000_000;
