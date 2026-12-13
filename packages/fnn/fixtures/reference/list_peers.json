@@ -1,0 +1,12 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {},
+  "response": {
+    "peers": [
+      {
+        "pubkey": "020202020202020202020202020202020202020202020202020202020202020202",
+        "address": "/ip4/127.0.0.1/tcp/8228/p2p/Qm"
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {},
+  "response": {
+    "version": "0.10.1",
+    "commit_hash": "0000000",
+    "pubkey": "020202020202020202020202020202020202020202020202020202020202020202",
+    "features": [],
+    "node_name": null,
+    "addresses": [
+      "/ip4/127.0.0.1/tcp/8228/p2p/Qm"
+    ],
+    "chain_hash": "0x4444444444444444444444444444444444444444444444444444444444444444",
+    "open_channel_auto_accept_min_ckb_funding_amount": "0x0",
+    "auto_accept_channel_ckb_funding_amount": "0x0",
+    "tlc_expiry_delta": "0x5265c00",
+    "tlc_min_value": "0x0",
+    "tlc_fee_proportional_millionths": "0x3e8",
+    "channel_count": "0x1",
+    "pending_channel_count": "0x0",
+    "peers_count": "0x1",
+    "udt_cfg_infos": []
+  }
+}
