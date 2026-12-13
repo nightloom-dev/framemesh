@@ -3,9 +3,13 @@ import { parseSessionQuery, replayBase, resolveRun, withJob } from './session-lo
 
 describe('session-logic', () => {
   it('режим и run из query', () => {
-    expect(parseSessionQuery('')).toEqual({ mode: 'live', run: null, jobId: null });
-    expect(parseSessionQuery('?mode=replay&run=r1')).toEqual({ mode: 'replay', run: 'r1', jobId: null });
+    expect(parseSessionQuery('')).toEqual({ mode: 'live', run: null, jobId: null, speed: 1 });
+    expect(parseSessionQuery('?mode=replay&run=r1')).toEqual({ mode: 'replay', run: 'r1', jobId: null, speed: 1 });
     expect(parseSessionQuery('?mode=bogus').mode).toBe('live');
+  });
+  it('speed: нет -> 1, число в границах 0.1…100, мусор -> 1', () => {
+    const sp = (q: string) => parseSessionQuery(q).speed;
+    expect([sp(''), sp('?speed=20'), sp('?speed=0'), sp('?speed=-1'), sp('?speed=abc'), sp('?speed=1000')]).toEqual([1, 20, 0.1, 0.1, 1, 100]);
   });
   it('job восстанавливается из ?job', () => {
     expect(parseSessionQuery('?job=abc').jobId).toBe('abc');

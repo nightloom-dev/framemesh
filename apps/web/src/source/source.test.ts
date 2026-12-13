@@ -59,6 +59,16 @@ describe('replay', () => {
     expect(onError).toHaveBeenCalledOnce();
   });
 
+  it('ответ text/html (Vite отдаёт index.html с 200) -> «Replay recording not found»', async () => {
+    const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    const fetch = fakeFetch({ [`${base}/events.jsonl`]: html, [`${base}/manifest.json`]: html });
+    const onError = vi.fn();
+    createReplaySource({ base, fetch }).subscribe(() => {}, onError);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError.mock.calls[0]![0].message).toContain('Replay recording not found');
+    await expect(createReplaySource({ base, fetch }).network()).rejects.toThrow('Replay recording not found');
+  });
+
   it('onError не вызывается после отписки', async () => {
     const onError = vi.fn();
     const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
