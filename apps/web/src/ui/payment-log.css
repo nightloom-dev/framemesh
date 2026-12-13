@@ -1,3 +1,5 @@
-/* Payments: стили области; общие переменные темы — в ../styles.css */
-.payment-log {
-}
+.payment-log table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.payment-log th { text-align: left; color: var(--muted); font-weight: 500; }
+.payment-log td, .payment-log th { padding: 2px 6px; }
+.payment-log .ok { color: var(--ok); }
+.payment-log .bad { color: var(--danger); }
