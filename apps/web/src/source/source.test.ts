@@ -1,0 +1,146 @@
+import { fixtures } from '@framemesh/protocol/fixtures';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLiveSource, type SocketLike } from './live.ts';
+import { createReplaySource } from './replay.ts';
+import type { SourceEvent } from './types.ts';
+
+const ev = fixtures.events;
+const hash = ev.frame_encrypted.payment_hash;
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+function fakeFetch(routes: Record<string, () => Response>) {
+  return vi.fn(async (url: string) => (routes[url] ?? (() => new Response('', { status: 404 })))());
+}
+
+describe('replay', () => {
+  const jsonl = (es: object[]) => es.map((e) => JSON.stringify(e)).join('\n') + '\n';
+  const base = '/replay/r1';
+
+  it('выдаёт reset и события по порядку с паузами по ts, потолок 1,5 с, множитель скорости', async () => {
+    const e1 = { ...ev.job_state, ts: 1000 };
+    const e2 = { ...ev.frame_assigned, ts: 1600 }; // пауза 600
+    const e3 = { ...ev.frame_paid, ts: 11_600 }; // пауза 10 с -> потолок
+    const fetch = fakeFetch({ [`${base}/events.jsonl`]: () => new Response(jsonl([e1, e2, e3])) });
+    const got: SourceEvent[] = [];
+    const unsub = createReplaySource({ base, fetch }).subscribe((e) => got.push(e));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual([{ type: 'reset' }, e1]);
+    await vi.advanceTimersByTimeAsync(599);
+    expect(got).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(got).toEqual([{ type: 'reset' }, e1, e2]);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(got).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(got).toEqual([{ type: 'reset' }, e1, e2, e3]);
+    unsub();
+  });
+
+  it('скорость делит паузу, отписка останавливает проигрывание', async () => {
+    const e1 = { ...ev.job_state, ts: 0 };
+    const e2 = { ...ev.frame_assigned, ts: 1000 };
+    const e3 = { ...ev.frame_paid, ts: 2000 };
+    const fetch = fakeFetch({ [`${base}/events.jsonl`]: () => new Response(jsonl([e1, e2, e3])) });
+    const got: SourceEvent[] = [];
+    const unsub = createReplaySource({ base, fetch, speed: 4 }).subscribe((e) => got.push(e));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(got).toHaveLength(3); // reset, e1, e2
+    unsub();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(got).toHaveLength(3);
+  });
+
+  it('сбой загрузки events.jsonl уходит в onError', async () => {
+    const onError = vi.fn();
+    createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it('onError не вызывается после отписки', async () => {
+    const onError = vi.fn();
+    const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
+    unsub();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('blob, refs (404 → null) и network из manifest', async () => {
+    const fetch = fakeFetch({
+      [`${base}/blobs/${hash}.bin`]: () => new Response(new Uint8Array([1, 2, 3])),
+      [`${base}/refs/${hash}.json`]: () => new Response(JSON.stringify(fixtures.frameRefs)),
+      [`${base}/manifest.json`]: () => new Response(JSON.stringify(fixtures.replayManifest)),
+    });
+    const s = createReplaySource({ base, fetch });
+    expect([...(await s.blob(3, hash))]).toEqual([1, 2, 3]);
+    expect(await s.refs(3, hash)).toEqual(fixtures.frameRefs);
+    expect(await s.refs(3, '0xdead')).toBeNull();
+    expect(await s.network()).toEqual(fixtures.networkInfo);
+  });
+});
+
+describe('live', () => {
+  function setup(routes: Record<string, () => Response> = {}) {
+    const socks: (SocketLike & { path: string; closed: boolean })[] = [];
+    const createSocket = (path: string) => {
+      const s = { path, closed: false, onopen: null, onmessage: null, onclose: null, close() { this.closed = true; } } as SocketLike & { path: string; closed: boolean };
+      socks.push(s);
+      return s;
+    };
+    const src = createLiveSource({ jobId: 'j1', createSocket, fetch: fakeFetch(routes), reconnectMs: 500 });
+    return { src, socks };
+  }
+
+  it('reset при открытии, события парсятся, reconnect снова шлёт reset', () => {
+    const { src, socks } = setup();
+    const got: SourceEvent[] = [];
+    const unsub = src.subscribe((e) => got.push(e));
+    expect(socks[0]!.path).toBe('/ws/jobs/j1');
+    socks[0]!.onopen!();
+    socks[0]!.onmessage!({ data: JSON.stringify(ev.job_state) });
+    expect(got).toEqual([{ type: 'reset' }, ev.job_state]);
+    socks[0]!.onclose!();
+    vi.advanceTimersByTime(499);
+    expect(socks).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(socks).toHaveLength(2);
+    socks[1]!.onopen!();
+    expect(got.at(-1)).toEqual({ type: 'reset' });
+    unsub();
+    expect(socks[1]!.closed).toBe(true);
+    vi.advanceTimersByTime(10_000);
+    expect(socks).toHaveLength(2);
+  });
+
+  it('битое сообщение — в onError, не роняет поток', () => {
+    const { src, socks } = setup();
+    const onError = vi.fn();
+    const got: SourceEvent[] = [];
+    src.subscribe((e) => got.push(e), onError);
+    socks[0]!.onmessage!({ data: 'not json' });
+    expect(onError).toHaveBeenCalledOnce();
+    expect(got).toEqual([]);
+  });
+
+  it('исключение потребителя не считается ошибкой разбора', () => {
+    const { src, socks } = setup();
+    const onError = vi.fn();
+    src.subscribe(() => { throw new Error('consumer'); }, onError);
+    expect(() => socks[0]!.onmessage!({ data: JSON.stringify(ev.job_state) })).toThrow('consumer');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('HTTP: blob, refs 404 → null, network', async () => {
+    const { src } = setup({
+      [`/api/frames/j1/3?h=${hash}`]: () => new Response(new Uint8Array([9])),
+      [`/api/jobs/j1/refs/3?h=${hash}`]: () => new Response(JSON.stringify(fixtures.frameRefs)),
+      '/api/network': () => new Response(JSON.stringify(fixtures.networkInfo)),
+    });
+    expect([...(await src.blob(3, hash))]).toEqual([9]);
+    expect(await src.refs(3, hash)).toEqual(fixtures.frameRefs);
+    expect(await src.refs(4, hash)).toBeNull();
+    expect(await src.network()).toEqual(fixtures.networkInfo);
+  });
+});
