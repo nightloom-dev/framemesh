@@ -1,3 +1,2 @@
-/* Scene: стили области; общие переменные темы — в ../styles.css */
-.scene-picker {
-}
+.scene-picker .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.scene-picker .err { color: var(--danger); }

@@ -326,6 +326,19 @@ export interface FrameMetrics {
   verdict: Verdict;
 }
 
+/** Сводка по FrameMetrics (SPEC §10.3); перцентили — nearest-rank. */
+export interface MetricsSummary {
+  frames: number;
+  passed: number;
+  success_rate: number;
+  render_ms: { p50: number; p95: number };
+  encrypt_ms: { p50: number; p95: number };
+  payment_ms: { p50: number; p95: number };
+  verify_ms: { p50: number; p95: number };
+  blob_bytes_avg: number;
+  fee_total: Shannons;
+}
+
 /**
  * replays/<run>/manifest.json. Рядом: events.jsonl (JobEvent по строке), metrics.jsonl,
  * blobs/<payment_hash>.bin (ct‖tag), refs/<payment_hash>.json (FrameRefs).

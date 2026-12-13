@@ -7,3 +7,4 @@ export { sha256, encryptFrame, decryptFrame, merkleRoot } from './crypto.ts';
 export { verifyFrame } from './verify.ts';
 export { isWorkerMessage } from './guards.ts';
 export { decodePng, encodePng } from './png.ts';
+export { summarizeMetrics } from './metrics.ts';

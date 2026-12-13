@@ -1,4 +1,5 @@
 // PNG-кодек без зависимостей и node:* (ADR-0005): без interlace, цвет 0/2/4/6, глубина 8/16.
+import { MAX_FRAME_PIXELS } from './constants.ts';
 import type { RgbaImage } from './types.ts';
 
 const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -43,7 +44,7 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
   return out;
 }
 
-export async function decodePng(png: Uint8Array): Promise<RgbaImage> {
+export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
   if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: нет сигнатуры');
   let ihdr: Uint8Array | null = null;
@@ -70,6 +71,7 @@ export async function decodePng(png: Uint8Array): Promise<RgbaImage> {
   if (depth !== 8 && depth !== 16) throw new Error(`png: глубина ${depth} не поддержана`);
   if (interlace !== 0) throw new Error('png: interlace не поддержан');
   if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: размер ${width}x${height}`);
+  if (width * height > maxPixels) throw new Error(`png: ${width}x${height} больше лимита ${maxPixels} пикселей`);
 
   const bpp = ch * (depth! / 8);
   const stride = width * bpp;

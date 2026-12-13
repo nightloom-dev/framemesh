@@ -51,14 +51,13 @@ export function ssim(a: Gray, b: Gray): number {
 export function laplacianVariance(g: Gray): number {
   const { width: w, height: h, data: d } = g;
   if (w < 3 || h < 3) return 0;
-  let sum = 0, sq = 0;
-  for (let y = 1; y < h - 1; y++)
-    for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x;
-      const v = d[i - 1]! + d[i + 1]! + d[i - w]! + d[i + w]! - 4 * d[i]!;
-      sum += v;
-      sq += v * v;
-    }
+  const lap = (i: number) => d[i - 1]! + d[i + 1]! + d[i - w]! + d[i + w]! - 4 * d[i]!;
   const n = (w - 2) * (h - 2);
-  return sq / n - (sum / n) * (sum / n);
+  let sum = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) sum += lap(y * w + x);
+  const mean = sum / n;
+  let sq = 0; // двухпроходно: без катастрофической потери точности E[v²] − E[v]²
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) sq += (lap(y * w + x) - mean) ** 2;
+  return sq / n;
 }

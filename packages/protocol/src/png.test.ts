@@ -106,6 +106,16 @@ describe('png', () => {
     expect(types).toEqual(['IHDR', 'IDAT', 'IEND']);
   });
 
+  it('IHDR больше лимита пикселей → отказ до распаковки IDAT', async () => {
+    // IDAT — мусор, не zlib: если бы его начали распаковывать, ошибка была бы про IDAT, а не про размер
+    const bad = (w: number, h: number) =>
+      new Uint8Array([...SIG, ...ihdr(w, h, 8, 6), ...chunk('IDAT', [1, 2, 3, 4]), ...chunk('IEND', [])]);
+    await expect(decodePng(bad(8192, 8192))).rejects.toThrow(/лимита/);
+    await expect(decodePng(bad(1921, 1081))).rejects.toThrow(/лимита/);
+    await expect(decodePng(bad(1920, 1080))).rejects.toThrow(/IDAT/); // ровно лимит проходит к распаковке
+    await expect(decodePng(bad(10, 10), 99)).rejects.toThrow(/лимита/); // свой maxPixels
+  });
+
   it('encodePng: неверные размеры и длина data → throw', async () => {
     const d = (n: number) => new Uint8ClampedArray(n);
     await expect(encodePng({ width: 0, height: 1, data: d(0) })).rejects.toThrow();
