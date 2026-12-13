@@ -1,0 +1,14 @@
+// Общее форматирование для UI: суммы и хэши. Все области берут его отсюда, своих копий не заводят.
+import type { Shannons } from '@framemesh/protocol';
+
+/** shannon → CKB без потери точности: 15000000 → "0.15", 100000000 → "1.00", 99984985000 → "999.84985". */
+export function formatCkb(shannons: Shannons): string {
+  const s = Math.abs(Math.round(shannons));
+  const frac = String(s % 1e8).padStart(8, '0').replace(/0+$/, '').padEnd(2, '0');
+  return `${shannons < 0 ? '-' : ''}${Math.floor(s / 1e8)}.${frac}`;
+}
+
+/** "0x02ab…9f3c" — короткий вид хэша или node_id; короткие строки не трогает. */
+export function shortHex(hex: string, head = 6, tail = 4): string {
+  return hex.length <= head + tail + 1 ? hex : `${hex.slice(0, head)}…${hex.slice(-tail)}`;
+}
