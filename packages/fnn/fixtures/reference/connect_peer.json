@@ -1,0 +1,8 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {
+    "pubkey": "020202020202020202020202020202020202020202020202020202020202020202",
+    "save": true
+  },
+  "response": null
+}

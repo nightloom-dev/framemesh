@@ -1,0 +1,11 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {
+    "pubkey": "020202020202020202020202020202020202020202020202020202020202020202",
+    "funding_amount": "0x5f5e100",
+    "public": true
+  },
+  "response": {
+    "temporary_channel_id": "0x5555555555555555555555555555555555555555555555555555555555555555"
+  }
+}

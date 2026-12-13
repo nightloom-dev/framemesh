@@ -1,0 +1,36 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {
+    "amount": "0x2710",
+    "currency": "Fibt",
+    "description": "job1:0",
+    "payment_preimage": "0x2222222222222222222222222222222222222222222222222222222222222222",
+    "hash_algorithm": "sha256"
+  },
+  "response": {
+    "invoice_address": "fibt100000n1fakeinvoice",
+    "invoice": {
+      "currency": "Fibt",
+      "amount": "0x2710",
+      "signature": null,
+      "data": {
+        "timestamp": "0x19b0000000000",
+        "payment_hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "attrs": [
+          {
+            "description": "job1:0"
+          },
+          {
+            "expiry_time": "0xe10"
+          },
+          {
+            "hash_algorithm": "sha256"
+          },
+          {
+            "payee_public_key": "020202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ]
+      }
+    }
+  }
+}

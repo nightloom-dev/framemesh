@@ -1,0 +1,8 @@
+{
+  "_source": "written by hand from the fnn v0.10.1 RPC reference text; NOT recorded from a node",
+  "request": {
+    "channel_id": "0x3333333333333333333333333333333333333333333333333333333333333333",
+    "tlc_fee_proportional_millionths": "0xc350"
+  },
+  "response": null
+}
