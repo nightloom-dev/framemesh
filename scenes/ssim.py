@@ -1,4 +1,4 @@
-"""SSIM серых уменьшенных кадров (критерий N5). Запуск (нужен numpy из Blender):
+"""SSIM серых уменьшенных до ширины эталона 128 (критерий N5). Запуск (нужен numpy из Blender):
 blender -b --factory-startup --python scenes/ssim.py -- a.png b.png
 """
 import sys
@@ -7,11 +7,12 @@ import bpy
 import numpy as np
 
 
-def gray_small(path, step=4):
+def gray_small(path, width=128):  # ширина эталона REF_WIDTH (SPEC §4.1)
     im = bpy.data.images.load(path)
     w, h = im.size
     px = np.array(im.pixels[:], dtype=np.float64).reshape(h, w, 4)
     g = px[..., :3] @ [0.299, 0.587, 0.114]
+    step = w // width
     h, w = h // step * step, w // step * step
     return g[:h, :w].reshape(h // step, step, w // step, step).mean(axis=(1, 3))
 

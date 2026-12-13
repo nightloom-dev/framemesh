@@ -12,7 +12,7 @@ import bpy
 OUT = os.path.dirname(os.path.abspath(__file__))
 SCENES = {  # scene_id: (width, height, spp, frames)
     "neon-fiber-crystal": (384, 216, 12, 48),
-    "architectural-loft": (384, 216, 10, 48),
+    "architectural-loft": (384, 216, 11, 48),
     "low-poly-cyber-rover": (384, 216, 20, 48),
 }
 
@@ -39,6 +39,9 @@ def reset(width, height, spp, frames):
     sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = "PNG"
     sc.render.fps = 24
+    for n in dir(sc.render):  # use_stamp*: без tEXt-метаданных (путь, дата) в PNG
+        if n.startswith("use_stamp"):
+            setattr(sc.render, n, False)
     sc.frame_start, sc.frame_end = 1, frames
     sc.view_settings.view_transform = "Standard"
     return sc
@@ -120,8 +123,8 @@ def camera(loc, target=(0, 0, 0), lens=35):
 
 
 def orbit(cam, frames, radius, height, a0, a1):
-    """Камера по дуге через keyframes (по кадру на 6 шагов, линейно)."""
-    for f in range(1, frames + 1, 1):
+    """Камера по дуге: ключ на каждый кадр."""
+    for f in range(1, frames + 1):
         a = a0 + (a1 - a0) * (f - 1) / (frames - 1)
         key(cam, f, location=(radius * math.cos(a), radius * math.sin(a), height))
 
@@ -174,14 +177,12 @@ def neon_fiber_crystal(sid):
                                          location=(0, 0, rnd.uniform(0.3, 2.6)),
                                          rotation=(rnd.uniform(0, 1.0), rnd.uniform(0, 1.0), rnd.uniform(0, 6.28)))
         o = obj(bpy.context.object, neons[i % 3], smooth=False)
-        fibers.append((o, rnd.choice([-1, 1]) * rnd.uniform(0.5, 1.0)))
+        fibers.append((o, rnd.choice([-1, 1]) * rnd.uniform(0.5, 1.0), o.rotation_euler[2]))
     for f in (1, frames):
         t = (f - 1) / (frames - 1)
         key(cluster, f, rotation_euler=(0, 0, t * math.pi / 2))
-        for o, sp in fibers:
-            if f == 1:
-                o["z0"] = o.rotation_euler[2]
-            key(o, f, rotation_euler=(o.rotation_euler[0], o.rotation_euler[1], o["z0"] + sp * t * math.pi))
+        for o, sp, z0 in fibers:
+            key(o, f, rotation_euler=(o.rotation_euler[0], o.rotation_euler[1], z0 + sp * t * math.pi))
     cam, _ = camera((6, 0, 2.2), (0, 0, 1.4), 28)
     orbit(cam, frames, 9.0, 2.8, 0.2, 0.2 + math.pi * 0.6)
     light("AREA", (3, -3, 6), 600, (0.5, 0.7, 1.0), size=4, rot=(0.4, 0.4, 0))
@@ -228,12 +229,12 @@ def architectural_loft(sid):
     box((0.0, 1.95, 0.7), (3.2, 0.25, 0.55), fabric)
     box((0.0, -0.3, 0.2), (1.6, 0.9, 0.04), steel)     # столик
     for dx in (-0.7, 0.7):
-        for dy in (-0.6, -0.0):
-            box((dx, dy - 0.0, 0.1), (0.05, 0.05, 0.2), steel)
+        for dy in (-0.6, 0.0):
+            box((dx, dy, 0.1), (0.05, 0.05, 0.2), steel)
     for i in range(5):                                  # стеллаж
-        box((-4.4, 1.0 + 0.0, 0.5 + i * 0.55), (0.5, 2.6, 0.04), steel)
+        box((-4.4, 1.0, 0.5 + i * 0.55), (0.5, 2.6, 0.04), steel)
     for i in range(3):                                  # подвесные лампы
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.2, location=(-2 + i * 2, -0.5, 2.3), segments=24, ring_count=12)
+        bpy.ops.mesh.primitive_ico_sphere_add(radius=0.2, subdivisions=3, location=(-2 + i * 2, -0.5, 2.3))
         obj(bpy.context.object, warm)
     window = light("AREA", (6, -0.5, 1.8), 2200, (1.0, 0.92, 0.8), size=3.5, rot=(0, math.radians(-90), 0))
     key(window, 1, location=(6, -2.5, 1.8))

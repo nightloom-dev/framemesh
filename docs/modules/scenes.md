@@ -16,14 +16,15 @@ Cycles CPU, denoise и adaptive sampling выключены, seed 7, кадры 
   → `scenes/{neon-fiber-crystal,architectural-loft,low-poly-cyber-rover}.blend` (по 0,1–0,2 МБ, лимит 5 МБ).
 - Рендер кадра `k` (SPEC §8.1), `W H SPP` из таблицы:
   `blender -b --disable-autoexec scenes/<id>.blend --python-expr "import bpy;s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.seed=7;s.cycles.samples=SPP;s.cycles.use_denoising=False;s.cycles.use_adaptive_sampling=False;s.render.resolution_x=W;s.render.resolution_y=H;s.render.resolution_percentage=100" -t 2 -o /tmp/job/f_#### -F PNG -f k`
-- SSIM кадров: `blender -b --factory-startup --python scenes/ssim.py -- a.png b.png` (серые, уменьшенные в 4 раза, окно 7×7).
-- Числа таблицы `SCENES` в `build.py` держать равными `DEMO_SCENES`.
+- SSIM кадров: `blender -b --factory-startup --python scenes/ssim.py -- a.png b.png` (серые, уменьшенные до ширины эталона 128 px, окно 7×7).
+- Воспроизводимость: две пересборки подряд дают пиксель-в-пиксель одинаковые кадры (сфер UV нет: у `primitive_uv_sphere_add` порядок рёбер плавает между запусками, используем ico). Штампы выключены; в PNG остаются только `tEXt cycles.ViewLayer.*` (время рендера, samples) — они различаются между запусками, пиксельные чанки совпадают.
+Числа таблицы `SCENES` в `build.py` держать равными `DEMO_SCENES`.
 
 | scene_id | res | spp | frames | кадр, с (-t 2) | SSIM k vs k+5 (1/6, 12/17, 30/35, 43/48) |
 | --- | --- | --- | --- | --- | --- |
-| neon-fiber-crystal | 384×216 | 12 | 48 | 1,8–2,15 | 0,46 / 0,54 / 0,47 / 0,52 |
-| architectural-loft | 384×216 | 10 | 48 | 1,5–2,15 | 0,71 / 0,45 / 0,37 / 0,67 |
-| low-poly-cyber-rover | 384×216 | 20 | 48 | 1,75–2,15 | 0,58 / 0,36 / 0,40 / 0,58 |
+| neon-fiber-crystal | 384×216 | 12 | 48 | 1,7–2,15 | 0,44 / 0,53 / 0,46 / 0,50 |
+| architectural-loft | 384×216 | 11 | 48 | 1,6–2,6 | 0,68 / 0,41 / 0,35 / 0,67 |
+| low-poly-cyber-rover | 384×216 | 20 | 48 | 1,65–2,1 | 0,57 / 0,37 / 0,39 / 0,57 |
 
 Замер — wall time всего процесса (старт Blender ~0,4 с включён), 18-ядерная машина разработчика, кадры
 1, 6, 12, 17, 30, 35, 43, 48, рендеры по одному. Под нагрузкой соседних процессов время плавает (до 3–4 с и

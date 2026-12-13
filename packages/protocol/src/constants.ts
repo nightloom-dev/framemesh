@@ -9,10 +9,10 @@ export interface DemoScene {
   spp: number;
 }
 
-// Числа res/spp/frames уточняет задача сцен (N5): 1,5–3 с на кадр на CPU (SPEC §8.4).
+// Числа res/spp/frames замерены (1,5–3 с на кадр на CPU, SPEC §8.4), см. docs/modules/scenes.md; меняются только значения.
 export const DEMO_SCENES: readonly DemoScene[] = [
   { scene_id: 'neon-fiber-crystal', title: 'Neon Fiber Crystal', frames: 48, res: { width: 384, height: 216 }, spp: 12 },
-  { scene_id: 'architectural-loft', title: 'Architectural Loft', frames: 48, res: { width: 384, height: 216 }, spp: 10 },
+  { scene_id: 'architectural-loft', title: 'Architectural Loft', frames: 48, res: { width: 384, height: 216 }, spp: 11 },
   { scene_id: 'low-poly-cyber-rover', title: 'Low-Poly Cyber Rover', frames: 48, res: { width: 384, height: 216 }, spp: 20 },
 ];
 
