@@ -22,7 +22,8 @@ SPEC §3.1: React + Vite + TS, WebCrypto, Canvas. Две страницы (`/`, 
   `@vitejs/plugin-react` не нужен: Vite 8 сам компилирует TSX (`jsx: react-jsx` в tsconfig), Fast Refresh
   не критичен.
 - Маршруты — по `location.pathname` (`/`, `/guide`); состояние джоба — чистый редьюсер над `JobEvent`
-  (тестируется vitest без DOM); стили — один CSS с переменными тёмной темы, моноширинный шрифт системный.
+  (тестируется vitest без DOM); стили — переменные тёмной темы в `styles.css`, CSS области — файлом рядом с её
+  компонентом; моноширинный шрифт системный.
 - Источник событий один интерфейс: live (`/ws/jobs/:id` + `/api`) и Replay (`/replay/<run>/…` статикой,
   формат `ReplayManifest`). Проверка кадра — `verifyFrame` из `@framemesh/protocol` в браузере.
 - Dev: `vite` проксирует `/api` и `/ws` на `COORDINATOR_URL` (по умолчанию `http://localhost:8080`).

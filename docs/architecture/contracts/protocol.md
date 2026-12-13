@@ -33,7 +33,9 @@ decryptFrame(ct: Uint8Array, key: Hex, nonce: Hex, aad: string): Promise<Uint8Ar
 merkleRoot(payment_hashes: Hex[]): Promise<Hex>   // SPEC §7.2: SHA-256(left‖right) по 32 байтам, нечётный
                                                   // последний дублируется; 1 лист — он сам; 0 — 0x00…00
 isWorkerMessage(x: unknown): x is WorkerMessage   // проверка формы входящего от воркера
-decodePng(png: Uint8Array): Promise<RgbaImage>    // бросает на битом/неподдерживаемом; 16 бит → 8 бит
+decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage>
+                                                  // бросает на битом/неподдерживаемом и при width×height > maxPixels
+                                                  // (проверка IHDR до распаковки); 16 бит → 8 бит
 encodePng(img: RgbaImage): Promise<Uint8Array>    // RGBA 8 бит — тесты, синтетический Replay
 // RgbaImage = { width: number; height: number; data: Uint8ClampedArray }  (RGBA, 4 байта на пиксель)
 verifyFrame(input: VerifyInput): Promise<VerifyResult>
@@ -51,7 +53,15 @@ verifyFrame(input: VerifyInput): Promise<VerifyResult>
 5. Иначе `PASS`; `png` — расшифрованный кадр (при любом вердикте после шага 2).
 
 `thresholds` по умолчанию — `DEFAULT_THRESHOLDS`; браузер берёт их же. `verify_ms` — время шагов 1–4.
-v0 (M0): шаги 1–2 настоящие, 3–4 — заглушка `PASS` с `ssim/tile_score/laplace_ratio = 1`. N3 (M1) — настоящие.
+
+Кто виноват — тем и ответ (кадр присылает недоверенный воркер, эталон — сторона художника):
+- Всё, что контролирует воркер или платёж (`ct`, `nonce`, `aad`, `preimage`, `payment_hash`, сам кадр), даёт
+  **вердикт, не исключение**: не-hex `preimage`/`payment_hash` → `HASH_MISMATCH`; кадр не PNG, больше
+  `MAX_FRAME_PIXELS` (1920×1080; `CUSTOM_MAX_RES` coordinator-а не выше) или меньше эталона → `SSIM_FAIL`,
+  `ssim: 0`; тайл `(x, y)` выходит за кадр → `TILE_FAIL`.
+- Негодный эталон — баг coordinator-а, воркер не виноват: `ref_png`/`tile_png` не декодируются, тайл не
+  `TILE_SIZE²`, ширина эталона не `REF_WIDTH`, `x`/`y` не целые ≥ 0 → `verifyFrame` **бросает** `Error`.
+  Coordinator при этом не включает CB (кадр в очередь, ошибка в лог), браузер показывает «cannot verify».
 
 ## Фикстуры
 
