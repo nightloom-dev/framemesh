@@ -60,8 +60,10 @@ describe('stripPng', () => {
   });
   it('rejects what is not a whole PNG', async () => {
     const clean = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16) });
-    expect(() => stripPng(new Uint8Array([1, 2, 3]))).toThrow();
-    expect(() => stripPng(clean.subarray(0, clean.length - 5))).toThrow();
-    expect(() => stripPng(clean.subarray(0, 33))).toThrow();
+    expect(() => stripPng(new Uint8Array([1, 2, 3]))).toThrow(/not a PNG/);
+    expect(() => stripPng(clean.subarray(0, clean.length - 5))).toThrow(/truncated/); // last chunk cut short
+    expect(() => stripPng(clean.subarray(0, clean.length - 12))).toThrow(/truncated/); // IEND missing
+    expect(() => stripPng(clean.subarray(0, clean.length - 20))).toThrow(/truncated/); // IDAT cut short
+    expect(() => stripPng(clean.subarray(0, 33))).toThrow(/truncated/); // IHDR only
   });
 });

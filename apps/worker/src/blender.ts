@@ -1,7 +1,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { accessSync, constants, createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -51,7 +51,7 @@ export function buildBlenderArgs(a: BlenderArgsInput): string[] {
     `c.seed=${a.seed}`, 'c.use_animated_seed=False',
     `c.samples=${a.spp}`, 'c.use_denoising=False', 'c.use_adaptive_sampling=False',
     `s.render.resolution_x=${a.res.width}`, `s.render.resolution_y=${a.res.height}`, 's.render.resolution_percentage=100',
-    's.render.use_border=False',
+    's.render.use_border=False', 's.render.use_file_extension=True',
   ].join(';');
   return [
     '-b', '--disable-autoexec', a.scenePath,
@@ -160,6 +160,14 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
     return { done, exited, wasKilled: () => killed };
   }
 
+  /** The jobs root must be a real directory of this user (no symlink, no foreign owner); its mode is forced to 0700. */
+  async function ensureRoot(): Promise<void> {
+    await mkdir(jobsRoot, { recursive: true, mode: 0o700 });
+    const st = await lstat(jobsRoot);
+    if (!st.isDirectory() || st.uid !== process.getuid!()) throw new Error('bad jobs root');
+    if ((st.mode & 0o777) !== 0o700) await chmod(jobsRoot, 0o700);
+  }
+
   return {
     async render(req: RenderRequest, signal: AbortSignal): Promise<Uint8Array> {
       // Everything that reaches a path or the command line is checked first.
@@ -169,9 +177,14 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
       checkNumbers({ k: req.k, seed: req.seed_k, spp: req.spp, res: req.res });
       signal.throwIfAborted();
 
-      // The root is created once; the job directory name is random, so nothing under a predictable name is trusted.
-      await mkdir(jobsRoot, { recursive: true, mode: 0o700 });
-      const dir = await mkdtemp(join(jobsRoot, `${req.job_id}-`));
+      // The job directory name is random, so nothing under a predictable name is trusted; the root must be ours.
+      let dir: string;
+      try {
+        await ensureRoot();
+        dir = await mkdtemp(join(jobsRoot, `${req.job_id}-`));
+      } catch {
+        throw new Error('cannot create the job directory');
+      }
       let exited: Promise<void> | null = null;
       let wasKilled = (): boolean => false;
       try {

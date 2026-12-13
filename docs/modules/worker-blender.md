@@ -4,19 +4,19 @@
 
 ## Команда (`buildBlenderArgs`, чистая функция)
 
-`-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <каталог>/f_#### -F PNG -f +<k>`. Настройки (Cycles, CPU, seed, spp, разрешение 100%, denoise и adaptive выключены) стоят до `-f`. Запуск — `spawn` с массивом аргументов, без оболочки. Числа (`k`, seed 0…2³¹−1, spp, разрешение до `MAX_FRAME_PIXELS`) проверяются до сборки строки Python. `-f +k` — кадр относительно начала сцены (`frame_start + k`, как в контракте), поэтому `upload` с любым стартом рендерит нужный кадр; файл вывода — единственный `f_*.png` в каталоге джоба (ноль или больше одного — ошибка).
+`-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <каталог>/f_#### -F PNG -f +<k>`. Настройки (Cycles, CPU, seed, spp, разрешение 100%, denoise и adaptive выключены) стоят до `-f`. Запуск — `spawn` с массивом аргументов, без оболочки. Числа (`k`, seed 0…2³¹−1, spp, разрешение до `MAX_FRAME_PIXELS`) проверяются до сборки строки Python. `-f +k` — кадр относительно начала сцены (`frame_start + k`, как в контракте), поэтому `upload` с любым стартом рендерит нужный кадр; файл вывода — единственный `f_*.png` в каталоге джоба (ноль или больше одного — ошибка). `use_file_extension=True` стоит в выражении: загруженная сцена с выключенной опцией иначе пишет `f_NNNN` без `.png`.
 
 ## Процесс
 
 - Свой process group (`detached`), по таймауту (60 с) и по `abort` — `kill(-pid, SIGKILL)`; промис отклоняется сразу, каталог удаляется, когда процесс действительно завершился.
-- Ошибки короткие и без путей: `exited with code N`, `no output frame`, `not a valid PNG`, `wrong size`, `timed out`.
-- Выход пишется в `/tmp/job/<job_id>-<случайный>/` (`mkdtemp`, корень создаётся один раз с 0700: предсказуемое имя ничему не доверяем); `job_id` проверяется по `[A-Za-z0-9_-]{1,64}`, сцена — по `DEMO_SCENES` или `upload` до любого пути; имя сцены берётся из списка, не из запроса. Каталог удаляется после чтения кадра и при ошибке.
+- Ошибки короткие и без путей: `exited with code N`, `no single output frame`, `not a valid PNG`, `wrong size`, `timed out`.
+- Выход пишется в `/tmp/job/<job_id>-<случайный>/` (`mkdtemp`; корень проверяется через `lstat`: настоящий каталог текущего пользователя, режим принудительно 0700, symlink — ошибка; сбой создания корня или каталога — короткое `cannot create the job directory` без пути); `job_id` проверяется по `[A-Za-z0-9_-]{1,64}`, сцена — по `DEMO_SCENES` или `upload` до любого пути; имя сцены берётся из списка, не из запроса. Каталог удаляется после чтения кадра и при ошибке.
 - Сцена `upload`: `GET <coordinator>/api/jobs/<id>/scene` с `Bearer` (редирект — ошибка) в `scene.blend` каталога джоба, предел 25 МБ (SPEC §8.3) по `content-length` и по потоку.
 - PNG отдаётся без метаданных: остаются только `IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND`; пиксели те же (тест сравнивает `decodePng` обоих).
 
 ## Для эталона и тайла (задача coordinator)
 
-Рендер эталона и тайла должен совпасть с рендером воркера по всему, кроме разрешения, spp и области. Общее выражение: `import bpy;s=bpy.context.scene;c=s.cycles;s.render.engine='CYCLES';c.device='CPU';c.seed=S;c.use_animated_seed=False;c.samples=N;c.use_denoising=False;c.use_adaptive_sampling=False;s.render.resolution_x=W;s.render.resolution_y=H;s.render.resolution_percentage=100;s.render.use_border=False`; флаги `-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <префикс>_#### -F PNG -f +<k>`. Для кадра `use_border=False` (для тайла — `use_border` и `use_crop_to_border`, см. `scenes.md`). Seed обязан лежать в 0…2^31−1: иначе воркер отвечает `frame_error` (`bad seed`).
+Рендер эталона и тайла должен совпасть с рендером воркера по всему, кроме разрешения, spp и области. Общее выражение: `import bpy;s=bpy.context.scene;c=s.cycles;s.render.engine='CYCLES';c.device='CPU';c.seed=S;c.use_animated_seed=False;c.samples=N;c.use_denoising=False;c.use_adaptive_sampling=False;s.render.resolution_x=W;s.render.resolution_y=H;s.render.resolution_percentage=100;s.render.use_border=False;s.render.use_file_extension=True`; флаги `-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <префикс>_#### -F PNG -f +<k>`. Для кадра `use_border=False` (для тайла — `use_border` и `use_crop_to_border`, см. `scenes.md`). Seed обязан лежать в 0…2^31−1: иначе воркер отвечает `frame_error` (`bad seed`).
 
 ## Песочница
 

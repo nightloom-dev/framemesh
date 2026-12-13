@@ -31,7 +31,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (!Number.isSafeInteger(price) || price <= 0) throw new Error('PRICE_PER_FRAME_SHANNONS must be a positive integer');
   return {
     worker: worker as WorkerId,
-    token: need('WORKER_TOKEN'),
+    token: need('WORKER_TOKEN'), // an empty value fails in need(): names the variable, never the value
     coordinatorUrl,
     fnnRpc: need(`FNN_${worker.toUpperCase()}_RPC`),
     price,
