@@ -8,3 +8,5 @@ typescript-eslint ADR-0002
 dependency-cruiser ADR-0002
 vitest ADR-0002
 @playwright/test ADR-0002
+@framemesh/protocol ADR-0003
+@framemesh/fnn ADR-0003

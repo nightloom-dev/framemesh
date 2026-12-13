@@ -1,0 +1,30 @@
+import type { DemoSceneId, Resolution, Shannons, Thresholds } from './types.ts';
+
+export interface DemoScene {
+  scene_id: DemoSceneId;
+  title: string;
+  /** кадров анимации в сцене */
+  frames: number;
+  res: Resolution;
+  spp: number;
+}
+
+// Числа res/spp/frames уточняет задача сцен (N5): 1,5–3 с на кадр на CPU (SPEC §8.4).
+export const DEMO_SCENES: readonly DemoScene[] = [
+  { scene_id: 'neon-fiber-crystal', title: 'Neon Fiber Crystal', frames: 48, res: { width: 640, height: 360 }, spp: 64 },
+  { scene_id: 'architectural-loft', title: 'Architectural Loft', frames: 48, res: { width: 640, height: 360 }, spp: 64 },
+  { scene_id: 'low-poly-cyber-rover', title: 'Low-Poly Cyber Rover', frames: 48, res: { width: 640, height: 360 }, spp: 64 },
+];
+
+/** Демо-джоб по умолчанию (SPEC §6.4). */
+export const DEFAULT_JOB_FRAMES = 24;
+/** 0,15 CKB (SPEC §10.4). */
+export const DEFAULT_PRICE_PER_FRAME: Shannons = 15_000_000;
+
+/** Эталон: ширина 128, высота — по пропорции кадра (128×72 для 16:9), 4 spp (SPEC §4.1, §5.1). */
+export const REF_WIDTH = 128;
+export const REF_SPP = 4;
+export const TILE_SIZE = 64;
+
+/** Пороги по умолчанию (SPEC §5.1); калибруются по записи (N11). Сервер может переопределить env. */
+export const DEFAULT_THRESHOLDS: Thresholds = { ssim_min: 0.8, tile_ssim_min: 0.85, laplace_ratio_min: 0.5 };

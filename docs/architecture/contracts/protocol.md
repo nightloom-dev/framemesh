@@ -1,0 +1,55 @@
+# Контракт `@framemesh/protocol` v0
+
+ADR-0005. Владелец — naezo; правка экспортов — ADR naezo + approve unwinned. Типы проводов —
+`packages/protocol/src/types.ts`, константы — `src/constants.ts` (они и есть контракт; здесь — сводка).
+
+## Форматы (SPEC §4.7)
+
+| Что | Формат |
+| --- | --- |
+| `key` = `preimage`, `payment_hash`, `nonce`, `node_id`, `tx_hash`, `channel_id` | `Hex`: `0x` + нижний регистр |
+| цены, балансы, комиссии | `Shannons`: целое JSON-число |
+| `job_id` | `[A-Za-z0-9_-]{1,64}` |
+| `k` | индекс кадра в джобе с 0; кадр Blender = `frame_start` сцены + `k` |
+| `aad` | UTF-8 `<job_id>:<k>:<worker_node_id>`, `k` десятичное |
+| `description` инвойса | `<job_id>:<k>` |
+| blob `PUT/GET /api/frames/:job/:k` | `ct‖tag`, `application/octet-stream`, длина = PNG + 16 |
+| токен воркера | WS — поле `token` в `hello`; HTTP — `Authorization: Bearer <token>` |
+| WS | текстовые JSON-кадры, поле `type`; события джоба — ещё `ts` (мс с эпохи) |
+| refs | `FrameRefs`: `x, y` — угол тайла в полном кадре; `ref_png`, `tile_png` — PNG в base64 |
+
+## Функции
+
+```ts
+encodeAad(job_id: string, k: number, node_id: string): string        // `${job_id}:${k}:${node_id}`
+invoiceDescription(job_id: string, k: number): string                // `${job_id}:${k}`
+bytesToHex(b: Uint8Array): Hex;  hexToBytes(h: Hex): Uint8Array      // hexToBytes бросает на не-hex
+toBase64(b: Uint8Array): string; fromBase64(s: string): Uint8Array
+sha256(b: Uint8Array): Promise<Hex>
+encryptFrame(png: Uint8Array, aad: string, opts?: { key?: Hex; nonce?: Hex })
+  : Promise<{ key: Hex; nonce: Hex; ct: Uint8Array }>                // key 32 байта, nonce 12, ct = ct‖tag
+decryptFrame(ct: Uint8Array, key: Hex, nonce: Hex, aad: string): Promise<Uint8Array | null>  // null — тег не сошёлся
+merkleRoot(payment_hashes: Hex[]): Promise<Hex>   // SPEC §7.2: SHA-256(left‖right) по 32 байтам, нечётный
+                                                  // последний дублируется; 1 лист — он сам; 0 — 0x00…00
+isWorkerMessage(x: unknown): x is WorkerMessage   // проверка формы входящего от воркера
+verifyFrame(input: VerifyInput): Promise<VerifyResult>
+```
+
+## `verifyFrame` (SPEC §4.5, §5.1)
+
+Порядок, первый провал — вердикт, дальше не считаем (поля — `null`):
+1. `sha256(preimage) ≠ payment_hash` → `HASH_MISMATCH` (A-1).
+2. `decryptFrame(ct, preimage, nonce, aad)` = `null` → `GCM_AUTH_FAIL`.
+3. PNG → серый (BT.601 luma); кадр, уменьшенный усреднением по площади до размера эталона, против эталона —
+   SSIM `< ssim_min` → `SSIM_FAIL`. Кадр не декодируется → `SSIM_FAIL`, `ssim: 0`.
+4. Кроп `TILE_SIZE²` в `(x, y)` против тайла: SSIM (`tile_score`) `< tile_ssim_min` или
+   `laplace_ratio` = Var(Laplacian кропа) / Var(Laplacian тайла) `< laplace_ratio_min` → `TILE_FAIL`.
+5. Иначе `PASS`; `png` — расшифрованный кадр (при любом вердикте после шага 2).
+
+`thresholds` по умолчанию — `DEFAULT_THRESHOLDS`; браузер берёт их же. `verify_ms` — время шагов 1–4.
+v0 (M0): шаги 1–2 настоящие, 3–4 — заглушка `PASS` с `ssim/tile_score/laplace_ratio = 1`. N3 (M1) — настоящие.
+
+## Фикстуры
+
+`import { fixtures } from '@framemesh/protocol/fixtures'` — по объекту на каждый тип §6.1–6.3 (и `JobEvent`
+каждого `type`), все с `satisfies`. Моки web, тесты coordinator и e2e берут их отсюда, а не пишут свои.

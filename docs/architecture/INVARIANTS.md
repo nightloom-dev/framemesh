@@ -10,7 +10,9 @@
 - **INV-3** Каждая зависимость в манифестах есть в deps.allow со ссылкой на существующий ADR. check: verify:deps-allowlist
 - **INV-4** AGENTS.md ≤150 строк, доки в лимитах символов `[limits]`. check: verify:size-limits
 - **INV-5** Число тестов не падает относительно main. check: verify:test-count
-- **INV-6** Модуль импортирует другой модуль только через src/contracts. check: depcruise:no-cross-module
-- **INV-7** Контракты не зависят от модулей. check: depcruise:contracts-are-leaves
+- **INV-6** Workspace импортирует другой только через `@framemesh/<пакет>`, apps друг друга не импортируют (ADR-0003). check: depcruise:no-cross-module
+- **INV-7** Контракт `packages/protocol` не зависит от других workspace. check: depcruise:contracts-are-leaves
 - **INV-8** Нет циклических зависимостей. check: depcruise:no-circular
 - **INV-9** Прод-код не импортирует тесты. check: depcruise:no-test-imports-in-src
+- **INV-10** Прод-код protocol без встроенных модулей Node: один код в браузере и Node (ADR-0005). check: depcruise:protocol-isomorphic
+- **INV-11** Web не импортирует клиент fnn: RPC нод браузеру недоступен (SPEC §3.3). check: depcruise:web-no-fnn
