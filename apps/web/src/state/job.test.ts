@@ -67,6 +67,11 @@ describe('jobReducer', () => {
     expect(twice.frames[3]).toHaveLength(1);
   });
 
+  it('неизвестный type не ломает состояние', () => {
+    const before = run(happy);
+    expect(jobReducer(before, { type: 'future', ts: 1 } as unknown as SourceEvent)).toBe(before);
+  });
+
   it('не мутирует предыдущее состояние', () => {
     const before = run([ev.frame_assigned]);
     const snap = structuredClone(before);

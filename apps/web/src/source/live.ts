@@ -1,5 +1,5 @@
 import type { FrameRefs, JobEvent, NetworkInfo } from '@framemesh/protocol';
-import type { FetchFn, JobSource } from './types.ts';
+import { ok, type FetchFn, type JobSource } from './types.ts';
 
 /** Минимум от WebSocket, который нужен источнику. */
 export interface SocketLike {
@@ -17,11 +17,6 @@ export interface LiveOptions {
   reconnectMs?: number;
 }
 
-async function ok(res: Response): Promise<Response> {
-  if (!res.ok) throw new Error(`${res.url || 'request'}: HTTP ${res.status}`);
-  return res;
-}
-
 export function createLiveSource(o: LiveOptions): JobSource {
   const { jobId, fetch } = o;
   return {
@@ -35,11 +30,14 @@ export function createLiveSource(o: LiveOptions): JobSource {
         // сервер шлёт всю историю при подключении — редьюсер начинает с нуля
         s.onopen = () => onEvent({ type: 'reset' });
         s.onmessage = (ev) => {
+          let event: JobEvent;
           try {
-            onEvent(JSON.parse(String(ev.data)) as JobEvent);
+            event = JSON.parse(String(ev.data)) as JobEvent;
           } catch (e) {
             onError?.(e as Error);
+            return;
           }
+          onEvent(event);
         };
         s.onclose = () => {
           if (!stopped) timer = setTimeout(connect, o.reconnectMs ?? 1000);
@@ -53,13 +51,12 @@ export function createLiveSource(o: LiveOptions): JobSource {
         sock?.close();
       };
     },
-    // ponytail: API отдаёт только актуальный blob кадра k; payment_hash не используется
-    async blob(k) {
-      const res = await ok(await fetch(`/api/frames/${jobId}/${k}`));
+    async blob(k, payment_hash) {
+      const res = await ok(await fetch(`/api/frames/${jobId}/${k}?h=${payment_hash}`));
       return new Uint8Array(await res.arrayBuffer());
     },
-    async refs(k) {
-      const res = await fetch(`/api/jobs/${jobId}/refs/${k}`);
+    async refs(k, payment_hash) {
+      const res = await fetch(`/api/jobs/${jobId}/refs/${k}?h=${payment_hash}`);
       if (res.status === 404) return null;
       return (await (await ok(res)).json()) as FrameRefs;
     },

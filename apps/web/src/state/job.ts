@@ -99,5 +99,7 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
     }
     case 'job_done':
       return { ...view, done: true };
+    default:
+      return view; // неизвестный type от новой версии сервера
   }
 }

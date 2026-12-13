@@ -1,5 +1,5 @@
 import type { FrameRefs, JobEvent, ReplayManifest } from '@framemesh/protocol';
-import type { FetchFn, JobSource } from './types.ts';
+import { ok, type FetchFn, type JobSource } from './types.ts';
 
 export const MAX_PAUSE_MS = 1500;
 
@@ -9,11 +9,6 @@ export interface ReplayOptions {
   fetch: FetchFn;
   /** множитель скорости, по умолчанию 1 */
   speed?: number;
-}
-
-async function ok(res: Response): Promise<Response> {
-  if (!res.ok) throw new Error(`${res.url || 'request'}: HTTP ${res.status}`);
-  return res;
 }
 
 export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): JobSource {
@@ -37,7 +32,9 @@ export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): J
           }
         };
         play(0);
-      })().catch((e: Error) => onError?.(e));
+      })().catch((e: Error) => {
+        if (!stopped) onError?.(e);
+      });
       return () => {
         stopped = true;
         clearTimeout(timer);

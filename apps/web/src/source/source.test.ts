@@ -59,6 +59,14 @@ describe('replay', () => {
     expect(onError).toHaveBeenCalledOnce();
   });
 
+  it('onError не вызывается после отписки', async () => {
+    const onError = vi.fn();
+    const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
+    unsub();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('blob, refs (404 → null) и network из manifest', async () => {
     const fetch = fakeFetch({
       [`${base}/blobs/${hash}.bin`]: () => new Response(new Uint8Array([1, 2, 3])),
@@ -116,10 +124,18 @@ describe('live', () => {
     expect(got).toEqual([]);
   });
 
+  it('исключение потребителя не считается ошибкой разбора', () => {
+    const { src, socks } = setup();
+    const onError = vi.fn();
+    src.subscribe(() => { throw new Error('consumer'); }, onError);
+    expect(() => socks[0]!.onmessage!({ data: JSON.stringify(ev.job_state) })).toThrow('consumer');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('HTTP: blob, refs 404 → null, network', async () => {
     const { src } = setup({
-      '/api/frames/j1/3': () => new Response(new Uint8Array([9])),
-      '/api/jobs/j1/refs/3': () => new Response(JSON.stringify(fixtures.frameRefs)),
+      `/api/frames/j1/3?h=${hash}`: () => new Response(new Uint8Array([9])),
+      `/api/jobs/j1/refs/3?h=${hash}`: () => new Response(JSON.stringify(fixtures.frameRefs)),
       '/api/network': () => new Response(JSON.stringify(fixtures.networkInfo)),
     });
     expect([...(await src.blob(3, hash))]).toEqual([9]);

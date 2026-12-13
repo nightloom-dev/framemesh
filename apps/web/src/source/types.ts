@@ -15,3 +15,8 @@ export interface JobSource {
 }
 
 export type FetchFn = (url: string) => Promise<Response>;
+
+export async function ok(res: Response): Promise<Response> {
+  if (!res.ok) throw new Error(`${res.url || 'request'}: HTTP ${res.status}`);
+  return res;
+}
