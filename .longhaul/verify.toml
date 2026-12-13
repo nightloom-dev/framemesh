@@ -28,7 +28,7 @@ run = "npx vitest list --json --passWithNoTests 2>/dev/null | python3 -c 'import
 
 # Процесс проекта (scripts/hydrate, scripts/land).
 [process]
-gates = true          # false: вехи без гейтов людей (хакатон), демо — сообщением to:human
+gates = false         # хакатон: вехи без гейтов людей, демо — сообщением to:human
 state_chars = 4000    # лимит STATE машины в bd
 
 # Лимиты доков в символах сверх встроенных (AGENTS.md 12000, модули 8000, ADR 4000, ...).

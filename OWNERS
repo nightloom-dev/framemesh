@@ -1,6 +1,14 @@
 # Владение модулями. Заполняется в M0, меняется только людьми.
 # Формат: <модуль> <машина> <путь> [<путь>...]   (каталог — с / на конце)
 # Ветка воркера <модуль>/<id> может менять только пути своей машины и общие (не указанные здесь).
-#
-# api   naezo  src/modules/api/ tests/api/
-# web   artem  src/modules/web/ tests/web/
+# Деление работы и оценки — docs/spec/PHASE0.md §1–2. Пути не вкладываются (verify считает вложенный путь чужим).
+root         naezo  package.json tsconfig.base.json eslint.config.js .github/ .longhaul/verify.toml
+protocol     naezo  packages/protocol/
+web          naezo  apps/web/
+addon        naezo  addon/
+scenes       naezo  scenes/
+acceptance   naezo  scripts/verify-e2e.ts scripts/metrics.ts scripts/export-replay.ts
+fnn          artem  packages/fnn/
+coordinator  artem  apps/coordinator/
+worker       artem  apps/worker/
+infra        artem  infra/ scripts/setup-channels.ts scripts/register-workers.ts scripts/rebalance.ts
