@@ -26,22 +26,22 @@ export function rogueRequest(mode: RogueMode | null): { url: string; init: Reque
 
 export interface Armed {
   mode: RogueMode;
-  /** сколько CB на роге W2 уже было в момент включения */
-  cbs: number;
+  /** ts последнего CB на W2 в момент включения; null — CB ещё не было */
+  lastCbTs: number | null;
 }
 
-const rogueCbs = (breakers: CircuitBreakerEvent[]) => breakers.filter((b) => b.worker === ROGUE_WORKER).length;
+const lastRogueCb = (breakers: CircuitBreakerEvent[]) => breakers.findLast((b) => b.worker === ROGUE_WORKER)?.ts ?? null;
 
-/** Режим действует до первого CB на W2 (SPEC §5.4), потом сбрасывается. */
+/**
+ * Режим действует до первого CB на W2 после включения (SPEC §5.4). Сравниваем последний CB, а не их число:
+ * новый джоб начинает историю заново (пустой список режим не сбрасывает — сервер его ещё держит).
+ */
 export function activeMode(armed: Armed | null, breakers: CircuitBreakerEvent[]): RogueMode | null {
-  return armed && rogueCbs(breakers) === armed.cbs ? armed.mode : null;
+  if (!armed) return null;
+  const last = lastRogueCb(breakers);
+  return last === null || last === armed.lastCbTs ? armed.mode : null;
 }
 
-/** Что слать по клику: повтор активного режима выключает, иначе включает кликнутый. */
-export function nextMode(active: RogueMode | null, clicked: RogueMode): RogueMode | null {
-  return active === clicked ? null : clicked;
-}
-
-export function arm(mode: RogueMode | null, breakers: CircuitBreakerEvent[]): Armed | null {
-  return mode && { mode, cbs: rogueCbs(breakers) };
+export function arm(mode: RogueMode, breakers: CircuitBreakerEvent[]): Armed {
+  return { mode, lastCbTs: lastRogueCb(breakers) };
 }
