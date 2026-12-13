@@ -8,7 +8,7 @@
     "hash_algorithm": "sha256"
   },
   "response": {
-    "invoice_address": "fibt100000n1fakeinvoice",
+    "invoice_address": "fibt100000n1aaaaaaaaaaaa",
     "invoice": {
       "currency": "Fibt",
       "amount": "0x2710",

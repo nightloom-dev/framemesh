@@ -1,0 +1,9 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {
+    "channel_id": "0x9191919191919191919191919191919191919191919191919191919191919191"
+  },
+  "response": null,
+  "more": []
+}

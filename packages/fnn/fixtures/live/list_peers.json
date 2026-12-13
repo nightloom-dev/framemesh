@@ -1,0 +1,91 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "node": "artist",
+  "request": {},
+  "response": {
+    "peers": [
+      {
+        "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+        "address": "/ip4/54.179.226.154/tcp/8228/p2p/QmG1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1"
+      },
+      {
+        "pubkey": "030101010101010101010101010101010101010101010101010101010101010101",
+        "address": "/ip4/16.163.7.105/tcp/8228/p2p/QmJ1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1"
+      }
+    ]
+  },
+  "more": [
+    {
+      "node": "artist",
+      "request": {},
+      "response": {
+        "peers": [
+          {
+            "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+            "address": "/ip4/54.179.226.154/tcp/8228/p2p/QmG1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1"
+          },
+          {
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "address": "/ip4/127.0.0.1/tcp/18328/p2p/QmD1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1"
+          },
+          {
+            "pubkey": "030101010101010101010101010101010101010101010101010101010101010101",
+            "address": "/ip4/16.163.7.105/tcp/8228/p2p/QmJ1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1"
+          }
+        ]
+      }
+    },
+    {
+      "node": "hub",
+      "request": {},
+      "response": {
+        "peers": [
+          {
+            "pubkey": "02a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+            "address": "/ip4/127.0.0.1/tcp/18428/p2p/QmE1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1E1"
+          },
+          {
+            "pubkey": "032121212121212121212121212121212121212121212121212121212121212121",
+            "address": "/ip4/89.167.51.39/tcp/8228/p2p/QmL1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1"
+          },
+          {
+            "pubkey": "024141414141414141414141414141414141414141414141414141414141414141",
+            "address": "/ip4/157.230.15.176/tcp/8238/p2p/QmN1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1"
+          },
+          {
+            "pubkey": "030000000000000000000000000000000000000000000000000000000000000000",
+            "address": "/ip4/127.0.0.1/tcp/43382/p2p/QmP1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1P1"
+          },
+          {
+            "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+            "address": "/ip4/54.179.226.154/tcp/8228/p2p/QmG1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1"
+          },
+          {
+            "pubkey": "030101010101010101010101010101010101010101010101010101010101010101",
+            "address": "/ip4/16.163.7.105/tcp/8228/p2p/QmJ1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1"
+          }
+        ]
+      }
+    },
+    {
+      "node": "w1",
+      "request": {},
+      "response": {
+        "peers": [
+          {
+            "pubkey": "027171717171717171717171717171717171717171717171717171717171717171",
+            "address": "/ip4/115.74.120.103/tcp/8228/p2p/QmR1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1"
+          },
+          {
+            "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+            "address": "/ip4/54.179.226.154/tcp/8228/p2p/QmG1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1"
+          },
+          {
+            "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
+            "address": "/ip4/127.0.0.1/tcp/48786/p2p/QmD1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1"
+          }
+        ]
+      }
+    }
+  ]
+}
