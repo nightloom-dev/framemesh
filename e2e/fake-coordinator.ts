@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import type { Hex, JobEvent, ReplayManifest } from '@framemesh/protocol';
+import type { Hex, JobEvent, JobInfo, ReplayManifest } from '@framemesh/protocol';
 
 export const RUN_DIR = join(import.meta.dirname, '../apps/web/public/replay/synthetic');
 export const HAS_RECORDING = existsSync(join(RUN_DIR, 'manifest.json'));
@@ -46,6 +46,11 @@ export async function fakeCoordinator(page: Page, opts: FakeOptions = {}): Promi
   await page.route('**/api/jobs', (r) =>
     r.request().method() === 'POST' ? r.fulfill({ json: { job_id: FAKE_JOB, status: 'running' } }) : r.fallback(),
   );
+  // GET /api/jobs/:id — размер и цена джоба для сессии Studio (JobInfo)
+  await page.route(/\/api\/jobs\/[^/]+$/, (r) => {
+    const info: JobInfo = { job_id: FAKE_JOB, scene: manifest.scene, status: 'running', frames: manifest.frames, price: manifest.price, verified: 0, verdicts: [] };
+    return r.request().method() === 'GET' ? r.fulfill({ json: info }) : r.fallback();
+  });
   await page.route(/\/api\/frames\/[^/]+\/\d+/, (r) => {
     const file = join(RUN_DIR, 'blobs', `${hashOf(r.request().url())}.bin`);
     return existsSync(file)

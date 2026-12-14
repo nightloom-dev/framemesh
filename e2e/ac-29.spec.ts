@@ -1,6 +1,6 @@
 // AC-29: вёрстка на 1440×900, 1280×720 и 375×812 (SPEC §9.3). Скриншоты — в артефактах теста.
 import { test, expect, type Page } from '@playwright/test';
-import { HAS_RECORDING } from './fake-coordinator.ts';
+import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
 
 const SIZES = [
   [1440, 900],
@@ -19,18 +19,22 @@ for (const [width, height] of SIZES) {
     test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
     await page.setViewportSize({ width, height });
     await page.goto('/?mode=replay&speed=20');
-    // джоб идёт: хотя бы один кадр проверен
-    await expect(page.getByTestId('job-progress')).toHaveAttribute('data-done', /^[1-9]\d*$/, { timeout: 60_000 });
+    // запись проиграна до конца: страница больше не растёт, замер не гоняется с отрисовкой
+    await waitJobDone(page);
     await info.attach(`studio-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
     await expectNoHorizontalScroll(page);
 
     if (width >= 1280) {
-      const boxes = [];
-      for (const id of AREAS) {
-        const area = page.getByTestId(id);
-        await expect(area).toBeVisible();
-        boxes.push({ id, ...(await area.boundingBox())! });
-      }
+      for (const id of AREAS) await expect(page.getByTestId(id)).toBeVisible();
+      // все области одним замером: по одной их нельзя — страница может сдвинуться между замерами
+      const boxes = await page.evaluate(
+        (ids) =>
+          ids.map((id) => {
+            const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+            return { id, x: r.x, y: r.y, width: r.width, height: r.height };
+          }),
+        AREAS,
+      );
       for (const a of boxes) {
         for (const b of boxes) {
           if (a.id >= b.id) continue;

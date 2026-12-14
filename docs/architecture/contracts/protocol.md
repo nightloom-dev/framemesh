@@ -48,9 +48,11 @@ summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95
                                                           // одна реализация для scripts/metrics.ts и /guide
 ```
 
-`decodePng` строгий (ADR-0009): первый чанк — `IHDR`, `IHDR` один, `IDAT` подряд, `IEND` пустой и последний;
-чанки только `IHDR PLTE tRNS IDAT IEND eXIf oFFs pHYs tEXt zTXt iTXt tIME` (без APNG и `gAMA cHRM iCCP sRGB`).
-Иначе исключение: кадр воркера — `SSIM_FAIL`, такой эталон — исключение.
+`decodePng` строгий (ADR-0009): первый чанк — `IHDR`, `IHDR` один (методы сжатия и фильтра 0), CRC чанков верный,
+`IDAT` подряд, `IEND` пустой и последний; чанки только `IHDR IDAT IEND` — то, что остаётся от кадра Blender после
+`stripPng` воркера (без APNG, `PLTE`, `tRNS`, `eXIf`, `pHYs`, текста и чанков цвета); прозрачность (альфа меньше
+максимума) не принимается — воркер рендерит непрозрачный кадр. Иначе исключение: кадр воркера — `SSIM_FAIL`,
+такой эталон — исключение.
 
 ## `verifyFrame` (SPEC §4.5, §5.1)
 
