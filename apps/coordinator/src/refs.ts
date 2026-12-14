@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { MAX_FRAME_PIXELS, REF_SPP, REF_WIDTH, TILE_SIZE, decodePng, toBase64 } from '@framemesh/protocol';
+import { MAX_FRAME_PIXELS, MAX_FRAME_SIDE, REF_SPP, REF_WIDTH, TILE_SIZE, decodePng, toBase64 } from '@framemesh/protocol';
 import type { DemoSceneId, FrameRefs, Resolution, RgbaImage } from '@framemesh/protocol';
 import type { FrameReferences } from './payments.ts';
 
@@ -78,8 +78,6 @@ export function tileBorder(x: number, y: number, w: number, h: number): Border {
 
 /** Variance of 8-bit luminance below which a reference area counts as flat (to be calibrated, SPEC 4.1). */
 export const TILE_VARIANCE_MIN = 16;
-/** The contract decoder's side limit (MAX_SIDE in packages/protocol/src/png.ts, not exported): a larger frame could not be verified. */
-const MAX_SIDE = 8192;
 /** Candidate tile positions looked at before the most textured one is taken. */
 export const TILE_CANDIDATES = 32;
 
@@ -142,8 +140,8 @@ export function createReferences(o: ReferencesOptions): References {
       const { width: w, height: h } = job.res;
       // verifyFrame answers SSIM_FAIL for a frame smaller than the reference, which would ban an honest worker
       if (w < REF_WIDTH || h < TILE_SIZE) throw new Error(`references: frame ${w}x${h} is below the minimum ${REF_WIDTH}x${TILE_SIZE}`);
-      if (w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_FRAME_PIXELS) {
-        throw new Error(`references: frame ${w}x${h} is above the maximum (side ${MAX_SIDE}, ${MAX_FRAME_PIXELS} pixels)`);
+      if (w > MAX_FRAME_SIDE || h > MAX_FRAME_SIDE || w * h > MAX_FRAME_PIXELS) {
+        throw new Error(`references: frame ${w}x${h} is above the maximum (side ${MAX_FRAME_SIDE}, ${MAX_FRAME_PIXELS} pixels)`);
       }
       const nx = w - TILE_SIZE + 1;
       const ny = h - TILE_SIZE + 1;

@@ -17,6 +17,7 @@ import type {
   WorkerId,
   WorkerMessage,
 } from '@framemesh/protocol';
+import { WORKER_IDS } from '@framemesh/protocol';
 
 export interface JobSpec {
   job_id: string;
@@ -134,7 +135,7 @@ interface Job {
 
 type Draft<E = JobEvent> = E extends unknown ? Omit<E, 'ts'> : never;
 
-const WORKERS: WorkerId[] = ['w1', 'w2', 'w3'];
+const WORKERS = WORKER_IDS;
 // HASH_MISMATCH is not a CB reason: the node never settles a payment whose preimage does not hash to payment_hash
 // (A-1), so it means a bug on our side. Wrong key with a valid preimage (rogue wrong_key) is GCM_AUTH_FAIL.
 const CB_REASON: Record<Exclude<Verdict, 'PASS' | 'HASH_MISMATCH'>, CbReason> = {

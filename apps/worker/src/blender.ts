@@ -5,18 +5,17 @@ import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/pro
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DEMO_SCENES } from '@framemesh/protocol';
+import { DEMO_SCENES, JOB_ID_RE, MAX_BLEND_BYTES } from '@framemesh/protocol';
 import { MAX_SEED, inRange, validRes } from './limits.ts';
 import { stripPng } from './png.ts';
 import type { Renderer, RenderRequest } from './renderer.ts';
 
-const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** SPEC 8.1: `-t 2`. */
 const THREADS = 2;
 /** SPEC 8.2: `timeout 60s`. */
 const TIMEOUT_MS = 60_000;
 /** SPEC 8.3: an uploaded .blend is at most 25 MB. */
-export const MAX_SCENE_BYTES = 25 * 1024 * 1024;
+export const MAX_SCENE_BYTES = MAX_BLEND_BYTES; // the coordinator serves the uploaded file unchanged: one limit
 const MAX_SPP = 65536;
 
 export interface BlenderArgsInput {
@@ -274,7 +273,7 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
   return {
     async render(req: RenderRequest, signal: AbortSignal): Promise<Uint8Array> {
       // Everything that reaches a path or the command line is checked first.
-      if (typeof req.job_id !== 'string' || !JOB_ID.test(req.job_id)) throw new Error('bad job id');
+      if (typeof req.job_id !== 'string' || !JOB_ID_RE.test(req.job_id)) throw new Error('bad job id');
       const demo = DEMO_SCENES.find((s) => s.scene_id === req.scene);
       if (!demo && req.scene !== 'upload') throw new Error('unknown scene');
       checkNumbers({ k: req.k, seed: req.seed_k, spp: req.spp, res: req.res });

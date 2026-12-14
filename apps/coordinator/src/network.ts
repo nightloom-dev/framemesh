@@ -3,13 +3,14 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { isChannelReady } from '@framemesh/fnn';
 import type { Channel, Fnn } from '@framemesh/fnn';
+import { WORKER_IDS } from '@framemesh/protocol';
 import type { HealthCheck, HealthResponse, NetworkChannel, NetworkInfo, NodeRole, Shannons, WorkerId } from '@framemesh/protocol';
 
 export const CACHE_MS = 2000;
 export const HEALTH_CACHE_MS = 5000;
 export const NODE_TIMEOUT_MS = 3000;
 
-const WORKERS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
+const WORKERS = WORKER_IDS;
 const ROLES: readonly NodeRole[] = ['artist', 'hub', ...WORKERS];
 
 /** a node needed for the answer did not answer */

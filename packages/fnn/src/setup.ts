@@ -1,4 +1,5 @@
-import type { Hex, NetworkInfo, NodeRole, Shannons, WorkerId } from '@framemesh/protocol';
+import { WORKER_IDS } from '@framemesh/protocol';
+import type { Hex, NetworkInfo, NodeRole, Shannons } from '@framemesh/protocol';
 import { CHANNEL_MIN_FUNDING_SHANNONS, isChannelReady } from './client.ts';
 import { peerIdOf } from './peerid.ts';
 import type { Channel, Fnn } from './types.ts';
@@ -11,7 +12,7 @@ export class SetupError extends Error {}
 /** Genesis block hash of the CKB test network (Pudge): the `chain_hash` of fnn nodes on it. Nothing here runs on another chain. */
 export const PUDGE_CHAIN_HASH = '0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606';
 
-const WORKERS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
+const WORKERS = WORKER_IDS;
 const ROLES: readonly NodeRole[] = ['artist', 'hub', ...WORKERS];
 const PAIRS: readonly { from: NodeRole; to: NodeRole }[] = [
   { from: 'artist', to: 'hub' }, ...WORKERS.map((to) => ({ from: 'hub' as const, to })),

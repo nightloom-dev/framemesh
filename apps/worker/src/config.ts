@@ -1,3 +1,4 @@
+import { WORKER_IDS } from '@framemesh/protocol';
 import type { Shannons, WorkerId } from '@framemesh/protocol';
 
 export interface WorkerConfig {
@@ -14,8 +15,6 @@ export interface WorkerConfig {
   scenesDir: string;
 }
 
-const WORKERS = ['w1', 'w2', 'w3'] as const;
-
 /** All environment reads of the worker live here. Errors name the variable, never its value. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): WorkerConfig {
   const need = (name: string): string => {
@@ -24,7 +23,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     return v;
   };
   const worker = need('WORKER_ID').toLowerCase();
-  if (!(WORKERS as readonly string[]).includes(worker)) throw new Error('WORKER_ID must be one of w1, w2, w3');
+  if (!(WORKER_IDS as readonly string[]).includes(worker)) throw new Error('WORKER_ID must be one of w1, w2, w3');
   const coordinatorUrl = need('COORDINATOR_URL');
   if (!/^https?:\/\/[^\s/]+/.test(coordinatorUrl)) throw new Error('COORDINATOR_URL must be an http(s) URL');
   const price = Number(need('PRICE_PER_FRAME_SHANNONS'));
