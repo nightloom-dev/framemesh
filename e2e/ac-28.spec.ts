@@ -9,6 +9,13 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(String(e)));
+  // Настоящий сервер отвечает на отсутствующий файл 404, и браузер пишет ошибку в Console; preview отдаёт
+  // вместо него html с кодом 200. Ловим оба вида: ни одного запроса к тому, чего нет.
+  page.on('response', (r) => {
+    const path = new URL(r.url()).pathname;
+    const stub = path.startsWith('/replay/') && (r.headers()['content-type'] ?? '').includes('text/html');
+    if (r.status() >= 400 || stub) errors.push(`${r.status()} ${path}`);
+  });
   await page.goto('/?mode=replay&speed=20');
   await waitJobDone(page);
   await page.getByTestId('frame-0').click();

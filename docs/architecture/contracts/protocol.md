@@ -84,8 +84,9 @@ summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95
 
 `replays/<run>/` (и `apps/web/public/replay/<run>/`): `manifest.json` (`ReplayManifest`), `events.jsonl`,
 `metrics.jsonl`, `blobs/<payment_hash>.bin`, `refs/<payment_hash>.json`; необязательные `output.mp4` и
-`output.zip` — результат джоба, web показывает их, если они есть. `/replay/index.json` = `{"default": "<run>"}` —
-запись по умолчанию.
+`output.zip` — результат джоба, web показывает их, если они есть. `/replay/index.json` =
+`{"default": "<run>", "outputs"?: {"<run>": ["mp4", "zip"]}}` — запись по умолчанию и файлы результата записей;
+пишет `npm run export-replay`. Web берёт наличие файлов из `outputs` и запросами его не проверяет (ADR-0009 п. 7).
 
 ## Фикстуры
 

@@ -23,6 +23,21 @@ test('копирует запись целиком и делает её запи
   expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'run-1' });
 });
 
+test('index.json перечисляет файлы результата каждой записи, у записей без них — ничего', () => {
+  const from = dir();
+  const to = dir();
+  cpSync(SYNTHETIC, join(from, 'with-out'), { recursive: true });
+  writeFileSync(join(from, 'with-out', 'output.zip'), 'zip');
+  exportReplay('with-out', from, to);
+  cpSync(SYNTHETIC, join(from, 'plain'), { recursive: true });
+  exportReplay('plain', from, to);
+  // запись, экспортированная раньше, остаётся в списке
+  expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'plain', outputs: { 'with-out': ['zip'] } });
+  writeFileSync(join(from, 'plain', 'output.mp4'), 'mp4');
+  exportReplay('plain', from, to);
+  expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8')).outputs).toEqual({ 'with-out': ['zip'], plain: ['mp4'] });
+});
+
 test('неполная запись, чужое имя и лишний размер — ошибка, а не тихая копия', () => {
   const from = dir();
   const to = dir();
