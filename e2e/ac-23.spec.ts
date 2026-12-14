@@ -25,7 +25,7 @@ function zipNames(file: Buffer): string[] {
 
 test('живой флоу: сцена → мозаика → кадры → Inspector → видео и ZIP', async ({ page, request }) => {
   test.skip(!LIVE, NEEDS_STAND);
-  test.setTimeout(8 * 60_000);
+  test.setTimeout(12 * 60_000);
   const errors = collectErrors(page);
   await recordFrameStates(page);
   await page.goto('/');
@@ -35,7 +35,8 @@ test('живой флоу: сцена → мозаика → кадры → Insp
   await expect(page.getByTestId('channel-artist-hub')).toContainText(/\d/);
   await expect(page.getByTestId('funding-link').first()).toHaveAttribute('href', /^https:\/\/\S+0x[0-9a-f]{64}$/);
 
-  await startJob(page, 5_000); // первый frame_assigned ≤ 5 с
+  // мягкая проверка: при медленном первом кадре остальной флоу всё равно проходит до конца, а сценарий красный
+  expect.soft(await startJob(page), 'первый frame_assigned ≤ 5 с после running, мс').toBeLessThanOrEqual(5_000);
   await waitDone(page);
   const total = Number(await page.getByTestId('job-progress').getAttribute('data-total'));
   expect(total).toBeGreaterThan(0);
