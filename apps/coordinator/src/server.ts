@@ -63,6 +63,10 @@ export interface ApiOptions {
   uploads?: Pick<UploadStore, 'save' | 'remove'>;
   /** `POST /api/jobs` answers 429 when it says no; without it there is no limit */
   rateLimit?: RateLimiter;
+  /** false = `/api/demo/rogue` does not exist (404 like any unknown path); default true */
+  rogueRoute?: boolean;
+  /** an armed mode nobody used is cleared after this long; default `ROGUE_IDLE_MS` */
+  rogueIdleMs?: number;
   /** the client address for `rateLimit` is the last X-Forwarded-For entry (set by the reverse proxy), not the socket peer */
   trustProxy?: boolean;
   /** jobs waiting in the queue at most (SPEC 6.4); one more is refused with 503; default 16 */
@@ -105,7 +109,7 @@ export interface ApiServer {
   /** closes sockets (1001), then the server */
   close(): Promise<void>;
   /** the mode is sent to the worker now and after each of its `hello`; cleared after a circuit breaker */
-  setRogue(worker: WorkerId, mode: RogueMode | null): void;
+  setRogue(worker: WorkerId, mode: RogueMode | null, source?: 'request' | 'automatic'): void;
   readonly coordinator: Coordinator;
 }
 
@@ -125,6 +129,8 @@ const MULTIPART = /^multipart\/form-data\s*;/i;
 const MAX_UNAUTHENTICATED_SOCKETS = 16;
 /** one remote address cannot hold all of them: two silent sockets at most (three workers, three addresses) */
 const MAX_UNAUTHENTICATED_PER_ADDRESS = 2;
+/** an armed rogue mode that no job has used is cleared after this long (10 min), counted from the arming: a job still queued after that has lost it */
+export const ROGUE_IDLE_MS = 600_000;
 const MODES: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
 
 export { JOB_ID };
@@ -193,11 +199,29 @@ export function createApiServer(o: ApiOptions): ApiServer {
   const balances = reader && createBalancesPublisher({ read: () => reader.balances(), publish: (id, e) => engine.publish(id, e), log: (m) => log(m) });
   const rogue = new Map<WorkerId, RogueMode>();
   const rogueMsg = (w: WorkerId): CoordinatorMessage => ({ type: 'rogue', mode: rogue.get(w) ?? null });
-  const setRogue = (w: WorkerId, mode: RogueMode | null) => {
+  const rogueTimers = new Map<WorkerId, NodeJS.Timeout>();
+  let closing = false;
+  /** `source` is for the log only: a request, or an automatic reset (circuit breaker, idle timeout); never an address */
+  const setRogue = (w: WorkerId, mode: RogueMode | null, source: 'request' | 'automatic' = 'request') => {
     if (!MODES.includes(mode)) throw new Error('bad rogue mode');
-    if (mode) rogue.set(w, mode);
-    else rogue.delete(w);
-    sendTo(w, rogueMsg(w));
+    const clear = (x: WorkerId) => {
+      clearTimeout(rogueTimers.get(x));
+      rogueTimers.delete(x);
+      if (rogue.delete(x)) log(`rogue mode of ${x} reset (${source})`);
+      sendTo(x, rogueMsg(x));
+    };
+    if (mode) {
+      if (closing) return; // no timer may outlive close()
+      // one rogue worker at a time: arming another clears the one armed before
+      for (const other of [...rogue.keys()]) if (other !== w) clear(other);
+      clearTimeout(rogueTimers.get(w));
+      rogue.set(w, mode);
+      const t = setTimeout(() => setRogue(w, null, 'automatic'), o.rogueIdleMs ?? ROGUE_IDLE_MS);
+      t.unref();
+      rogueTimers.set(w, t);
+      log(`rogue mode of ${w} armed: ${mode} (${source})`);
+      sendTo(w, rogueMsg(w));
+    } else clear(w);
   };
   const sendTo = (w: WorkerId, msg: CoordinatorMessage) => {
     const ws = conns.get(w);
@@ -327,13 +351,15 @@ export function createApiServer(o: ApiOptions): ApiServer {
     }
   };
 
-  const routes: [RegExp, Record<string, Handler>][] = [
+  const allRoutes: [RegExp, Record<string, Handler>][] = [
     [
       /^\/api\/demo\/rogue$/,
       {
-        // SPEC 5.4: the worker defaults to w2; the mode lasts until the first circuit breaker on that worker
+        // SPEC 5.4: the worker defaults to w2; one armed worker at a time; the mode lasts until the first circuit breaker
+        // on that worker or `ROGUE_IDLE_MS` after the arming; off with `rogueRoute: false` (ROGUE_ROUTE=0)
         async POST({ req, res, query }) {
           noQuery(query);
+          if (closing) return refuse(503, 'server is shutting down');
           // SPEC 6.4: rate limit per IP on this route too (its own bucket); the contract defines no other access check
           if (o.rateLimit && !o.rateLimit.take(`rogue:${clientKey(req, o.trustProxy ?? false)}`)) {
             res.setHeader('Retry-After', '60');
@@ -518,6 +544,8 @@ export function createApiServer(o: ApiOptions): ApiServer {
       },
     ],
   ];
+  // switched off, the rogue route is not in the table: the same 404 as any unknown path, for every method
+  const routes = o.rogueRoute === false ? allRoutes.filter(([re]) => !re.test('/api/demo/rogue')) : allRoutes;
 
   /** SPEC 6.4: the queue is bounded */
   function checkQueue() {
@@ -594,8 +622,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
         t.unref();
         forgetTimers.add(t);
       } else if (e.type === 'circuit_breaker') {
-        rogue.delete(e.worker);
-        sendTo(e.worker, rogueMsg(e.worker));
+        setRogue(e.worker, null, 'automatic');
       }
     });
     return r;
@@ -818,8 +845,10 @@ export function createApiServer(o: ApiOptions): ApiServer {
         });
       }),
     async close() {
+      closing = true;
       clearInterval(beat);
       for (const t of forgetTimers) clearTimeout(t);
+      for (const t of rogueTimers.values()) clearTimeout(t);
       balances?.stop();
       const closed = [...sockets].map((ws) => new Promise<void>((r) => ws.once('close', () => r())));
       for (const ws of sockets) ws.close(1001, 'server shutting down');

@@ -22,3 +22,5 @@ BLENDER_BIN=<путь к blender> FFMPEG_BIN=/usr/bin/ffmpeg node apps/coordinat
 
 Проверки: `apps/coordinator/test/dev-stand.test.ts` (без Blender: узлы, coordinator, `/api/health`, нет детей после
 `stop`; с `BLENDER_BIN`: джоб из 3 кадров до `done`, `output.zip`).
+
+Маршрут обманщика и `ROGUE_ROUTE`: см. [coordinator-http.md](coordinator-http.md).
