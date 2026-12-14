@@ -6,7 +6,7 @@ import { explorerTxUrl, postJson } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { progress } from '../verify/logic.ts';
-import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
+import { mp4Plan, pollAnchor } from './anchor.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -17,10 +17,10 @@ export function JobOutput() {
 }
 
 function JobOutputBody() {
-  const { mode, view, network, jobId, run, anchor: savedAnchor } = useJobSession();
+  const { mode, view, network, jobId, run, anchor: savedAnchor, outputs } = useJobSession();
   const replay = mode === 'replay';
+  const files = { mp4: !replay || outputs.includes('mp4'), zip: !replay || outputs.includes('zip') };
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
-  const [files, setFiles] = useState({ mp4: !replay, zip: !replay });
   const [tx, setTx] = useState<string | null>(null);
   const [status, setStatus] = useState<'pending' | 'committed' | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -53,12 +53,7 @@ function JobOutputBody() {
   useEffect(() => {
     if (!replay) return setBase(jobId && `/api/jobs/${encodeURIComponent(jobId)}`);
     if (!run) return setBase(null);
-    let live = true;
     setBase(replayBase(run));
-    replayOutputs(replayBase(run)).then((f) => live && setFiles(f));
-    return () => {
-      live = false;
-    };
   }, [replay, jobId, run]);
 
   useCheckVersion();

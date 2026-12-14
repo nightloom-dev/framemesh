@@ -18,9 +18,9 @@
   Live: network из `GET /api/network` при монтировании (сбой -> `networkDown`, повтор с ростом интервала 5, 10, 20, 30 с (запрос с таймаутом 8 с); значок «● Live · offline», сцены, загрузка и атаки выключены); `startLive` подписывает на `/ws/jobs/:id` и пишет `?job=`
   (после перезагрузки подписка восстанавливается). Replay (`?mode=replay`): run = `?run=` или `default` из
   `/replay/index.json`; нет записи -> `error`, без падения; `?speed=` (0.1…100, по умолчанию 1, мусор -> 1) — множитель скорости Replay; `startReplay` проигрывает заново. `run` — имя записи Replay; `totalFrames`/`price` — `manifest.frames/price` (Replay) или `JobInfo.frames/price`
-  (Live, `GET /api/jobs/:id`), `null`, пока не известны. `anchor` — из того же `JobInfo` (восстановление после перезагрузки); в Replay `manifest.json` читается один раз: из него и счётчики, и сеть. Единственное место, где создаются `WebSocket` и запросы источников. Смена источника сбрасывает `view`, `selectedK`, `error`.
+  (Live, `GET /api/jobs/:id`), `null`, пока не известны. `anchor` — из того же `JobInfo` (восстановление после перезагрузки); в Replay `manifest.json` читается один раз: из него и счётчики, и сеть; `outputs` — файлы результата записи (`mp4`, `zip`) из `/replay/index.json` (`outputs[<run>]`), запросов к `output.*` нет. Единственное место, где создаются `WebSocket` и запросы источников. Смена источника сбрасывает `view`, `selectedK`, `error`.
 - `src/api.ts` — все запросы областей к /api: `postJson<T>(path, body?)`, `getJson<T>(path)` (объект -> JSON, FormData ->
-  multipart; ошибки `ApiError.error`, 429, сеть -> `HttpError` (`status`) / `Error` с читаемым текстом), `fileExists` (HEAD),
+  multipart; ошибки `ApiError.error`, 429, сеть -> `HttpError` (`status`) / `Error` с читаемым текстом),
   `createJob`, `validateBlend`, `explorerTxUrl` (только https, tx hex). Прямой `fetch` вне api.ts, session.tsx, source/, verify/, guide/ — нельзя.
 - `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); форматирование только отсюда.
 - `src/session-logic.ts` — чистые функции: `parseSessionQuery`, `resolveRun`, `replayBase`, `withJob`.
