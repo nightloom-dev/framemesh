@@ -10,14 +10,13 @@ import { request } from 'node:http';
 import { request as requestTls } from 'node:https';
 import { connect } from 'node:net';
 import { gzipSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
-import { DEFAULT_THRESHOLDS, hexToBytes, merkleRoot, sha256, summarizeMetrics } from '@framemesh/protocol';
+import { DEFAULT_THRESHOLDS, WORKER_IDS as WORKERS, hexToBytes, merkleRoot, sha256, summarizeMetrics } from '@framemesh/protocol';
 import { metricsTable, readMetrics } from './metrics.ts';
 import type { AnchorResponse, CbReason, CreateJobResponse, DemoSceneId, Hex, JobControlResponse, JobEvent, JobInfo, NetworkInfo, RogueMode, Shannons, WorkerId } from '@framemesh/protocol';
 
 const BASE = process.env.E2E_BASE_URL?.replace(/\/$/, '');
 const CKB_RPC = process.env.CKB_RPC_URL;
 const skip = BASE ? false : 'E2E_BASE_URL не задан — стенд недоступен';
-const WORKERS: WorkerId[] = ['w1', 'w2', 'w3'];
 /** A-7: атака upscale стабильно доходит до тайла только на этой сцене — берём её везде. */
 const SCENE: DemoSceneId = 'neon-fiber-crystal';
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));

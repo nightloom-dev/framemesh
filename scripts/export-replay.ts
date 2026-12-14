@@ -3,7 +3,8 @@
 // записей. Формат записи — contracts/protocol.md.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ReplayManifest } from '@framemesh/protocol';
+import { JOB_ID_RE } from '@framemesh/protocol';
+import type { ReplayIndex, ReplayManifest } from '@framemesh/protocol';
 
 const ROOT = join(import.meta.dirname, '..');
 const MAX_BYTES = 30 * 1024 * 1024; // SPEC §9.4: запись до ~30 МБ
@@ -16,7 +17,7 @@ export function dirSize(dir: string): number {
 
 /** Копирует запись и возвращает её размер в байтах. Бросает, если запись неполная или слишком большая. */
 export function exportReplay(run: string, from = join(ROOT, 'replays'), to = join(ROOT, 'apps/web/public/replay')): number {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(run)) throw new Error(`bad run name: ${run}`);
+  if (!JOB_ID_RE.test(run)) throw new Error(`bad run name: ${run}`);
   const src = join(from, run);
   for (const f of ['manifest.json', 'events.jsonl', 'metrics.jsonl', 'blobs', 'refs']) {
     if (!existsSync(join(src, f))) throw new Error(`${src}: нет ${f}`);
@@ -32,10 +33,11 @@ export function exportReplay(run: string, from = join(ROOT, 'replays'), to = joi
   const outputs = Object.fromEntries(
     readdirSync(to, { withFileTypes: true })
       .filter((d) => d.isDirectory())
-      .map((d) => [d.name, ['mp4', 'zip'].filter((x) => existsSync(join(to, d.name, `output.${x}`)))] as const)
+      .map((d) => [d.name, (['mp4', 'zip'] as const).filter((x) => existsSync(join(to, d.name, `output.${x}`)))] as const)
       .filter(([, files]) => files.length),
   );
-  writeFileSync(join(to, 'index.json'), `${JSON.stringify({ default: run, ...(Object.keys(outputs).length ? { outputs } : {}) })}\n`);
+  const index: ReplayIndex = { default: run, ...(Object.keys(outputs).length ? { outputs } : {}) };
+  writeFileSync(join(to, 'index.json'), `${JSON.stringify(index)}\n`);
   return bytes;
 }
 
