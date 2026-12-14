@@ -211,6 +211,16 @@ describe('verifyFrame уровни 1–2', () => {
     expect(r).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0, tile_score: null });
     expect(r.png).toEqual(Uint8Array.of(9, 9, 9));
   });
+  it('кадр с довеском после IEND → SSIM_FAIL ssim 0; ref_png с довеском → throw', async () => {
+    const png = await encodePng(honest);
+    const aad = encodeAad('job_1', 0, '0xabc');
+    const { key, nonce, ct } = await encryptFrame(Buffer.concat([png, png]), aad);
+    const base = await mk(honest, refOf(honest), tileOf(honest));
+    const r = await verifyFrame({ ...base, ct, nonce, preimage: key, payment_hash: await sha256(hexToBytes(key)) });
+    expect(r).toMatchObject({ verdict: 'SSIM_FAIL', ssim: 0, tile_score: null });
+    const ref = await encodePng(refOf(honest));
+    await expect(verifyFrame({ ...base, ref_png: Buffer.concat([ref, Uint8Array.of(0)]) })).rejects.toThrow();
+  });
   it('время на 960×540 и 384×216 (печать)', async () => {
     for (const [w, h] of [[960, 540], [384, 216]] as const) {
       const f = rgba(w, h, truth(3));
