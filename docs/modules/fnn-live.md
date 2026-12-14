@@ -1,5 +1,7 @@
 # fnn: живая проба, рекордер, каналы
 
+Стенд с настоящими нодами: [coordinator-live.md](coordinator-live.md).
+
 Вынесено из `fnn.md` (лимит размера). Владелец unwinned, пути `packages/fnn/`. Топология и скрипт каналов — `docs/modules/infra.md`.
 
 ## Подтверждено живой пробой (v0.10.1, Pudge, 2026-12-13)
@@ -14,8 +16,8 @@
 
 - Из исходников (вживую не проверено): `tlc_expiry_delta` в миллисекундах; `funding_tx` = первые 32 байта `channel_outpoint`; ошибки: оплата себе — `allow_self_payment is not enabled, can not pay to self`, протухший инвойс — `invoice is expired`, повтор хэша инвойса — `invoice already exists`.
 - `abandon_channel({channel_id})` (сырым вызовом, `live/extra/abandon_channel.json`): свежий временный канал снимает (`null`) — из обычного списка он исчезает, в `only_pending` остаётся. Старые записи открывающей ноды — неудавшееся открытие, `Closed` + `FUNDING_ABORTED`: финальные, профинансировать нельзя, RPC их не убирает, чистит только свежее хранилище (`rpc/channel.rs`). Запись принимающей ноды — входящий запрос в памяти: нода сбрасывает ожидающие входящие запросы пира, когда пир отключается, и при рестарте (`fiber/network.rs`); рекордер в конце отключает и подключает Artist на Hub.
-- Маскировка (`scripts/mask.ts`): одно число на настоящее значение, нумерация продолжается после уже лежащих файлов (стадии 1 и 2 не пересекаются); любой не-loopback IP, `/ip6/`, `/dns` → `203.0.113.N`, `2001:db8::N`, `hostN.invalid`, кроме bootnode релиза. Связи sha256(preimage) = hash, bech32-суммы инвойса, ключ ноды → peer id в записях не держатся. `chain_hash`, `code_hash` — публичные константы, замаскированы ради простого правила энтропии.
-- Рекордер `scripts/record-live.ts --no-coins|--pay <каталог нод>` (env: `FNN_{ARTIST,HUB,W1}_RPC`, `CKB_RPC_URL=https://testnet.ckbapp.dev/`): оба режима только на Pudge (`chain_hash` нод = `PUDGE_CHAIN_HASH` = `get_block_hash 0x0` у `CKB_RPC_URL`); `--no-coins` отказывает ещё при готовом/фондированном канале или ≥ 100 CKB под lock ноды (read-only `get_cells_capacity`; отстающий индексатор покажет меньше); любое сомнение, в т.ч. таймаут, — отказ. `send_payment`, `open_channel`, `accept_channel` идут только через `guarded()` (защита перед каждым). `--pay` добавляет записи к файлам стадии 1.
+- Маскировка (`scripts/mask.ts`): в запуске значение держит одну маску, следующий запуск нумерует после уже лежащих файлов: маска никогда не означает два значения; любой не-loopback IP, `/ip6/`, `/dns` → `203.0.113.N`, `2001:db8::N`, `hostN.invalid`, кроме bootnode релиза. Связи sha256(preimage) = hash, bech32-суммы инвойса, ключ ноды → peer id в записях не держатся. `chain_hash`, `code_hash` — публичные константы, замаскированы ради простого правила энтропии.
+- Рекордер `scripts/record-live.ts --no-coins|--pay <каталог нод>` (env: `FNN_{ARTIST,HUB,W1}_RPC`, `CKB_RPC_URL=https://testnet.ckbapp.dev/`): оба режима только на Pudge (`chain_hash` нод = `PUDGE_CHAIN_HASH` = `get_block_hash 0x0` у `CKB_RPC_URL`); `--no-coins` отказывает ещё при готовом/фондированном канале или ≥ 100 CKB под lock ноды (read-only `get_cells_capacity`); любое сомнение, в т.ч. таймаут, — отказ. `send_payment`, `open_channel`, `accept_channel` идут только через `guarded()` (защита перед каждым). `--pay` добавляет записи к файлам стадии 1.
 - Ключ `ckb/key` — 64 hex без `\n`, при старте шифруется (77 байт); RPC без авторизации.
 
 ## Каналы и топология (задача 920.23)

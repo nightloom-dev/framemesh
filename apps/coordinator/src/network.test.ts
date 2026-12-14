@@ -81,6 +81,14 @@ describe('network', () => {
     expect(JSON.stringify(n)).not.toMatch(/"(?:local_balance|remote_balance)":(?:98|97|1|2)[,}]/);
   });
 
+  it('passes the simulated flag of the file through, and leaves it out when the file has none', async () => {
+    const plain = rig();
+    expect('simulated' in (await plain.reader.network())).toBe(false);
+    const sim = rig();
+    sim.opts.network = { ...sim.file, simulated: true };
+    expect((await createNetworkReader(sim.opts).network()).simulated).toBe(true);
+  });
+
   it('serves a channel the node does not list as not ready, with no numbers from the file', async () => {
     const r = rig();
     r.net.channels.splice(r.net.channels.findIndex((c) => c.id === r.ids.w2), 1);

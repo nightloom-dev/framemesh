@@ -25,13 +25,15 @@ function stand(opts = {}, unreachable?: NodeRole) {
 const confirm = (fake: FakeFnn) => {
   for (const c of fake.channels) if (c.state === 'NegotiatingFunding') fake.markReady(c.id);
 };
-/** Runs the setup while "the chain" confirms the channels after a few seconds. */
+/** Runs the setup while "the chain" confirms every negotiating channel one poll after it appears (a few seconds in all). */
 async function run(fake: FakeFnn, cfg: SetupConfig, confirmAfterMs = 3000) {
   const p = setupChannels(cfg);
   p.catch(() => {}); // asserted below; no unhandled rejection while the clock moves
   await vi.advanceTimersByTimeAsync(confirmAfterMs);
-  confirm(fake);
-  await vi.advanceTimersByTimeAsync(2000);
+  for (let i = 0; i < 120; i++) {
+    confirm(fake);
+    await vi.advanceTimersByTimeAsync(1000);
+  }
   return p;
 }
 
@@ -70,7 +72,7 @@ describe('setupChannels', () => {
 
   it('a channel that never becomes ready times out with a clear error', async () => {
     const { fake, cfg } = stand();
-    const p = expect(setupChannels(cfg)).rejects.toThrow(/timeout after 60000 ms: channels not ready: artist -> hub, hub -> w1.*abandon_channel.*run again/);
+    const p = expect(setupChannels(cfg)).rejects.toThrow(/timeout after 60000 ms: channel artist -> hub not ready on both sides.*abandon_channel.*run again/);
     await vi.advanceTimersByTimeAsync(65_000);
     await p;
     expect(fake.channels.every((c) => c.state === 'NegotiatingFunding')).toBe(true);
@@ -81,9 +83,9 @@ describe('setupChannels', () => {
     const early = expect(setupChannels({ ...cfg, timeout_ms: 5000 })).rejects.toThrow(SetupError);
     await vi.advanceTimersByTimeAsync(6000);
     await early;
-    expect(openCount()).toBe(4);
+    expect(openCount()).toBe(1); // strictly one at a time: the first never got ready, nothing else was opened
     const net = await run(fake, cfg);
-    expect(openCount()).toBe(4);
+    expect(openCount()).toBe(4); // the negotiating one was waited for, not opened again
     expect(net.channels).toHaveLength(4);
     expect(fake.channels).toHaveLength(4);
   });
@@ -165,10 +167,10 @@ describe('setupChannels waits for the peers', () => {
     expect(openCount()).toBe(0);
     fake.connectPending();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(openCount()).toBe(4);
-    confirm(fake);
-    await vi.advanceTimersByTimeAsync(2000);
+    expect(openCount()).toBe(1);
+    for (let i = 0; i < 60; i++) { confirm(fake); await vi.advanceTimersByTimeAsync(1000); }
     expect((await p).channels).toHaveLength(4);
+    expect(openCount()).toBe(4);
   });
 
   it('a peer that never appears (unreachable address) fails after the peer timeout with nothing opened', async () => {
@@ -190,10 +192,10 @@ describe('setupChannels opens', () => {
   });
 
   it('an open error names the pair, like a connect error', async () => {
-    const { cfg, nodes, openCount } = stand();
+    const { fake, cfg, nodes, openCount } = stand();
     vi.spyOn(nodes.hub, 'open_channel').mockRejectedValue(new FnnRpcError(-32000, 'no money'));
     const p = expect(setupChannels(cfg)).rejects.toThrow(/cannot open hub -> w1: .*no money/);
-    await vi.advanceTimersByTimeAsync(1000);
+    for (let i = 0; i < 10; i++) { confirm(fake); await vi.advanceTimersByTimeAsync(1000); }
     await p;
     expect(openCount()).toBe(2); // artist -> hub and the failed hub -> w1
   });
@@ -210,11 +212,70 @@ describe('setupChannels opens', () => {
     const { fake, cfg } = stand();
     const first = setupChannels(cfg);
     first.catch(() => {});
-    await vi.advanceTimersByTimeAsync(2000);
-    for (const c of fake.channels) if (c.b.node === 'w1') c.a.fee_ppm = 777; // the opener's side fee differs from the config
-    confirm(fake);
-    await vi.advanceTimersByTimeAsync(2000);
+    for (let i = 0; i < 60; i++) {
+      for (const c of fake.channels) if (c.b.node === 'w1') c.a.fee_ppm = 777; // the opener's side fee differs from the config
+      confirm(fake);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
     expect((await first).channels.find((c) => c.to === 'w1')?.fee_ppm).toBe(777);
+  });
+});
+
+describe('setupChannels: one open at a time (the node funds from one cell)', () => {
+  /** every open call sees how many channels are still unfunded in the fake network at that moment */
+  const unfundedAtOpen = (fake: FakeFnn, nodes: Record<NodeRole, Fnn>) => {
+    const seen: number[] = [];
+    for (const r of ['artist', 'hub'] as const) {
+      const real = nodes[r].open_channel.bind(nodes[r]);
+      nodes[r].open_channel = async (req) => { seen.push(fake.channels.filter((c) => c.state === 'NegotiatingFunding').length); return real(req); };
+    }
+    return seen;
+  };
+
+  it('never has two unready opens: every open finds no channel still negotiating, on any node', async () => {
+    const { fake, nodes, cfg } = stand({ singleCell: true });
+    const seen = unfundedAtOpen(fake, nodes);
+    const net = await run(fake, cfg);
+    expect(net.channels).toHaveLength(4);
+    expect(seen).toEqual([0, 0, 0, 0]);
+  });
+
+  const oldWay = async (fake: FakeFnn, nodes: Record<NodeRole, Fnn>) => {
+    for (const w of ['w1', 'w2', 'w3'] as const) await nodes.hub.connect_peer({ address: `/ip4/10.0.0.1/tcp/1/p2p/${peerIdOf(fake.nodeId(w))}` });
+    for (const w of ['w1', 'w2', 'w3'] as const) await nodes.hub.open_channel({ node_id: fake.nodeId(w), funding_amount: 300 * CKB });
+  };
+
+  it('the busy cell reproduces the live failure of the old way (three Hub opens at once): the later ones are lost', async () => {
+    const { fake, nodes } = stand({ singleCell: true });
+    await oldWay(fake, nodes);
+    expect(fake.channels.map((c) => c.state)).toEqual(['NegotiatingFunding', 'Closed', 'Closed']);
+  });
+
+  it('a rerun after the server-install failure finishes the work: the negotiating channel is waited for (not opened twice), the lost ones (Closed records) are opened again', async () => {
+    const { fake, nodes, cfg, openCount } = stand({ singleCell: true });
+    await oldWay(fake, nodes); // Hub -> w1 negotiating, Hub -> w2 and w3 aborted, no Artist -> Hub
+    const before = openCount();
+    const net = await run(fake, cfg);
+    expect(net.channels.map((c) => `${c.from}>${c.to}`)).toEqual(['artist>hub', 'hub>w1', 'hub>w2', 'hub>w3']);
+    expect(fake.channels.filter((c) => c.state === 'ChannelReady')).toHaveLength(4);
+    // w1 was not opened again (it was negotiating): 3 opens, not 4; the two Closed records stay as they are
+    expect(openCount() - before).toBe(3);
+    expect(fake.channels.filter((c) => c.b.node === 'w1')).toHaveLength(1);
+  });
+
+  it('a rerun after a timeout with one channel ready and the next negotiating opens only what is missing', async () => {
+    const { fake, nodes, cfg, openCount } = stand({ singleCell: true });
+    const early = expect(setupChannels({ ...cfg, timeout_ms: 5000 })).rejects.toThrow(/timeout/);
+    await vi.advanceTimersByTimeAsync(1000);
+    confirm(fake); // Artist -> Hub is ready, Hub -> w1 opens and stays unconfirmed
+    await vi.advanceTimersByTimeAsync(10_000);
+    await early;
+    expect(openCount()).toBe(2);
+    const seen = unfundedAtOpen(fake, nodes);
+    const net = await run(fake, cfg);
+    expect(net.channels).toHaveLength(4);
+    expect(openCount()).toBe(4); // 2 more: w2 and w3; nothing twice
+    expect(seen).toEqual([0, 0]);
   });
 });
 

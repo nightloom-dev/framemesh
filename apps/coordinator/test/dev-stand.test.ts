@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { freePort, RESERVED_PORTS, startStand } from '../scripts/dev-stand.ts';
+import { assertPudgeNodes, freePort, realRpcFromEnv, RESERVED_PORTS, startStand } from '../scripts/dev-stand.ts';
+import { FakeFnn, serveFnn } from '@framemesh/fnn/fixtures';
+import type { NodeRole } from '@framemesh/protocol';
 import type { Stand, StandOptions } from '../scripts/dev-stand.ts';
 
 const alive = (pid: number) => {
@@ -266,4 +268,94 @@ describe.skipIf(!process.env.BLENDER_BIN)('dev stand with real workers', () => {
     }
     expect(stand.pids.some(alive)).toBe(false);
   }, 180_000);
+});
+
+describe('dev stand: real nodes', () => {
+  const ROLES5: NodeRole[] = ['artist', 'hub', 'w1', 'w2', 'w3'];
+  const envOf = (roles: NodeRole[]) => Object.fromEntries(roles.map((r) => [`FNN_${r.toUpperCase()}_RPC`, `http://127.0.0.1:1${ROLES5.indexOf(r)}`]));
+
+  it('real-node mode is chosen from the environment: all five URLs = real, none = simulated, some = an error naming the rest', () => {
+    expect(realRpcFromEnv({})).toBeUndefined();
+    expect(realRpcFromEnv({ FNN_HUB_RPC: '  ' })).toBeUndefined();
+    expect(realRpcFromEnv(envOf(ROLES5))).toEqual(Object.fromEntries(ROLES5.map((r, i) => [r, `http://127.0.0.1:1${i}`])));
+    expect(() => realRpcFromEnv(envOf(['artist', 'hub']))).toThrow(/missing: FNN_W1_RPC, FNN_W2_RPC, FNN_W3_RPC/);
+  });
+
+  /** five fake nodes served on free ports; `other` answers a chain hash that is not Pudge */
+  async function serve(other?: NodeRole) {
+    const fake = new FakeFnn();
+    const servers: { url: string; close(): Promise<void> }[] = [];
+    const rpc = {} as Record<NodeRole, string>;
+    for (const r of ROLES5) {
+      const n = fake.addNode(r);
+      const node = r === other ? { ...n, node_info: async () => ({ ...(await n.node_info()), chain_hash: `0x${'77'.repeat(32)}` as const }) } : n;
+      const srv = await serveFnn(node, await freePort());
+      servers.push(srv);
+      rpc[r] = srv.url;
+    }
+    return { rpc, close: () => Promise.all(servers.map((s) => s.close())) };
+  }
+
+  it('the Pudge guard passes five Pudge nodes and refuses one node on another chain, naming it', async () => {
+    const ok = await serve();
+    const bad = await serve('w2');
+    try {
+      await expect(assertPudgeNodes(ok.rpc)).resolves.toBeUndefined();
+      await expect(assertPudgeNodes(bad.rpc)).rejects.toThrow(/node w2 is not on the CKB test network \(Pudge\); nothing was started/);
+    } finally {
+      await ok.close();
+      await bad.close();
+    }
+  });
+
+  it('a node that does not answer is a refusal too', async () => {
+    const s = await serve();
+    await s.close();
+    await expect(assertPudgeNodes(s.rpc)).rejects.toThrow(/did not answer node_info/);
+  });
+
+  it('a non-Pudge node stops the start before the directory, the ports and any child (leftovers and pids unchanged)', async () => {
+    const bad = await serve('hub');
+    const dir = scratch();
+    const pidfile = join(dir, 'pids');
+    try {
+      const before = leftovers().length;
+      await expect(start({ realRpc: bad.rpc, networkJson: join(dir, 'x.json'), workers: 3, web: true, env: { ...env, STANDIN_PIDFILE: pidfile }, entries })).rejects.toThrow(/node hub is not on the CKB test network/);
+      expect(pidsOf(pidfile)).toEqual([]);
+      expect(leftovers().length).toBe(before); // the stand's temp directory is gone too
+    } finally {
+      await bad.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('real nodes need the network file', async () => {
+    const ok = await serve();
+    try {
+      await expect(start({ realRpc: ok.rpc, workers: 0, env, entries })).rejects.toThrow(/NETWORK_JSON/);
+    } finally {
+      await ok.close();
+    }
+  });
+
+  it('the simulated stand writes simulated: true; a real-node stand takes the file as it is and refuses one that says simulated', async () => {
+    const sim = await start({ workers: 0, env, entries });
+    expect(sim.network.simulated).toBe(true);
+    expect(sim.fake).toBeDefined();
+    const ok = await serve();
+    const dir = scratch();
+    try {
+      const file = join(dir, 'network.json');
+      writeFileSync(file, JSON.stringify({ ...sim.network, simulated: undefined }));
+      const real = await start({ realRpc: ok.rpc, networkJson: file, workers: 0, env, entries });
+      expect(real.network.simulated).toBeUndefined();
+      expect(real.fake).toBeUndefined();
+      expect(real.rpc).toEqual(ok.rpc);
+      writeFileSync(file, JSON.stringify(sim.network));
+      await expect(start({ realRpc: ok.rpc, networkJson: file, workers: 0, env, entries })).rejects.toThrow(/simulated/);
+    } finally {
+      await ok.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
