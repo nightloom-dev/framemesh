@@ -1,0 +1,11 @@
+{
+	auto_https off
+	# no admin API: nothing writes to the (read-only) filesystem
+	admin off
+}
+
+:80 {
+	root * /srv
+	try_files {path} /index.html
+	file_server
+}
