@@ -33,6 +33,7 @@ import { createNetworkReader } from './network.ts';
 import type { NetworkReaderOptions } from './network.ts';
 import { canPayPrice, MAX_INVOICE_CHARS } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
+import type { RefsJob } from './refs.ts';
 
 /** Where an uploaded scene (.blend) is read from; uploads are another task. */
 export interface SceneStore {
@@ -55,6 +56,12 @@ export interface ApiOptions {
   price: Shannons;
   maxFeeShannons: Shannons;
   clock?: { now(): number };
+  /** called with the spec of every job just before the engine gets it (the references need scene, spp, res and seed) */
+  jobCreated?: (job_id: string, spec: RefsJob) => void;
+  /** called once, `refsKeepMs` after the job ended: the references of the job may be dropped (the server drops its own copies at the same time) */
+  jobForgotten?: (job_id: string) => void;
+  /** default 10 min: payments in flight and the browser's last reads of an ended job still need its references */
+  refsKeepMs?: number;
   log?: (msg: string, err?: unknown) => void;
   /** milliseconds; tests shorten them */
   heartbeatMs?: number;
@@ -246,6 +253,10 @@ export function createApiServer(o: ApiOptions): ApiServer {
   /** references of each attempt, taken once when its frame_paid goes out; the route serves only from here */
   const paidRefs = new Map<Hex, { job: string; k: number; refs: Promise<FrameRefs> }>();
   const lastRetry = new Map<Hex, number>();
+  const clock = o.clock ?? { now: () => Date.now() };
+  const forgetTimers = new Set<NodeJS.Timeout>();
+  /** ids of jobs whose references were dropped: their refs answer 404 */
+  const forgotten = new Set<string>();
   const failedLogged = new Set<Hex>();
   const paidByFrame = new Map<string, Hex>();
   /** one PUT per worker at a time: a second one is not buffered */
@@ -352,6 +363,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
           const id = jobId(params[0]);
           const k = frameK(params[1]);
           const h = hashParam(query);
+          if (forgotten.has(id)) return refuse(404, 'not found');
           const hash = h ?? paidByFrame.get(`${id}|${k}`);
           let held = hash && paidRefs.get(hash);
           if (hash && !held) {
@@ -359,8 +371,8 @@ export function createApiServer(o: ApiOptions): ApiServer {
             // and never prepared again, so the current material is still its own. At most one retry a second.
             const a = engine.attempt(id, hash);
             const last = lastRetry.get(hash);
-            if (a?.paid && a.k === k && a.verdict === 'PASS' && (last === undefined || Date.now() - last >= REFS_RETRY_MS)) {
-              lastRetry.set(hash, Date.now());
+            if (a?.paid && a.k === k && a.verdict === 'PASS' && (last === undefined || clock.now() - last >= REFS_RETRY_MS)) {
+              lastRetry.set(hash, clock.now());
               held = takeRefs(id, k, hash);
             }
           }
@@ -437,7 +449,9 @@ export function createApiServer(o: ApiOptions): ApiServer {
     if (!canPayPrice(price as number, o.maxFeeShannons)) refuse(400, 'price cannot be paid under the fee maximum');
     // 120 random bits: unguessable, and a restart never reuses an id (the payment agent relies on it)
     const job_id = `j${randomBytes(15).toString('base64url')}`;
-    const r = engine.submit({ job_id, scene: scene.scene_id, frames: frames as number, price: price as number, spp: scene.spp, res: scene.res, seed: (o.drawSeed ?? ((max) => randomInt(0, max)))(MAX_SEED + 1 - (frames as number)) });
+    const spec = { job_id, scene: scene.scene_id, frames: frames as number, price: price as number, spp: scene.spp, res: scene.res, seed: (o.drawSeed ?? ((max) => randomInt(0, max)))(MAX_SEED + 1 - (frames as number)) };
+    o.jobCreated?.(job_id, { scene: spec.scene, spp: spec.spp, res: spec.res, seed: spec.seed });
+    const r = engine.submit(spec);
     const onBalances = balances?.track(job_id);
     o.replay?.start({ job_id, scene: scene.scene_id, frames: frames as number, price: price as number });
     engine.subscribe(job_id, (e) => {
@@ -453,6 +467,20 @@ export function createApiServer(o: ApiOptions): ApiServer {
       } else if (e.type === 'job_state' && FINAL.includes(e.status)) {
         // nothing of an ended job stays pinned or waits for a frame_ready; paid blobs stay readable, evictable
         o.blobs.finish(job_id);
+        const t = setTimeout(() => {
+          forgetTimers.delete(t);
+          for (const [hash, p] of paidRefs) {
+            if (p.job !== job_id) continue;
+            paidRefs.delete(hash);
+            lastRetry.delete(hash);
+            failedLogged.delete(hash);
+          }
+          for (let k = 0; k < (engine.info(job_id)?.frames ?? 0); k++) paidByFrame.delete(`${job_id}|${k}`);
+          forgotten.add(job_id);
+          o.jobForgotten?.(job_id);
+        }, o.refsKeepMs ?? 600_000);
+        t.unref();
+        forgetTimers.add(t);
       } else if (e.type === 'circuit_breaker') {
         rogue.delete(e.worker);
         sendTo(e.worker, rogueMsg(e.worker));
@@ -675,6 +703,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
       }),
     async close() {
       clearInterval(beat);
+      for (const t of forgetTimers) clearTimeout(t);
       balances?.stop();
       const closed = [...sockets].map((ws) => new Promise<void>((r) => ws.once('close', () => r())));
       for (const ws of sockets) ws.close(1001, 'server shutting down');

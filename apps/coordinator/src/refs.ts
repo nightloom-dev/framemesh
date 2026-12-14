@@ -144,6 +144,9 @@ export function createReferences(o: ReferencesOptions): References {
       frames.set(key(job_id, k), f);
       if (f.used.size >= nx * ny) throw new Error(`references: no unused tile position left for frame ${k}`);
 
+      // The ordinal is taken now, in the order the attempts start: a slower older attempt (an abandoned slot's) never
+      // replaces what a later one committed, so a repeated read after a PASS returns the tile the paid attempt had.
+      const attempt = ++f.started;
       const seed = job.seed + k;
       const refSz = refSize(job.res);
       const refPng = await renderer.render({ scene: job.scene, k, seed, samples: REF_SPP, width: refSz.width, height: refSz.height, denoise: true });
@@ -171,7 +174,6 @@ export function createReferences(o: ReferencesOptions): References {
       }
       const { x, y } = best as { x: number; y: number };
       f.used.add(`${x},${y}`);
-      const attempt = ++f.started; // ordinal in the order of choice, same step
 
       const tilePng = await renderer.render({
         scene: job.scene,
@@ -184,7 +186,7 @@ export function createReferences(o: ReferencesOptions): References {
         border: tileBorder(x, y, w, h),
       });
       await decodeChecked(tilePng, { width: TILE_SIZE, height: TILE_SIZE }, 'tile');
-      // the attempt chosen last wins; a slower older one must not replace it
+      // the attempt started last wins; a slower older one must not replace it
       if (attempt > f.committed) {
         f.committed = attempt;
         f.current = { k, x, y, ref_png: toBase64(refPng), tile_png: toBase64(tilePng) };

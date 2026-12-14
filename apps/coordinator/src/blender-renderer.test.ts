@@ -1,0 +1,157 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { encodePng } from '@framemesh/protocol';
+import { createBlenderRenderer } from './blender-renderer.ts';
+import type { RenderRequest } from './refs.ts';
+
+// The adapter against a fake entry (a small Node script written here): no Blender, no worker code.
+let dir: string;
+let entry: string;
+let png: Uint8Array;
+const events = () => (existsSync(join(dir, 'events')) ? readFileSync(join(dir, 'events'), 'utf8').trim().split('\n') : []);
+const req = (scene: string, extra: Partial<RenderRequest> = {}): RenderRequest => ({ scene: scene as RenderRequest['scene'], k: 1, seed: 7, samples: 4, width: 8, height: 8, denoise: false, ...extra });
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'fm-adapter-'));
+  png = await encodePng({ width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200) });
+  writeFileSync(join(dir, 'ok.png'), png);
+  entry = join(dir, 'entry.ts');
+  writeFileSync(
+    entry,
+    `import { readFileSync, appendFileSync } from 'node:fs';
+const dir = ${JSON.stringify(dir)};
+const log = (l) => appendFileSync(dir + '/events', l + '\\n');
+const input = readFileSync(0, 'utf8');
+const req = JSON.parse(input);
+const ok = () => process.stdout.write(readFileSync(dir + '/ok.png'));
+log('ready ' + req.scene);
+log('start ' + req.scene + ' args=' + process.argv.length);
+log('env ' + JSON.stringify(Object.keys(process.env).sort()));
+log('input ' + input);
+switch (req.scene) {
+  case 'ok': ok(); break;
+  case 'fail': process.stderr.write('render failed\\n'); process.exit(4);
+  case 'garbage': process.stdout.write('not a png'); break;
+  case 'big': process.on('SIGTERM', () => { log('term'); process.exit(6); }); setInterval(() => {}, 1000); log('ready'); process.stdout.write(Buffer.alloc(200000, 1)); break;
+  case 'slow': setTimeout(() => { ok(); log('end slow'); }, 120); break;
+  case 'hang': process.on('SIGTERM', () => { log('term'); setTimeout(() => process.exit(6), 80); }); setInterval(() => {}, 1000); break;
+  case 'deaf': process.on('SIGTERM', () => log('term ignored')); setInterval(() => {}, 1000); break;
+}
+`,
+  );
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const make = (o: Partial<Parameters<typeof createBlenderRenderer>[0]> = {}, logs: string[] = []) =>
+  createBlenderRenderer({ entry, blenderBin: '/opt/blender/blender', scenesDir: '/scenes', limitMs: 5000, termWaitMs: 2000, log: (m) => logs.push(m), ...o });
+const fresh = () => rmSync(join(dir, 'events'), { force: true });
+
+describe('createBlenderRenderer', () => {
+  it('refuses a missing entry and relative paths at creation', () => {
+    expect(() => make({ entry: join(dir, 'nope.ts') })).toThrow(/entry does not exist/);
+    expect(() => make({ entry: 'entry.ts' })).toThrow(/absolute/);
+    expect(() => make({ scenesDir: 'scenes' })).toThrow(/absolute/);
+  });
+
+  it('returns the PNG; the request goes through stdin only and the child gets a small explicit environment', async () => {
+    fresh();
+    Reflect.set(process.env, 'WORKER_TOKEN_SECRET', 'must-not-leak'); // the coordinator's own environment holds a secret
+    const logs: string[] = [];
+    const border = { min_x: 0.1, max_x: 0.2, min_y: 0.3, max_y: 0.4 };
+    const out = await make({ renderTimeoutMs: 20000, tmpDir: dir }, logs).render(req('ok', { border, width: 80, height: 80 }));
+    // a 80x80 request with a border of 8x8 pixels: the fake's 8x8 PNG matches
+    expect(out).toBeInstanceOf(Uint8Array);
+    expect(Buffer.from(out as Uint8Array).equals(Buffer.from(png))).toBe(true);
+    const ev = events();
+    expect(ev).toContain('start ok args=2'); // node + entry only: nothing on the command line
+    const env = JSON.parse(ev.find((l) => l.startsWith('env '))!.slice(4)) as string[];
+    expect(env.filter((n) => !n.startsWith('NODE_'))).toEqual(['BLENDER_BIN', 'PATH', 'RENDER_TIMEOUT_MS', 'SCENES_DIR', 'TMPDIR']);
+    expect(JSON.parse(ev.find((l) => l.startsWith('input '))!.slice(6))).toEqual({ scene: 'ok', k: 1, seed: 7, samples: 4, width: 80, height: 80, denoise: false, border });
+    expect(logs).toEqual([]);
+    Reflect.deleteProperty(process.env, 'WORKER_TOKEN_SECRET');
+  });
+
+  it('a non-zero exit is a short fixed failure; the entry line goes to the log, not to the caller', async () => {
+    const logs: string[] = [];
+    const e = await make({}, logs).render(req('fail')).catch((x: Error) => x);
+    expect((e as Error).message).toBe('render failed');
+    expect(logs.join('\n')).toContain('code 4');
+    expect(logs.join('\n')).toContain('render failed');
+  });
+
+  it('exit 0 with output that is not a PNG, or a PNG of another size, is a failure', async () => {
+    await expect(make().render(req('garbage'))).rejects.toThrow('render output is not a valid PNG');
+    await expect(make().render(req('ok', { width: 16, height: 16 }))).rejects.toThrow('wrong size');
+    // the height alone differs
+    await expect(make().render(req('ok', { height: 16 }))).rejects.toThrow('wrong size');
+    await expect(make().render(req('ok', { width: 16 }))).rejects.toThrow('wrong size');
+  });
+
+  it('an answer beyond the size bound stops the child with SIGTERM and fails', async () => {
+    fresh();
+    await expect(make().render(req('big'))).rejects.toThrow('render output too large');
+    expect(events()).toContain('term');
+  });
+
+  it('on its limit it sends SIGTERM and waits for the exit (no SIGKILL)', async () => {
+    fresh();
+    const logs: string[] = [];
+    const t0 = Date.now();
+    await expect(make({ limitMs: 2000 }, logs).render(req('hang'))).rejects.toThrow('render timed out');
+    expect(events()).toContain('term');
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(2070); // limit plus the entry's 80 ms of cleaning up
+    expect(logs.join('\n')).not.toContain('SIGKILL');
+  });
+
+  it('SIGKILL is only the last resort after the further wait, and is logged', async () => {
+    fresh();
+    const logs: string[] = [];
+    await expect(make({ limitMs: 2000, termWaitMs: 300 }, logs).render(req('deaf'))).rejects.toThrow('render timed out');
+    expect(events()).toContain('term ignored');
+    expect(logs.join('\n')).toContain('SIGKILL');
+  });
+
+  it('cancel sends SIGTERM and rejects after the exit; a request cancelled in the queue never starts', async () => {
+    fresh();
+    const r = make();
+    const ac = new AbortController();
+    const first = r.render(req('hang'), ac.signal).catch((e: Error) => e);
+    const queued = new AbortController();
+    const second = r.render(req('ok'), queued.signal).catch((e: Error) => e);
+    queued.abort();
+    await vi.waitFor(() => expect(events()).toContain('ready hang'), { timeout: 10_000 }); // the first child is up and waiting
+    ac.abort();
+    expect(((await first) as Error).message).toBe('render cancelled');
+    expect(((await second) as Error).message).toBe('render cancelled');
+    expect(events().filter((l) => l.startsWith('start '))).toEqual(['start hang args=2']);
+    expect(events()).toContain('term');
+  });
+
+  it('never two children at once: the second starts after the first has ended', async () => {
+    fresh();
+    const r = make();
+    const all = await Promise.all([r.render(req('slow')), r.render(req('ok')), r.render(req('slow'))]);
+    expect(all).toHaveLength(3);
+    const order = events().filter((l) => /^(start|end)/.test(l));
+    expect(order).toEqual(['start slow args=2', 'end slow', 'start ok args=2', 'start slow args=2', 'end slow']);
+  });
+
+  it('more than maxQueued waiting renders: the next request fails at once with a fixed error', async () => {
+    const r = make({ maxQueued: 2 });
+    const running = r.render(req('slow')); // starts at once
+    const q1 = r.render(req('ok'));
+    const q2 = r.render(req('ok'));
+    await expect(r.render(req('ok'))).rejects.toThrow('render queue full');
+    expect(await Promise.all([running, q1, q2])).toHaveLength(3);
+    expect(await r.render(req('ok'))).toBeInstanceOf(Uint8Array); // room again
+  });
+
+  it('a failed render does not block the queue', async () => {
+    const r = make();
+    const a = r.render(req('fail')).catch(() => 'failed');
+    expect(await r.render(req('ok'))).toBeInstanceOf(Uint8Array);
+    expect(await a).toBe('failed');
+  });
+});
