@@ -1,3 +1,4 @@
+import { createRateLimiter } from './limits.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { connect as tcp } from 'node:net';
@@ -548,6 +549,36 @@ describe('/ws/worker', () => {
     await opened(again);
     again.send({ type: 'hello', worker: 'w1', node_id: NODES.w1, token: TOKENS.w1 });
     expect(await again.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+  });
+
+  it('POST /api/demo/rogue arms a connected worker (w2 by default), echoes the body, refuses bad input', async () => {
+    const h = await boot();
+    const c = await worker(h, 'w2');
+    const r = await h.post('/api/demo/rogue', { mode: 'wrong_key' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ worker: 'w2', mode: 'wrong_key' });
+    expect(await c.next()).toEqual({ type: 'rogue', mode: 'wrong_key' });
+    expect(await (await h.post('/api/demo/rogue', { worker: 'w2', mode: null })).json()).toEqual({ worker: 'w2', mode: null });
+    expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+    expect((await h.post('/api/demo/rogue', { worker: 'w9', mode: 'garbage' })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', { worker: 'w1', mode: 'bogus' })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', { worker: 'w1' })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', 'x', { 'Content-Type': 'text/plain' })).status).toBe(415);
+    expect((await h.post('/api/demo/rogue', '{not json')).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', 'null')).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', '"w1"')).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', JSON.stringify({ mode: 'garbage', pad: 'x'.repeat(10_000) }))).status).toBe(413);
+    expect((await fetch(`${h.base}/api/demo/rogue`)).status).toBe(405);
+    expect((await h.post('/api/demo/rogue?x=1', { mode: null })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', { mode: null })).status).toBe(200); // the server still answers
+  });
+
+  it('POST /api/demo/rogue is rate limited per client in its own bucket', async () => {
+    const h = await boot({ rateLimit: createRateLimiter({ max: 2, windowMs: 60_000 }) });
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push((await h.post('/api/demo/rogue', { mode: null })).status);
+    expect(statuses).toEqual([200, 200, 429]);
+    expect((await h.post('/api/jobs', { scene_id: 'neon-fiber-crystal', frames: 1 })).status).toBe(200); // jobs keep their own bucket
   });
 
   it('a disconnect puts the frame back; the rogue mode is cleared after a ban', async () => {

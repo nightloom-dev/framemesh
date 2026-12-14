@@ -27,3 +27,4 @@ export function checkFixture(method: FnnMethod, fixture: Fixture) {
   const input = method === 'parse_invoice' ? (fixture.request as { invoice: string }).invoice : undefined;
   return (RESPONSE_DECODERS[method] as Decoder)(fixture.response, input);
 }
+export { serveFnn, callFnn } from './fake-rpc.ts';
