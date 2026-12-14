@@ -704,7 +704,7 @@ describe('/ws/worker', () => {
     try {
       await h.post('/api/demo/rogue', { mode: 'garbage' });
       expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
-      (c.ws as unknown as { _socket: { pause(): void } })._socket.pause(); // the client never answers the close frame: the 500 ms grace stays open
+      c.ws.pause(); // the client never answers the close frame: the 500 ms grace stays open
       const closing = h.api.close();
       expect((await h.post('/api/demo/rogue', { worker: 'w1', mode: 'upscale' })).status).toBe(503);
       h.api.setRogue('w1', 'upscale');
@@ -712,6 +712,34 @@ describe('/ws/worker', () => {
       await closing;
       await vi.advanceTimersByTimeAsync(5000);
       expect(rogueLogs(h)).toEqual(['rogue mode of w2 armed: garbage (request)']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a rogue request whose body is still being read when close() begins is answered 503 and arms nothing (fake timers)', async () => {
+    // the rate limiter is asked once the handler has started and before it reads the body: the test waits for that call, no sleep
+    let reached!: () => void;
+    const handlerStarted = new Promise<void>((r) => (reached = r));
+    const h = await boot({ rogueIdleMs: 1000, rateLimit: { take: () => (reached(), true) } });
+    const c = await worker(h, 'w2');
+    c.ws.pause(); // holds the shutdown grace open
+    const sock = tcp(h.port, '127.0.0.1');
+    const reply = new Promise<string>((r) => {
+      let got = '';
+      sock.on('data', (d) => (got += d.toString()));
+      sock.on('close', () => r(got));
+    });
+    sock.write('POST /api/demo/rogue HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 18\r\nConnection: close\r\n\r\n{"mode"');
+    await handlerStarted; // the handler is now reading the body
+    fakeTimers();
+    try {
+      const closing = h.api.close();
+      sock.write(':"garbage"}');
+      expect(await reply).toMatch(/^HTTP\/1\.1 503 /);
+      await vi.advanceTimersByTimeAsync(600);
+      await closing;
+      expect(rogueLogs(h)).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
