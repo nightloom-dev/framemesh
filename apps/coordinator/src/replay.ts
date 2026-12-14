@@ -84,6 +84,8 @@ interface JobState {
   owned: boolean;
   /** bytes written to the record so far */
   bytes: number;
+  /** references of a paid attempt that have not reached the queue yet (close() waits for them) */
+  refsPending: Set<Promise<unknown>>;
   /** latest encrypted attempt of each frame that has no verdict yet: a payment that may still end */
   inflight: Map<number, Hex>;
   ended: boolean;
@@ -272,7 +274,7 @@ export function createReplayRecorder(o: ReplayOptions) {
       guard(() => {
         if (!JOB_ID.test(spec.job_id) || jobs.has(spec.job_id)) return;
         const dir = join(o.dir, spec.job_id);
-        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set() };
+        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set(), refsPending: new Set() };
         jobs.set(spec.job_id, s);
         const manifest: ReplayManifest = {
           version: 1,
@@ -357,7 +359,7 @@ export function createReplayRecorder(o: ReplayOptions) {
           });
         }
         // a failed read of the references is logged by the shell; nothing is written for it
-        refs.then(
+        const pending = refs.then(
           (r) =>
             guard(() =>
               enqueue(job_id, s, async () => {
@@ -368,6 +370,8 @@ export function createReplayRecorder(o: ReplayOptions) {
             ),
           () => {},
         );
+        s.refsPending.add(pending);
+        void pending.then(() => s.refsPending.delete(pending));
       });
     },
 
@@ -379,7 +383,14 @@ export function createReplayRecorder(o: ReplayOptions) {
       }
       let t: ReturnType<typeof setTimeout> | undefined;
       const giveUp = new Promise<void>((r) => (t = setTimeout(r, o.closeMs ?? 5000)).unref());
-      await Promise.race([Promise.all([...jobs.values()].map((s) => s.queue)).then(() => Promise.all(pruning)), giveUp]);
+      // the references of a paid attempt reach the queue through a promise: wait for it, then for the queue it joined
+      const drained = Promise.all(
+        [...jobs.values()].map(async (s) => {
+          await Promise.all(s.refsPending);
+          await s.queue;
+        }),
+      ).then(() => Promise.all(pruning));
+      await Promise.race([drained, giveUp]);
       clearTimeout(t);
       jobs.clear();
     },

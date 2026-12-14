@@ -244,7 +244,7 @@ exit 0
       expect([r.code, r.stderr, r.stdout.length]).toEqual([2, `${text}\n`, 0]);
     }
     expect(pids()).toEqual([]); // Blender never started
-  });
+  }, 20_000); // several entry processes spawned one after another: more than the default 5 s on a busy machine
 
   it('a missing BLENDER_BIN or SCENES_DIR, or a bad time limit', async () => {
     scene('s', 'ok');
