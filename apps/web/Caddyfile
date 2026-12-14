@@ -1,11 +1,31 @@
 {
 	auto_https off
-	# no admin API: nothing writes to the (read-only) filesystem
+	# nothing may write to the read-only filesystem: no admin API, no config autosave, no TLS storage cleaning
 	admin off
+	persist_config off
+	storage_clean_interval off
 }
 
 :80 {
 	root * /srv
-	try_files {path} /index.html
-	file_server
+
+	# data and assets: a missing file is a 404, not the SPA
+	@assets path /assets/*
+	handle @assets {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	@static path /replay/* *.py
+	handle @static {
+		header Cache-Control no-cache
+		file_server
+	}
+
+	# everything else: SPA fallback to index.html
+	handle {
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
 }
