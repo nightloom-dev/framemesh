@@ -68,5 +68,6 @@ export const painted = (page: Page, testid: string) =>
  */
 export async function cancelLeftover(page: Page) {
   const cancel = page.getByTestId('job-cancel');
-  if (await cancel.isEnabled().catch(() => false)) await cancel.click();
+  // count() не ждёт: у пропущенного сценария страница пустая
+  if ((await cancel.count()) && (await cancel.isEnabled())) await cancel.click();
 }
