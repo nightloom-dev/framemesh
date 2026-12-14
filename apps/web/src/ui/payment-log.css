@@ -3,3 +3,5 @@
 .payment-log td, .payment-log th { padding: 2px 6px; }
 .payment-log .ok { color: var(--ok); }
 .payment-log .bad { color: var(--danger); }
+.payment-log { overflow-x: auto; }
+.payment-log th, .payment-log td { white-space: nowrap; }

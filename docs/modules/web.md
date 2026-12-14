@@ -14,8 +14,8 @@
 
 - `src/session.tsx` — `JobSessionProvider` (монтируется в `App.tsx` только вокруг студии, `/guide` без сессии и без `/api/network`) и `useJobSession()`:
   `{ mode: 'live'|'replay'; view: JobView; source: JobSource|null; network: NetworkInfo|null; jobId: string|null;
-  run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; selectedK: number|null; error: string|null; startLive(jobId); startReplay(); select(k|null) }`.
-  Live: network из `GET /api/network` при монтировании; `startLive` подписывает на `/ws/jobs/:id` и пишет `?job=`
+  run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; selectedK: number|null; error: string|null; networkDown: boolean; startLive(jobId); startReplay(); select(k|null) }`.
+  Live: network из `GET /api/network` при монтировании (сбой -> `networkDown`, повтор раз в 5 с; значок «● Live · offline», сцены, загрузка и атаки выключены); `startLive` подписывает на `/ws/jobs/:id` и пишет `?job=`
   (после перезагрузки подписка восстанавливается). Replay (`?mode=replay`): run = `?run=` или `default` из
   `/replay/index.json`; нет записи -> `error`, без падения; `?speed=` (0.1…100, по умолчанию 1, мусор -> 1) — множитель скорости Replay; `startReplay` проигрывает заново. `run` — имя записи Replay; `totalFrames`/`price` — `manifest.frames/price` (Replay) или `JobInfo.frames/price`
   (Live, `GET /api/jobs/:id`), `null`, пока не известны. `anchor` — из того же `JobInfo` (восстановление после перезагрузки); в Replay `manifest.json` читается один раз: из него и счётчики, и сеть. Единственное место, где создаются `WebSocket` и запросы источников. Смена источника сбрасывает `view`, `selectedK`, `error`.
