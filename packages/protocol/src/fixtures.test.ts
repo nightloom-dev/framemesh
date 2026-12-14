@@ -40,8 +40,23 @@ describe('isWorkerMessage', () => {
     for (const m of [hello, frame_ready, frame_error]) expect(isWorkerMessage(m)).toBe(true);
   });
 
+  it('frame_ready: render_ms/encrypt_ms необязательны, но при наличии — конечные числа >= 0', () => {
+    const bare: Record<string, unknown> = { ...frame_ready };
+    delete bare.render_ms;
+    delete bare.encrypt_ms;
+    expect(isWorkerMessage(bare)).toBe(true);
+    expect(isWorkerMessage({ ...bare, render_ms: 0 })).toBe(true);
+    for (const v of [-1, NaN, Infinity, '5', null]) {
+      expect(isWorkerMessage({ ...frame_ready, render_ms: v }), `render_ms ${String(v)}`).toBe(false);
+      expect(isWorkerMessage({ ...frame_ready, encrypt_ms: v }), `encrypt_ms ${String(v)}`).toBe(false);
+    }
+  });
+
   it('false на испорченных', () => {
+    const hidden = { ...frame_ready };
+    Object.defineProperty(hidden, 'k', { value: -1, enumerable: false });
     const bad: unknown[] = [
+      hidden,
       null,
       'hello',
       [hello],

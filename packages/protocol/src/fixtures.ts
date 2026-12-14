@@ -132,7 +132,7 @@ export const fixtures = {
 
   workerMessages: {
     hello: { type: 'hello', worker: 'w1', node_id, token: 'demo-token-w1' },
-    frame_ready: { type: 'frame_ready', job_id, k, nonce, aad, invoice },
+    frame_ready: { type: 'frame_ready', job_id, k, nonce, aad, invoice, render_ms: 2100, encrypt_ms: 8 },
     frame_error: { type: 'frame_error', job_id, k, error: 'blender exited with code 1' },
   } satisfies { [T in WorkerMessage['type']]: Extract<WorkerMessage, { type: T }> },
 
