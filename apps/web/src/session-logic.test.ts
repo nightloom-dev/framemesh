@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
+import { metaFor, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
 
 describe('session-logic', () => {
   it('режим и run из query', () => {
@@ -10,6 +10,14 @@ describe('session-logic', () => {
   it('speed: нет -> 1, число в границах 0.1…100, мусор -> 1', () => {
     const sp = (q: string) => parseSessionQuery(q).speed;
     expect([sp(''), sp('?speed=20'), sp('?speed=0'), sp('?speed=-1'), sp('?speed=abc'), sp('?speed=1000')]).toEqual([1, 20, 0.1, 0.1, 1, 100]);
+  });
+  it('metaFor: мета другого джоба — нет (чужой anchor после смены джоба)', () => {
+    const m = { jobId: 'A', anchor: { tx_hash: '0x1', status: 'pending' as const } };
+    expect(metaFor(m, 'A')).toBe(m);
+    expect(metaFor(m, 'B')).toBeNull();
+    expect(metaFor(null, 'A')).toBeNull();
+    const r = { jobId: null, anchor: null };
+    expect(metaFor(r, null)).toBe(r);
   });
   it('job восстанавливается из ?job', () => {
     expect(parseSessionQuery('?job=abc').jobId).toBe('abc');

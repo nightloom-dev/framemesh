@@ -11,7 +11,7 @@ export interface ReplayOptions {
   speed?: number;
 }
 
-export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): JobSource {
+export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest> } {
   // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
   const notFound = () => new Error(`Replay recording not found: ${base}`);
   const isHtml = (res: Response) => !!res.headers.get('content-type')?.includes('text/html');
@@ -27,8 +27,11 @@ export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): J
       throw notFound();
     }
   };
-  const manifest = async () => parse<ReplayManifest>(await text('manifest.json'));
+  // один manifest.json на источник: network() и сессия читают общий промис
+  let manifestP: Promise<ReplayManifest> | undefined;
+  const manifest = () => (manifestP ??= text('manifest.json').then((s) => parse<ReplayManifest>(s)));
   return {
+    manifest,
     subscribe(onEvent, onError) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let stopped = false;

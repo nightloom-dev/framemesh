@@ -12,11 +12,7 @@ import { ScenePicker } from './ui/ScenePicker.tsx';
 import { Timeline } from './ui/Timeline.tsx';
 import { TopologyBar } from './ui/TopologyBar.tsx';
 
-/** Единственный значок сети/режима (SPEC §9.1). На /guide сессии нет: «● Live» без сети. */
-function ModeBadge({ guide }: { guide: boolean }) {
-  return guide ? <span className="badge live" data-testid="mode-badge">● Live</span> : <SessionBadge />;
-}
-
+/** Единственный значок сети/режима (SPEC §9.1). На /guide сессии и сети нет — значка нет. */
 function SessionBadge() {
   const { mode, network } = useJobSession();
   const { text, simulated } = networkBadge(mode, network);
@@ -32,7 +28,7 @@ function Header({ guide }: { guide: boolean }) {
   return (
     <header className="header">
       <a className="brand" href="/">FrameMesh</a>
-      <ModeBadge guide={guide} />
+      {!guide && <SessionBadge />}
       <nav className="nav">
         <a href="/" aria-current={!guide && !replay ? 'page' : undefined}>Live</a>
         <a href="/?mode=replay" aria-current={!guide && replay ? 'page' : undefined}>Replay</a>
