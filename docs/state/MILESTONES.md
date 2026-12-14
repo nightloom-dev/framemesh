@@ -40,7 +40,10 @@
   e2e/ac-23.spec.ts e2e/ac-24.spec.ts --workers=1`.
 - Новые допущения: A-6…A-9 (эталон 16 spp + OIDN и пороги; upscale ×3 и сцена `neon` для AC-11;
   сцены 384×216; `max_fee_rate`)
-- Отчёт арх-аудита: —
+- Отчёт арх-аудита (naezo, 14.12): границы на main соблюдены (`npm run arch` зелёный; в worktree без своего
+  `node_modules` правила импортов `@framemesh/*` слепы — framemesh-920.63), публичный API protocol совпадает
+  с контрактом. Расхождения: coordinator не сверяет `aad` (framemesh-920.59), нет `contracts/fnn-rpc.md`
+  (framemesh-920.61), `node:http` вместо Fastify без ADR (framemesh-920.62). Документы обновлены (PR #88).
 
 ## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: planned
 

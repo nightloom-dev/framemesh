@@ -61,3 +61,12 @@ export const painted = (page: Page, testid: string) =>
     const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
     return d.some((v, i) => i % 4 !== 3 && v !== 0);
   });
+
+/**
+ * После сценария: упавший сценарий оставляет джоб на стенде — следующий встал бы за ним в очередь, а его атака
+ * досталась бы чужому джобу. Отменяем кнопкой Studio.
+ */
+export async function cancelLeftover(page: Page) {
+  const cancel = page.getByTestId('job-cancel');
+  if (await cancel.isEnabled().catch(() => false)) await cancel.click();
+}

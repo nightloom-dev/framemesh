@@ -1,6 +1,8 @@
 // AC-23: живой флоу в UI (SPEC §9.1, §6.2) — против стенда; заодно AC-28 на живом флоу (0 ошибок в Console).
 import { test, expect } from '@playwright/test';
-import { LIVE, NEEDS_STAND, collectErrors, frameStates, recordFrameStates, startJob, waitDone } from './live.ts';
+import { cancelLeftover, collectErrors, frameStates, LIVE, NEEDS_STAND, recordFrameStates, startJob, waitDone } from './live.ts';
+
+test.afterEach(({ page }) => cancelLeftover(page));
 
 /** Длительность MP4 в секундах из бокса mvhd: Chromium из Playwright не декодирует H.264, а размер файла ничего не доказывает. */
 function mp4Duration(file: Buffer): number {

@@ -1,6 +1,8 @@
 // AC-24: атаки и Pause в UI (SPEC §9.1, §5.4) — против стенда.
 import { test, expect } from '@playwright/test';
-import { LIVE, NEEDS_STAND, collectErrors, painted, startJob, waitDone } from './live.ts';
+import { cancelLeftover, collectErrors, LIVE, NEEDS_STAND, painted, startJob, waitDone } from './live.ts';
+
+test.afterEach(({ page }) => cancelLeftover(page));
 
 const ATTACKS = [
   { mode: 'wrong_key', reason: 'GCM_AUTH_FAIL' },
