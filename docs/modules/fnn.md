@@ -2,7 +2,7 @@
 
 - Владелец: unwinned (см. OWNERS)
 - Пути: packages/fnn/
-- Контракты: docs/architecture/contracts/protocol.md
+- Контракты: docs/architecture/contracts/protocol.md, docs/architecture/contracts/fnn-rpc.md
 - Связанные ADR: ADR-0003
 
 ## Назначение
