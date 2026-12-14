@@ -366,6 +366,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
             return refuse(429, 'too many requests, try again later');
           }
           const b = (await readJson(req)) as { worker?: unknown; mode?: unknown } | null;
+          if (closing) return refuse(503, 'server is shutting down'); // closing began while the body was read
           const worker = b?.worker ?? 'w2';
           if (!WORKERS.includes(worker as WorkerId)) refuse(400, 'worker must be w1, w2 or w3');
           if (!MODES.includes(b?.mode)) refuse(400, 'mode must be garbage, upscale, wrong_key or null');
