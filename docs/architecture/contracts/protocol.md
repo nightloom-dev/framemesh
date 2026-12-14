@@ -1,6 +1,6 @@
 # Контракт `@framemesh/protocol` v0
 
-ADR-0005, ADR-0009. Владелец — naezo; правка экспортов — ADR naezo + approve unwinned. Типы проводов —
+ADR-0005, ADR-0009, ADR-0015. Владелец — naezo; правка экспортов — ADR naezo + approve unwinned. Типы проводов —
 `packages/protocol/src/types.ts`, константы — `src/constants.ts` (они и есть контракт; здесь — сводка).
 
 ## Форматы (SPEC §4.7)
@@ -79,6 +79,19 @@ summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95
   декодирования кадра: кадр, который не декодируется или больше лимита, — `SSIM_FAIL` при любом эталоне.
 - Coordinator ловит свой баг раньше: проверяет `ref_png`/`tile_png`/`(x, y)` и пропорцию эталона при генерации
   refs, а при старте — что `CUSTOM_MAX_RES` не больше `MAX_FRAME_PIXELS`.
+
+## Константы (ADR-0015)
+
+Одно место правды; модули импортируют, а не повторяют литерал.
+
+| Экспорт | Значение |
+| --- | --- |
+| `WORKER_IDS` | `['w1', 'w2', 'w3']` |
+| `ROGUE_MODES` | `['wrong_key', 'garbage', 'upscale']` |
+| `JOB_ID_RE` | `/^[A-Za-z0-9_-]{1,64}$/` — id джоба и имя записи Replay |
+| `MAX_BLEND_BYTES` | `25 * 1024 * 1024` — предел размера загружаемого `.blend` |
+| `MAX_FRAME_SIDE` | `8192` — предел стороны кадра в `decodePng` (вместе с `MAX_FRAME_PIXELS`) |
+| `type ReplayIndex` | `{ default: string; outputs?: Record<string, ('mp4' \| 'zip')[]> }` — файл `/replay/index.json` |
 
 ## Запись Replay
 

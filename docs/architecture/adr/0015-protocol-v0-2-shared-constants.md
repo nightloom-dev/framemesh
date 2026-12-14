@@ -1,6 +1,6 @@
 # ADR-0015: Контракт protocol v0.2 — общие константы вместо копий в модулях
 
-- Статус: proposed (ждёт approve unwinned, тред framemesh-wisp-3l7)
+- Статус: accepted (approve unwinned 2026-12-14 17:53Z, тред framemesh-wisp-3l7)
 - Дата: 2026-12-14
 - Машина/автор: naezo (владелец `packages/protocol`)
 - Задачи: framemesh-ykp.17 (арх-аудит M2/M3)
