@@ -1,9 +1,8 @@
 // PNG-кодек без зависимостей и node:* (ADR-0005): без interlace, цвет 0/2/4/6, глубина 8/16.
-import { MAX_FRAME_PIXELS } from './constants.ts';
+import { MAX_FRAME_PIXELS, MAX_FRAME_SIDE } from './constants.ts';
 import type { RgbaImage } from './types.ts';
 
 const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
-const MAX_SIDE = 8192;
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 4: 2, 6: 4 };
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -63,7 +62,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     const body = png.subarray(p + 8, p + 8 + len);
     if (first && type !== 'IHDR') throw new Error(`png: first chunk is ${type}, not IHDR`);
     if (!CHUNKS.has(type)) throw new Error(`png: chunk ${type} not in the allowed list`);
-    if (crc32(png.subarray(p + 4, p + 8 + len)) !== dv.getUint32(p + 8 + len)) throw new Error(`png: CRC of chunk ${type}`);
+    if (crc32(png.subarray(p + 4, p + 8 + len)) !== dv.getUint32(p + 8 + len)) throw new Error(`png: CRC mismatch in chunk ${type}`);
     if (type === 'IHDR') {
       if (ihdr) throw new Error('png: second IHDR');
       ihdr = body;
@@ -86,7 +85,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   if (depth !== 8 && depth !== 16) throw new Error(`png: bit depth ${depth} not supported`);
   if (ihdr[10] !== 0 || ihdr[11] !== 0) throw new Error('png: compression/filter method is not 0');
   if (interlace !== 0) throw new Error('png: interlace not supported');
-  if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: size ${width}x${height}`);
+  if (!width || !height || width > MAX_FRAME_SIDE || height > MAX_FRAME_SIDE) throw new Error(`png: invalid size ${width}x${height}`);
   if (width * height > maxPixels) throw new Error(`png: ${width}x${height} exceeds the limit of ${maxPixels} pixels`);
 
   const bpp = ch * (depth! / 8);
@@ -120,7 +119,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
           v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
           break;
         }
-        default: throw new Error(`png: filter ${f}`);
+        default: throw new Error(`png: unknown filter type ${f}`);
       }
       rows[dst + i] = v & 255;
     }
@@ -156,8 +155,8 @@ function chunk(type: string, body: Uint8Array): Uint8Array {
 
 export async function encodePng(img: RgbaImage): Promise<Uint8Array> {
   const { width, height, data } = img;
-  const side = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE;
-  if (!side(width) || !side(height)) throw new Error(`png: size ${width}x${height}`);
+  const side = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_FRAME_SIDE;
+  if (!side(width) || !side(height)) throw new Error(`png: invalid size ${width}x${height}`);
   if (data.length !== width * height * 4) throw new Error('png: data does not match the size');
   const stride = width * 4;
   const raw = new Uint8Array(height * (1 + stride)); // байт фильтра 0 уже нулевой

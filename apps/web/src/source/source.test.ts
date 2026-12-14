@@ -1,7 +1,7 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveSource, type SocketLike } from './live.ts';
-import { createReplaySource, eventLines, fetchReplayIndex, indexOf } from './replay.ts';
+import { createReplaySource, eventLines, fetchReplayIndex, indexOf, type ReplayIndexResult } from './replay.ts';
 import type { SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
@@ -133,7 +133,7 @@ describe('replay', () => {
 
   it('outputs(): переданный index (его уже загрузила сессия) — второго запроса index.json нет', async () => {
     const fetch = fakeFetch({});
-    const index = Promise.resolve({ index: { default: 'r1', outputs: { r1: ['zip'] } } });
+    const index = Promise.resolve<ReplayIndexResult>({ index: { default: 'r1', outputs: { r1: ['zip'] } } });
     expect(await createReplaySource({ base, fetch, index }).outputs()).toEqual(['zip']);
     expect(fetch).not.toHaveBeenCalled();
   });

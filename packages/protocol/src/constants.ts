@@ -1,4 +1,4 @@
-import type { DemoSceneId, Resolution, Shannons, Thresholds } from './types.ts';
+import type { DemoSceneId, Resolution, RogueMode, Shannons, Thresholds, WorkerId } from './types.ts';
 
 export interface DemoScene {
   scene_id: DemoSceneId;
@@ -30,3 +30,12 @@ export const MAX_FRAME_PIXELS = 1920 * 1080;
 
 /** Пороги по умолчанию (SPEC §5.1); калибруются по записи (N11). Сервер может переопределить env. */
 export const DEFAULT_THRESHOLDS: Thresholds = { ssim_min: 0.75, tile_ssim_min: 0.95, laplace_ratio_min: 0.5 };
+
+export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
+export const ROGUE_MODES: readonly RogueMode[] = ['wrong_key', 'garbage', 'upscale'];
+/** id джоба и имя записи Replay (без флага g: .test не хранит состояние). */
+export const JOB_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** Потолок загружаемого .blend (SPEC). */
+export const MAX_BLEND_BYTES = 25 * 1024 * 1024;
+/** Потолок стороны кадра: PNG с большей стороной отклоняется по IHDR. */
+export const MAX_FRAME_SIDE = 8192;
