@@ -11,7 +11,12 @@ import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// key=jobId: локальное состояние (tx, status, err) пересоздаётся в том же рендере, что и смена джоба
 export function JobOutput() {
+  return <JobOutputBody key={useJobSession().jobId} />;
+}
+
+function JobOutputBody() {
   const { mode, view, network, jobId, run, anchor: savedAnchor } = useJobSession();
   const replay = mode === 'replay';
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
@@ -20,8 +25,7 @@ export function JobOutput() {
   const [status, setStatus] = useState<'pending' | 'committed' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
-  const jobRef = useRef(jobId);
-  jobRef.current = jobId;
+  const alive = useRef(false); // false после размонтирования (в т.ч. смены джоба): поздний ответ POST не стартует опрос
   const stopPoll = useRef<() => void>(() => {});
 
   const startPoll = (id: string) => {
@@ -29,14 +33,14 @@ export function JobOutput() {
     stopPoll.current = pollAnchor(id, (a) => setStatus(a.status), (e) => setErr(msg(e)));
   };
 
-  // смена джоба и размонтирование: стоп опроса, сброс anchor
+  // размонтирование (в том числе смена джоба по key): стоп опроса
   useEffect(() => {
-    setTx(null);
-    setStatus(null);
-    setErr(null);
-    setVideoFailed(false);
-    return () => stopPoll.current();
-  }, [jobId, replay]);
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      stopPoll.current();
+    };
+  }, []);
 
   // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
   useEffect(() => {
@@ -68,12 +72,12 @@ export function JobOutput() {
     setErr(null);
     try {
       const { tx_hash } = await postJson<AnchorResponse>(`/api/jobs/${encodeURIComponent(jobId)}/anchor`);
-      if (jobRef.current !== jobId) return;
+      if (!alive.current) return;
       setTx(tx_hash);
       setStatus('pending');
       startPoll(jobId);
     } catch (e) {
-      if (jobRef.current === jobId) setErr(msg(e));
+      if (alive.current) setErr(msg(e));
     }
   };
 
