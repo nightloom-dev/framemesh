@@ -77,6 +77,15 @@ describe('check store', () => {
     expect(src.refs).toHaveBeenCalledWith(0, a.payment_hash);
     expect(src.blob).toHaveBeenCalledTimes(1);
     expect(s.get(a.payment_hash!)?.error).toMatch(/refs/);
+    expect(s.get(a.payment_hash!)?.refs).toBeUndefined();
+  });
+
+  it('стор отдаёт refs вместе с результатом', async () => {
+    const s = createCheckStore();
+    const src = { ...mk(), refs: vi.fn(async () => fixtures.frameRefs) } as unknown as JobSource;
+    s.verify(src, 0, a);
+    await vi.waitFor(() => expect(s.get(a.payment_hash!)?.result ?? s.get(a.payment_hash!)?.error).toBeDefined());
+    expect(s.get(a.payment_hash!)?.refs).toEqual(fixtures.frameRefs);
     vi.useRealTimers();
   });
 });

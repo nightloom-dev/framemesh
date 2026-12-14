@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { decodePng, fromBase64, TILE_SIZE, type FrameRefs, type Hex, type RgbaImage } from '@framemesh/protocol';
+import { decodePng, fromBase64, TILE_SIZE, type FrameRefs, type RgbaImage } from '@framemesh/protocol';
+import { formatCkb, formatMetric as n } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
 import { cropRgba, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
 import './inspector.css';
-import { formatCkb, formatMetric as n } from '../format.ts';
-const refsCache = new Map<Hex, Promise<FrameRefs | null>>();
 
 function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; testid: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -21,22 +20,15 @@ function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; 
 }
 
 /** Эталонный тайл и кроп расшифрованного кадра в (x, y); только при TILE_FAIL. */
-function Tiles({ k, hash, png }: { k: number; hash: Hex; png: Uint8Array }) {
-  const { source } = useJobSession();
+function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   const [tiles, setTiles] = useState<{ ref: RgbaImage; crop: Uint8ClampedArray } | null>(null);
   useEffect(() => {
-    if (!source) return;
     let live = true;
-    let p = refsCache.get(hash);
-    if (!p) refsCache.set(hash, (p = source.refs(k, hash)));
-    // refs берём из source напрямую (verify-стор их не отдаёт); кэш на payment_hash в модуле
-    p.then(async (refs) => {
-      if (!refs) return;
-      const [ref, frame] = await Promise.all([decodePng(fromBase64(refs.tile_png)), decodePng(png)]);
-      if (live) setTiles({ ref, crop: cropRgba(frame, refs.x, refs.y, TILE_SIZE) });
-    }).catch(() => refsCache.delete(hash));
+    Promise.all([decodePng(fromBase64(refs.tile_png)), decodePng(png)])
+      .then(([ref, frame]) => live && setTiles({ ref, crop: cropRgba(frame, refs.x, refs.y, TILE_SIZE) }))
+      .catch(() => {});
     return () => void (live = false);
-  }, [source, k, hash, png]);
+  }, [refs, png]);
   return (
     <div className="tiles" data-testid="inspector-tiles">
       <figure><Canvas rgba={tiles?.ref ?? null} testid="tile-ref" /><figcaption>Reference tile</figcaption></figure>
@@ -94,9 +86,7 @@ export function Inspector() {
             <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
             <dt>Circuit breaker</dt><dd data-testid="inspector-cb">{a.cb ? `${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)` : '-'}</dd>
           </dl>
-          {r?.verdict === 'TILE_FAIL' && r.png && a.payment_hash && selectedK !== null && (
-            <Tiles k={selectedK} hash={a.payment_hash} png={r.png} />
-          )}
+          {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
         </>
       )}
     </section>
