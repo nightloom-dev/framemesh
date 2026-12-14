@@ -1,4 +1,5 @@
 import { JOB_ID_RE } from '@framemesh/protocol';
+import { HttpError } from './api.ts';
 
 export type Mode = 'live' | 'replay';
 
@@ -38,6 +39,11 @@ export function metaFor<T extends { jobId: string | null }>(meta: T | null, jobI
 
 /** what: `recording name` (?run=) или `job id` (?job=) */
 export const badIdMessage = (what: 'recording name' | 'job id', name: string) => `Invalid ${what} "${name}": use letters, digits, - and _ (up to 64 characters)`;
+
+export const jobNotFoundMessage = 'Job not found: it may have been forgotten after a stand restart. Start a new job.';
+
+/** Ответ coordinator-а «такого джоба нет» (404 на GET /api/jobs/:id); обрыв, таймаут, 5xx — не он: там повтор и offline-значок как раньше. */
+export const isJobNotFound = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 export const replayBase = (run: string) => `/replay/${encodeURIComponent(run)}`;
 

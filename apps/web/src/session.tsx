@@ -5,7 +5,7 @@ import { createLiveSource, type SocketLike } from './source/live.ts';
 import { createReplaySource, fetchReplayIndex, indexOf } from './source/replay.ts';
 import type { JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { badIdMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { badIdMessage, isJobNotFound, jobNotFoundMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -91,7 +91,12 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
         // нет JobInfo (старый coordinator, сбой) — число кадров вычислится по событиям
         getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`).then(
           (i) => !cancelled && i && setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
-          () => {},
+          (e) => {
+            // джоба нет (coordinator перезапущен): WS получает 404 и переподключался бы вечно — закрываем, пользователь выбирает сцену
+            if (cancelled || !isJobNotFound(e)) return;
+            unsub();
+            setError(jobNotFoundMessage);
+          },
         );
       }
       else {

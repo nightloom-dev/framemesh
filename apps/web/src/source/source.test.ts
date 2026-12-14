@@ -233,6 +233,15 @@ describe('live', () => {
     expect(socks).toHaveLength(2);
   });
 
+  it('отписка при ожидающем переподключении (джоба не найдена): новых сокетов нет', () => {
+    const { src, socks } = setup();
+    const unsub = src.subscribe(() => {});
+    socks[0]!.onclose!();
+    unsub();
+    vi.advanceTimersByTime(60_000);
+    expect(socks).toHaveLength(1);
+  });
+
   it('битое сообщение — в onError, не роняет поток', () => {
     const { src, socks } = setup();
     const onError = vi.fn();
