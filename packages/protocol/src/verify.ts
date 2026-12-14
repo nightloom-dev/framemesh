@@ -12,7 +12,7 @@ async function refGray(png: Uint8Array, what: string): Promise<Gray> {
   try {
     return toGray(await decodePng(png));
   } catch (e) {
-    throw new Error(`verifyFrame: ${what} не декодируется`, { cause: e });
+    throw new Error(`verifyFrame: ${what} cannot be decoded`, { cause: e });
   }
 }
 
@@ -38,9 +38,9 @@ export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
 
   const ref = await refGray(input.ref_png, 'ref_png');
   const tile = await refGray(input.tile_png, 'tile_png');
-  if (tile.width !== TILE_SIZE || tile.height !== TILE_SIZE) throw new Error(`verifyFrame: тайл ${tile.width}x${tile.height}, нужен ${TILE_SIZE}x${TILE_SIZE}`);
-  if (ref.width !== REF_WIDTH) throw new Error(`verifyFrame: ширина эталона ${ref.width}, нужна ${REF_WIDTH}`);
-  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) throw new Error(`verifyFrame: x,y = ${x},${y}, нужны целые ≥ 0`);
+  if (tile.width !== TILE_SIZE || tile.height !== TILE_SIZE) throw new Error(`verifyFrame: tile is ${tile.width}x${tile.height}, expected ${TILE_SIZE}x${TILE_SIZE}`);
+  if (ref.width !== REF_WIDTH) throw new Error(`verifyFrame: reference width is ${ref.width}, expected ${REF_WIDTH}`);
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) throw new Error(`verifyFrame: x,y = ${x},${y}, expected integers >= 0`);
 
   if (ref.width > frame.width || ref.height > frame.height) {
     return done({ verdict: 'SSIM_FAIL', ...none, ssim: 0, png });

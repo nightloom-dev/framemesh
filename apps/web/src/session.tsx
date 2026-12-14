@@ -136,6 +136,6 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
 
 export function useJobSession(): JobSession {
   const s = useContext(Ctx);
-  if (!s) throw new Error('useJobSession вне JobSessionProvider');
+  if (!s) throw new Error('useJobSession outside JobSessionProvider');
   return s;
 }

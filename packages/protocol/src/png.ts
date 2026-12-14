@@ -31,7 +31,7 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
     total += value.length;
     if (total > max) {
       await r.cancel().catch(() => {});
-      throw new Error(`png: данные длиннее ожидаемых ${max} байт`);
+      throw new Error(`png: data longer than the expected ${max} bytes`);
     }
     parts.push(value);
   }
@@ -50,44 +50,44 @@ const CHUNKS = new Set('IHDR IDAT IEND'.split(' '));
 
 export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: нет сигнатуры');
+  if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: no signature');
   let ihdr: Uint8Array | null = null;
   let iend = false;
   const idat: Uint8Array[] = [];
   for (let p = 8, first = true; p < png.length; first = false) {
-    if (iend) throw new Error('png: данные после IEND');
-    if (p + 8 > png.length) throw new Error('png: чанк обрезан');
+    if (iend) throw new Error('png: data after IEND');
+    if (p + 8 > png.length) throw new Error('png: chunk truncated');
     const len = dv.getUint32(p);
     const type = String.fromCharCode(png[p + 4]!, png[p + 5]!, png[p + 6]!, png[p + 7]!);
-    if (p + 12 + len > png.length) throw new Error(`png: чанк ${type} обрезан`);
+    if (p + 12 + len > png.length) throw new Error(`png: chunk ${type} truncated`);
     const body = png.subarray(p + 8, p + 8 + len);
-    if (first && type !== 'IHDR') throw new Error(`png: первый чанк ${type}, а не IHDR`);
-    if (!CHUNKS.has(type)) throw new Error(`png: чанк ${type} не из списка`);
-    if (crc32(png.subarray(p + 4, p + 8 + len)) !== dv.getUint32(p + 8 + len)) throw new Error(`png: CRC чанка ${type}`);
+    if (first && type !== 'IHDR') throw new Error(`png: first chunk is ${type}, not IHDR`);
+    if (!CHUNKS.has(type)) throw new Error(`png: chunk ${type} not in the allowed list`);
+    if (crc32(png.subarray(p + 4, p + 8 + len)) !== dv.getUint32(p + 8 + len)) throw new Error(`png: CRC of chunk ${type}`);
     if (type === 'IHDR') {
-      if (ihdr) throw new Error('png: второй IHDR');
+      if (ihdr) throw new Error('png: second IHDR');
       ihdr = body;
     } else if (type === 'IDAT') {
-      idat.push(body); // IDAT идут подряд: любой чанк между ними — второй IHDR, данные после IEND или чанк не из списка — бросает выше
+      idat.push(body); // IDAT идут подряд: любой чанк между ними — second IHDR, data after IEND или чанк не из списка — бросает выше
     } else {
-      if (len) throw new Error('png: IEND не пустой');
+      if (len) throw new Error('png: IEND is not empty');
       iend = true;
     }
     p += 12 + len;
   }
-  if (!ihdr || ihdr.length !== 13) throw new Error('png: нет IHDR');
-  if (!iend) throw new Error('png: нет IEND');
-  if (!idat.length) throw new Error('png: нет IDAT');
+  if (!ihdr || ihdr.length !== 13) throw new Error('png: no IHDR');
+  if (!iend) throw new Error('png: no IEND');
+  if (!idat.length) throw new Error('png: no IDAT');
   const width = dv.getUint32(ihdr.byteOffset - png.byteOffset);
   const height = dv.getUint32(ihdr.byteOffset - png.byteOffset + 4);
   const depth = ihdr[8], color = ihdr[9], interlace = ihdr[12];
   const ch = CHANNELS[color!];
-  if (!ch) throw new Error(`png: цвет ${color} не поддержан`);
-  if (depth !== 8 && depth !== 16) throw new Error(`png: глубина ${depth} не поддержана`);
-  if (ihdr[10] !== 0 || ihdr[11] !== 0) throw new Error('png: метод сжатия/фильтра не 0');
-  if (interlace !== 0) throw new Error('png: interlace не поддержан');
-  if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: размер ${width}x${height}`);
-  if (width * height > maxPixels) throw new Error(`png: ${width}x${height} больше лимита ${maxPixels} пикселей`);
+  if (!ch) throw new Error(`png: color type ${color} not supported`);
+  if (depth !== 8 && depth !== 16) throw new Error(`png: bit depth ${depth} not supported`);
+  if (ihdr[10] !== 0 || ihdr[11] !== 0) throw new Error('png: compression/filter method is not 0');
+  if (interlace !== 0) throw new Error('png: interlace not supported');
+  if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: size ${width}x${height}`);
+  if (width * height > maxPixels) throw new Error(`png: ${width}x${height} exceeds the limit of ${maxPixels} pixels`);
 
   const bpp = ch * (depth! / 8);
   const stride = width * bpp;
@@ -95,9 +95,9 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
   idat.reduce((o, c) => (joined.set(c, o), o + c.length), 0);
   const raw = await pipe(new DecompressionStream('deflate'), joined, expected).catch((e) => {
-    throw new Error(`png: IDAT не распакован: ${e instanceof Error ? e.message : e}`);
+    throw new Error(`png: IDAT cannot be inflated: ${e instanceof Error ? e.message : e}`);
   });
-  if (raw.length !== expected) throw new Error('png: IDAT короче ожидаемого');
+  if (raw.length !== expected) throw new Error('png: IDAT shorter than expected');
 
   const rows = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
@@ -120,7 +120,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
           v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
           break;
         }
-        default: throw new Error(`png: фильтр ${f}`);
+        default: throw new Error(`png: filter ${f}`);
       }
       rows[dst + i] = v & 255;
     }
@@ -133,7 +133,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     const o = n * 4;
     // прозрачность отклоняем: Studio рисует альфу на чёрном, ffmpeg (yuv420p) её отбрасывает — одной яркости на оба показа нет
     // 16 бит: полный отсчёт альфы (оба байта) должен быть 65535
-    if (ch === 2 || ch === 4) for (let j = 0; j < step; j++) if (rows[s + (ch - 1) * step + j] !== 255) throw new Error('png: прозрачность не принимается');
+    if (ch === 2 || ch === 4) for (let j = 0; j < step; j++) if (rows[s + (ch - 1) * step + j] !== 255) throw new Error('png: transparency not accepted');
     const r = rows[s]!;
     const gy = ch < 3; // серый (0/4): G и B = первый канал
     data[o] = r;
@@ -157,8 +157,8 @@ function chunk(type: string, body: Uint8Array): Uint8Array {
 export async function encodePng(img: RgbaImage): Promise<Uint8Array> {
   const { width, height, data } = img;
   const side = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE;
-  if (!side(width) || !side(height)) throw new Error(`png: размер ${width}x${height}`);
-  if (data.length !== width * height * 4) throw new Error('png: data не соответствует размеру');
+  if (!side(width) || !side(height)) throw new Error(`png: size ${width}x${height}`);
+  if (data.length !== width * height * 4) throw new Error('png: data does not match the size');
   const stride = width * 4;
   const raw = new Uint8Array(height * (1 + stride)); // байт фильтра 0 уже нулевой
   for (let y = 0; y < height; y++) raw.set(data.subarray(y * stride, (y + 1) * stride), y * (1 + stride) + 1);
