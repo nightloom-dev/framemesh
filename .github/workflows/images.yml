@@ -49,5 +49,7 @@ jobs:
             curl -fsS http://localhost:8088/guide | grep -q 'id="root"'
             curl -fsS http://localhost:8088/replay/index.json | grep -q '"default"'
             curl -fsS http://localhost:8088/framemesh_addon.py | grep -q 'bl_info'
-            docker logs web 2>&1 | tail -5
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/replay/none/manifest.json)" = 404
+            docker logs web 2>&1 | tail -20
+            if docker logs web 2>&1 | grep -q '"level":"error"'; then echo "the web server logged errors"; exit 1; fi
           fi

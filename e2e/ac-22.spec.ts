@@ -27,6 +27,7 @@ test('blob — шифротекст, refs только после оплаты, 
 
   await page.goto(`/?job=${FAKE_JOB}`);
   await waitJobDone(page);
+  await expect(page.getByTestId('job-progress')).toHaveAttribute('data-total', String(fake.manifest.frames));
 
   // 1. всё, что отдали как кадр, — шифротекст
   expect(blobs.size).toBeGreaterThan(0);
