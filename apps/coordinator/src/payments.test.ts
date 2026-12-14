@@ -36,6 +36,7 @@ function topology(opts: { autoSettle?: boolean; hubLiquidity?: number } = {}) {
   fake.addChannel('artist', 'hub', { a: 10_000_000, b: 0 });
   for (const w of W) fake.addChannel('hub', w, { a: opts.hubLiquidity ?? 10_000_000, b: 0 });
   const ids = Object.fromEntries(W.map((w) => [w, fake.nodeId(w)])) as Record<WorkerId, Hex>;
+  nodeIds = ids;
   return { fake, artist, nodes, ids };
 }
 
@@ -92,8 +93,9 @@ async function invoice(node: Fnn, o: { k?: number; amount?: number; description?
   });
   return { key, inv };
 }
+let nodeIds: Record<WorkerId, Hex>; // of the latest topology()
 const draft = (w: WorkerId, invoice: string, k = 0) => ({
-  job_id: JOB, k, worker: w, price: PRICE, invoice, nonce: NONCE, aad: encodeAad(JOB, k, `${w}-node`),
+  job_id: JOB, k, worker: w, price: PRICE, invoice, nonce: NONCE, aad: encodeAad(JOB, k, nodeIds[w]),
 });
 const attemptOf = (w: WorkerId, inv: { invoice_address: string; payment_hash: Hex }, k = 0): Attempt => ({
   ...draft(w, inv.invoice_address, k), payment_hash: inv.payment_hash,
@@ -120,6 +122,18 @@ describe('check: SPEC 4.4 step 1', () => {
   /** the real node's answer with one field changed */
   const tweak = (t: ReturnType<typeof topology>, patch: object): Fnn => over(t.artist, {
     parse_invoice: async (s: string) => ({ ...(await t.artist.parse_invoice(s)), ...patch }),
+  });
+
+  it('refuses an aad that is not <job_id>:<k>:<worker node id>, before the node is asked anything', async () => {
+    const t = topology();
+    const { agent, calls } = agentOn(t);
+    const { inv } = await invoice(t.nodes.w1);
+    const good = draft('w1', inv.invoice_address);
+    for (const aad of [encodeAad(JOB, 1, t.ids.w1), encodeAad('x', 0, t.ids.w1), encodeAad(JOB, 0, t.ids.w2), '']) {
+      expect(await agent.check({ ...good, aad })).toEqual({ ok: false });
+    }
+    expect(calls).not.toContain('parse_invoice');
+    expect(await agent.check(good)).toMatchObject({ ok: true });
   });
 
   it('refuses an amount that is not the frame price', async () => {
@@ -698,7 +712,7 @@ describe('verify: the contract decides', () => {
   const KEY = `0x${'11'.repeat(32)}` as Hex;
   async function verifyWith(v: (typeof vectors)[number], over: { refs?: FrameRefs; key?: Hex; encryptedWith?: Hex; blob?: false } = {}) {
     const t = topology();
-    const aad = encodeAad(JOB, 0, 'w1-node');
+    const aad = encodeAad(JOB, 0, nodeIds.w1);
     const { ct } = await encryptFrame(file(v.frame), aad, { key: over.encryptedWith ?? KEY, nonce: NONCE });
     const hash = await sha256(hexToBytes(KEY));
     const blobs: BlobStore = { get: async () => (over.blob === false ? undefined : ct) };
@@ -746,8 +760,11 @@ describe('secrecy of the frame key', () => {
     agent?: Partial<PaymentAgentOptions>;
     /** run exactly this many minutes of fake time instead of until the job ends */
     minutes?: number;
+    /** the aad the FIRST assigned worker announces instead of the right one (later assignments are honest) */
+    badAad?: (job_id: string, k: number, node_id: Hex) => string;
   }) {
     const t = topology(o.topo);
+    let first = true;
     const keys: Hex[] = [];
     const assigns: number[] = [];
     const blobs = new Map<string, Uint8Array>();
@@ -774,7 +791,8 @@ describe('secrecy of the frame key', () => {
           if (msg.type !== 'assign') return;
           assigns.push(msg.k);
           setTimeout(async () => {
-            const aad = encodeAad(msg.job_id, msg.k, t.ids[w]);
+            const aad = first && o.badAad ? o.badAad(msg.job_id, msg.k, t.ids[w]) : encodeAad(msg.job_id, msg.k, t.ids[w]);
+            first = false;
             const { key, nonce, ct } = await encryptFrame(file(honest.frame), aad);
             keys.push(key);
             const { inv } = await invoice(t.nodes[w], { key, k: msg.k, amount: o.amount });
@@ -826,6 +844,35 @@ describe('secrecy of the frame key', () => {
     expect(r.events.some((e) => e.type === 'frame_paid')).toBe(false);
     expectNoLeak(r);
     expect(r.t.fake.sessions.size).toBe(0);
+  });
+  describe('R-19: the aad of frame_ready is <job_id>:<k>:<worker node id>', () => {
+    const cases: [string, (job: string, k: number, node: Hex) => string][] = [
+      ['another frame of the job', (j, k, n) => encodeAad(j, k + 1, n)],
+      ['another job id', (_j, k, n) => encodeAad('other-job', k, n)],
+      ['another node id', (j, k) => encodeAad(j, k, `0x02${'ee'.repeat(32)}`)],
+    ];
+    for (const [name, badAad] of cases) {
+      it(`${name}: refused as a bad invoice, nothing paid or announced, the frame is done by another worker`, async () => {
+        const r = await run({ badAad });
+        const bans = r.events.filter((e) => e.type === 'circuit_breaker');
+        expect(bans).toMatchObject([{ reason: 'INVOICE_FAIL', loss: 0 }]);
+        expect(r.logs.join('\n')).toContain('aad is not');
+        expect(r.assigns).toHaveLength(2);
+        expect(r.events.filter((e) => e.type === 'frame_encrypted')).toHaveLength(1);
+        expect(r.events.filter((e) => e.type === 'frame_paid')).toHaveLength(1);
+        expect(r.t.fake.sessions.size).toBe(1);
+        expect(r.c.info(JOB)).toMatchObject({ status: 'done', verified: 1 });
+        const enc = r.events.find((e) => e.type === 'frame_encrypted') as { worker: WorkerId; aad: string };
+        expect(enc.aad).toBe(encodeAad(JOB, 0, r.t.ids[enc.worker]));
+        expectNoLeak(r);
+      });
+    }
+    it('the honest path is unchanged: no ban, one assign', async () => {
+      const r = await run({});
+      expect(r.events.some((e) => e.type === 'circuit_breaker')).toBe(false);
+      expect(r.assigns).toEqual([0]);
+      expect(r.c.info(JOB)).toMatchObject({ status: 'done', verified: 1 });
+    });
   });
   it('payment refused by the node (no liquidity): retry, re-queue, no ban', async () => {
     const r = await run({ topo: { hubLiquidity: 1_000 } });

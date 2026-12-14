@@ -2,7 +2,7 @@
 // (SPEC 4.4 and 4.5, docs/modules/coordinator-payments.md). It talks only through the typed `Fnn` client.
 import { FnnDuplicateAttrError, FnnRangeError, FnnRpcError, paidPreimage, readNodeId } from '@framemesh/fnn';
 import type { Fnn, Payment } from '@framemesh/fnn';
-import { fromBase64, invoiceDescription, verifyFrame } from '@framemesh/protocol';
+import { encodeAad, fromBase64, invoiceDescription, verifyFrame } from '@framemesh/protocol';
 import type { FrameRefs, Hex, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 import type { Attempt, AttemptDraft, PayOutcome, Payments } from './core.ts';
 
@@ -139,6 +139,9 @@ export function createPaymentAgent(o: PaymentAgentOptions): PaymentAgent {
       return { ok: false } as const;
     };
     if (d.invoice.length > MAX_INVOICE_CHARS) return refuse('invoice string too long');
+    // R-19: the ciphertext is bound to this job, this frame and this worker's node; nothing is parsed or paid otherwise
+    const node = nodes.get(d.worker);
+    if (node === undefined || d.aad !== encodeAad(d.job_id, d.k, node)) return refuse('aad is not <job_id>:<k>:<worker node id>');
     let inv;
     try {
       inv = await fnn.parse_invoice(d.invoice);
