@@ -33,7 +33,7 @@ const withMeta = (png: Uint8Array, extra: Uint8Array[]): Uint8Array => {
 
 describe('stripPng', () => {
   it('drops text, time, software and exif chunks and keeps the pixels identical', async () => {
-    const data = new Uint8ClampedArray(16 * 8 * 4).map((_, i) => (i * 7) % 256);
+    const data = new Uint8ClampedArray(16 * 8 * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 7) % 256));
     const clean = await encodePng({ width: 16, height: 8, data });
     const dirty = withMeta(clean, [
       chunk('tEXt', text('Software\0Blender 4.5.17')),

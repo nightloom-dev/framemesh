@@ -12,7 +12,7 @@ import type { BlenderRendererOptions } from './blender.ts';
 import type { RenderRequest } from './renderer.ts';
 
 const req: RenderRequest = { job_id: 'job-1', k: 4, seed_k: 104, spp: 12, res: { width: 8, height: 6 }, scene: 'neon-fiber-crystal' };
-const png = (w: number, h: number): Promise<Uint8Array> => encodePng({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) });
+const png = (w: number, h: number): Promise<Uint8Array> => encodePng({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200).map((v, i) => (i % 4 === 3 ? 255 : v)) });
 const ctl = () => new AbortController();
 
 let root: string;
