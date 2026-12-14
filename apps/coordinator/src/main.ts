@@ -66,6 +66,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     references,
     refs: references,
     jobCreated: (id, spec) => jobSpecs.set(id, spec),
+    jobEnded: (id) => references.abort(id),
     jobForgotten: (id) => (references.forget(id), jobSpecs.delete(id)),
     blobs,
     tokens: cfg.tokens,

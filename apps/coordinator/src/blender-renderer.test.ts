@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodePng } from '@framemesh/protocol';
+import { createReferences } from './refs.ts';
 import { createBlenderRenderer } from './blender-renderer.ts';
 import type { RenderRequest } from './refs.ts';
 
@@ -17,6 +18,8 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'fm-adapter-'));
   png = await encodePng({ width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200) });
   writeFileSync(join(dir, 'ok.png'), png);
+  writeFileSync(join(dir, 'ref.png'), await encodePng({ width: 128, height: 72, data: Uint8ClampedArray.from({ length: 128 * 72 * 4 }, (_, i) => (i * 7919) % 251) }));
+  writeFileSync(join(dir, 'tile.png'), await encodePng({ width: 64, height: 64, data: new Uint8ClampedArray(64 * 64 * 4).fill(90) }));
   entry = join(dir, 'entry.ts');
   writeFileSync(
     entry,
@@ -32,6 +35,7 @@ log('env ' + JSON.stringify(Object.keys(process.env).sort()));
 log('input ' + input);
 switch (req.scene) {
   case 'ok': ok(); break;
+  case 'honest': process.stdout.write(readFileSync(dir + (req.border ? '/tile.png' : '/ref.png'))); break;
   case 'fail': process.stderr.write('render failed\\n'); process.exit(4);
   case 'garbage': process.stdout.write('not a png'); break;
   case 'big': process.on('SIGTERM', () => { log('term'); process.exit(6); }); setInterval(() => {}, 1000); log('ready'); process.stdout.write(Buffer.alloc(200000, 1)); break;
@@ -146,6 +150,55 @@ describe('createBlenderRenderer', () => {
     await expect(r.render(req('ok'))).rejects.toThrow('render queue full');
     expect(await Promise.all([running, q1, q2])).toHaveLength(3);
     expect(await r.render(req('ok'))).toBeInstanceOf(Uint8Array); // room again
+  });
+
+  it('a queued render whose signal is aborted leaves the queue at once and frees its place under the cap', async () => {
+    fresh();
+    const r = make({ maxQueued: 1 });
+    const running = r.render(req('slow'));
+    const ac = new AbortController();
+    const queued = r.render(req('ok'), ac.signal).catch((e: Error) => e);
+    await expect(r.render(req('ok'))).rejects.toThrow('render queue full');
+    ac.abort();
+    expect(((await queued) as Error).message).toBe('render cancelled'); // while the first is still running
+    const again = r.render(req('ok')); // room again
+    expect(await Promise.all([running, again])).toHaveLength(2);
+    expect(events().filter((l) => l.startsWith('start '))).toEqual(['start slow args=2', 'start ok args=2']); // the aborted one never started
+  });
+
+  it('create and cancel 100 jobs: their queued renders are gone and an honest job still prepares', async () => {
+    fresh();
+    const r = make({ maxQueued: 4 });
+    const specs = new Map<string, { scene: 'neon-fiber-crystal'; spp: number; res: { width: number; height: number }; seed: number }>();
+    const refs = createReferences({ renderer: r, jobs: (id) => specs.get(id) });
+    const res = { width: 128, height: 72 };
+    const quiet: Promise<unknown>[] = [];
+    for (let i = 0; i < 100; i++) {
+      specs.set(`c${i}`, { scene: 'slow' as 'neon-fiber-crystal', spp: 4, res, seed: 1 });
+      quiet.push(refs.prepare(`c${i}`, 0)); // renders at once, the first one runs, the rest queue
+      refs.abort(`c${i}`);
+    }
+    await Promise.all(quiet); // every aborted preparation returns quietly (no rejection)
+    specs.set('honest', { scene: 'honest' as 'neon-fiber-crystal', spp: 4, res, seed: 1 });
+    await refs.prepare('honest', 0);
+    expect((await refs.get('honest', 0)).k).toBe(0);
+    expect(events().filter((l) => l.startsWith('start slow')).length).toBeLessThanOrEqual(2);
+  }, 20_000);
+
+  it('an abort between the reference render and the tile render ends the preparation without a tile render', async () => {
+    fresh();
+    let renders = 0;
+    const refs = createReferences({
+      jobs: () => ({ scene: 'neon-fiber-crystal', spp: 4, res: { width: 128, height: 72 }, seed: 1 }),
+      renderer: { render: async (rq) => (++renders, rq.border ? png : new Uint8Array(readFileSync(join(dir, 'ref.png')))) },
+    });
+    const p = refs.prepare('j', 0);
+    refs.abort('j'); // the reference render is in flight
+    await p;
+    expect(renders).toBe(1);
+    await expect(refs.get('j', 0)).rejects.toThrow();
+    await refs.prepare('j', 0); // a later request for the ended job renders nothing
+    expect(renders).toBe(1);
   });
 
   it('a failed render does not block the queue', async () => {

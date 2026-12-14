@@ -58,6 +58,8 @@ export interface ApiOptions {
   clock?: { now(): number };
   /** called with the spec of every job just before the engine gets it (the references need scene, spp, res and seed) */
   jobCreated?: (job_id: string, spec: RefsJob) => void;
+  /** called when the job is cancelled or has ended (done, failed): its renders may stop; its prepared references stay readable until `jobForgotten` */
+  jobEnded?: (job_id: string) => void;
   /** called once, `refsKeepMs` after the job ended: the references of the job may be dropped (the server drops its own copies at the same time) */
   jobForgotten?: (job_id: string) => void;
   /** default 10 min: payments in flight and the browser's last reads of an ended job still need its references */
@@ -467,6 +469,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
       } else if (e.type === 'job_state' && FINAL.includes(e.status)) {
         // nothing of an ended job stays pinned or waits for a frame_ready; paid blobs stay readable, evictable
         o.blobs.finish(job_id);
+        o.jobEnded?.(job_id);
         const t = setTimeout(() => {
           forgetTimers.delete(t);
           for (const [hash, p] of paidRefs) {
