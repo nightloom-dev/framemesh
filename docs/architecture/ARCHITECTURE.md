@@ -27,7 +27,7 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 ## Границы и контракты
 
 - Пакеты общаются только через точки входа `@framemesh/<пакет>`; apps друг друга не импортируют
-  (INV-6…INV-12, dependency-cruiser; проверку гонять в каталоге со своим `npm ci` — ADR-0011).
+  (INV-6…INV-13, dependency-cruiser; проверку гонять в каталоге со своим `npm ci` — ADR-0011).
 - `@framemesh/protocol` — контракт всех сторон (`contracts/protocol.md`, ADR-0005), лист графа, без Node API.
 - `@framemesh/fnn` — только сервер: coordinator, worker, скрипты infra; web его не импортирует.
 - `ws` и `@ckb-ccc/ccc` — только `apps/coordinator` (ADR-0004); `@ckb-ccc/ccc` импортирует один файл `src/l1/ccc-client.ts`.
@@ -82,5 +82,6 @@ Replay: coordinator пишет `replays/<run>/` (формат — `contracts/pro
 См. `adr/`: 0002 — тулчейн; 0003 — монорепо и границы; 0004 — `ws` и `@ckb-ccc/ccc` у unwinned; 0005 —
 контракт protocol v0; 0006 — coordinator рендерит эталоны, запуская вход командной строки `apps/worker`
 дочерним процессом (без импорта между apps); 0007 — стек web; 0009 — protocol v0.1 (необязательные поля,
-строгий `decodePng`, INV-9 на фикстуры и фейки); 0011 — проверка границ не слепнет (INV-12, `test/` в INV-9).
-Номеров 0008 и 0010 нет.
+строгий `decodePng`, INV-9 на фикстуры и фейки); 0011 — проверка границ не слепнет (INV-12, `test/` в INV-9);
+0013 — двойники в `apps/*` под INV-9, внешний пакет только из своего манифеста (INV-13).
+Номеров 0008, 0010 и 0012 нет.

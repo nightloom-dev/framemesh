@@ -63,6 +63,7 @@
   (AC-5, AC-6, AC-19, AC-20 — тесты coordinator и worker). AC-14 (Stake Cells) — свидетельство со стенда в
   framemesh-920.25: адреса воркеров наружу не публикуются.
 - Новые допущения: A-10 (ключ coordinator файлом)
+- Отчёт арх-аудита: общий с M3, см. ниже.
 
 ## M3: Replay, /guide, add-on, метрики, ребаланс, вёрстка — status: active (код-фриз 17.12 20:00Z)
 
@@ -81,3 +82,14 @@
   `npm run metrics`; запись для Replay из прогона — `npm run export-replay -- <run>`; без стенда —
   `npx playwright test` (AC-26…AC-29) и `scripts/verify` на чистом clone (AC-31).
 - Новые допущения: —
+- Отчёт арх-аудита M2 и M3 (naezo, 14.12, база 8cc7cb8): границы соблюдены (`npm run arch`, 216 модулей;
+  INV-3, INV-6, INV-9…INV-11 проверены запрещёнными импортами в копии — краснеют). Контракты совпадают с
+  кодом в обе стороны: 12 HTTP-маршрутов и 2 WS coordinator, сообщения coordinator↔worker, поля ADR-0009,
+  экспорты protocol; зависимости в пределах `deps.allow`; `.env.example` покрывает код; ключей в репо нет.
+  Расхождения: тест AC-32 не видел переменные, читаемые через помощники конфигов (framemesh-ykp.15 — закрыто
+  этим же PR); в запись Replay никто не кладёт `output.mp4`/`output.zip` (framemesh-ykp.16, unwinned);
+  фейк в `apps/*/src` был доступен проду, а внешний пакет — чужому workspace (ADR-0013: INV-9 шире, новый
+  INV-13); литералы контракта продублированы между модулями — список воркеров, шаблон `job_id`, режимы
+  rogue, предел размера `.blend`, тип индекса Replay (framemesh-ykp.17, решение о protocol v0.2). Открыты с
+  M1: framemesh-920.61, framemesh-920.62. Документы обновлены: ARCHITECTURE.md (модули, потоки «своя сцена»
+  и «финал и anchor», ADR-0011/0013), `docs/modules/web.md`.
