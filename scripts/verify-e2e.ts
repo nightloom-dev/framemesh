@@ -395,7 +395,7 @@ test('AC-13 anchor на L1', { skip: skip || (CKB_RPC ? false : 'CKB_RPC_URL н�
   };
 
   const a = await anchored(10);
-  if (!a) return t.diagnostic('L1 на стенде выключен (503): anchor не проверяется');
+  if (!a) return t.skip('L1 на стенде выключен (503): anchor не проверяется');
   const b = (await anchored(3))!;
   assert.deepEqual(b.cell.type, a.cell.type, 'Type ID Reputation Cell сменился');
   assert.ok(
