@@ -10,26 +10,30 @@ export interface ReplayOptions {
   /** множитель скорости, по умолчанию 1 */
   speed?: number;
   /** уже начатая загрузка /replay/index.json (сессия берёт из неё default); без неё источник загрузит сам */
-  index?: Promise<ReplayIndex | null>;
+  index?: Promise<ReplayIndexResult>;
 }
 
+/** Файл /replay/index.json (контракт protocol.md). */
 export interface ReplayIndex {
   default?: unknown;
   /** какие файлы результата есть у записи: { "<run>": ["mp4", "zip"] } */
   outputs?: Record<string, unknown>;
-  /** только у результата сбоя загрузки (сеть, 5xx, не JSON); у отсутствующего индекса (404, html) — null */
-  error?: string;
 }
 
-/** /replay/index.json; null — индекса нет (404, html-заглушка), `{ error }` — не удалось загрузить (сеть, 5xx, не JSON). */
-export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndex | null> =>
+/** Исход загрузки индекса: `{ index }`, `{ error }` (сеть, не-ok кроме 404, не JSON) или null — индекса нет (404, html-заглушка при 200). */
+export type ReplayIndexResult = { index: ReplayIndex | null } | { error: string } | null;
+
+export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndexResult> =>
   fetch('/replay/index.json')
-    .then(async (res) => {
-      if (res.status === 404 || res.headers.get('content-type')?.includes('text/html')) return null;
+    .then(async (res): Promise<ReplayIndexResult> => {
+      if (res.status === 404 || (res.ok && res.headers.get('content-type')?.includes('text/html'))) return null;
       if (!res.ok) return { error: `/replay/index.json: HTTP ${res.status}` };
-      return (await res.json()) as ReplayIndex | null;
+      return { index: (await res.json()) as ReplayIndex | null };
     })
-    .catch((e: unknown): ReplayIndex => ({ error: e instanceof Error ? e.message : String(e) }));
+    .catch((e: unknown): ReplayIndexResult => ({ error: e instanceof Error ? e.message : String(e) }));
+
+/** Индекс из исхода загрузки; null — нет или не загрузился. */
+export const indexOf = (r: ReplayIndexResult): ReplayIndex | null => (r && 'index' in r ? r.index : null);
 
 export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
   // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
@@ -52,7 +56,7 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
   const manifest = () => (manifestP ??= text('manifest.json').then((s) => parse<ReplayManifest>(s)));
   // какие файлы результата есть у записи: index.outputs[<run>] (HEAD по output.* на настоящем сервере даёт 404 в Console)
   const outputs = async () => {
-    const list = (await (index ??= fetchReplayIndex(fetch)))?.outputs?.[decodeURIComponent(base.slice(base.lastIndexOf('/') + 1))];
+    const list = indexOf(await (index ??= fetchReplayIndex(fetch)))?.outputs?.[decodeURIComponent(base.slice(base.lastIndexOf('/') + 1))];
     return Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string') : [];
   };
   return {

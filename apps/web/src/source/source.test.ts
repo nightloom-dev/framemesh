@@ -1,7 +1,7 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveSource, type SocketLike } from './live.ts';
-import { createReplaySource, eventLines, fetchReplayIndex } from './replay.ts';
+import { createReplaySource, eventLines, fetchReplayIndex, indexOf } from './replay.ts';
 import type { SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
@@ -133,14 +133,14 @@ describe('replay', () => {
 
   it('outputs(): переданный index (его уже загрузила сессия) — второго запроса index.json нет', async () => {
     const fetch = fakeFetch({});
-    const index = Promise.resolve({ default: 'r1', outputs: { r1: ['zip'] } });
+    const index = Promise.resolve({ index: { default: 'r1', outputs: { r1: ['zip'] } } });
     expect(await createReplaySource({ base, fetch, index }).outputs()).toEqual(['zip']);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('fetchReplayIndex: объект при успехе, null при 404, html, не JSON и сбое сети', async () => {
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
-    expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}') }))).toEqual({ default: 'r1' });
+    expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}') }))).toEqual({ index: { default: 'r1' } });
     const routes: Record<string, () => Response>[] = [{}, { '/replay/index.json': html }];
     for (const r of routes) expect(await fetchReplayIndex(fakeFetch(r))).toBeNull();
     // 404 с JSON-телом — тоже «индекса нет»
@@ -149,8 +149,19 @@ describe('replay', () => {
 
   it('fetchReplayIndex: сбой загрузки (сеть, 5xx, не JSON) — error, а не null', async () => {
     expect(await fetchReplayIndex(() => Promise.reject(new Error('net')))).toEqual({ error: 'net' });
-    expect((await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{}', { status: 503 }) })))?.error).toMatch(/503/);
-    expect((await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('x') })))?.error).toBeTruthy();
+    expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{}', { status: 503 }) }))).toEqual({ error: '/replay/index.json: HTTP 503' });
+    expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('x') }))).toHaveProperty('error');
+  });
+
+  it('fetchReplayIndex: 502 со страницей ошибки прокси (text/html) — ошибка загрузки, а не «индекса нет»', async () => {
+    const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('<h1>Bad Gateway</h1>', { status: 502, headers: { 'content-type': 'text/html' } }) }));
+    expect(r).toEqual({ error: '/replay/index.json: HTTP 502' });
+  });
+
+  it('fetchReplayIndex: ключ "error" в файле индекса — обычный индекс', async () => {
+    const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1","error":5}') }));
+    expect(r).toEqual({ index: { default: 'r1', error: 5 } });
+    expect(indexOf(r)?.default).toBe('r1');
   });
 
   it('blob, refs (404 → null) и network из manifest', async () => {

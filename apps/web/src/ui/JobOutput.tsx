@@ -6,7 +6,7 @@ import { explorerTxUrl, postJson } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { progress } from '../verify/logic.ts';
-import { mp4Plan, pollAnchor } from './anchor.ts';
+import { mp4Plan, mp4Source, pollAnchor } from './anchor.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -58,7 +58,7 @@ function JobOutputBody() {
 
   useCheckVersion();
   const passCount = progress(view.frames, (h) => checkStore.get(h)).done;
-  const plan = mp4Plan(replay ? files.mp4 : passCount > 0, videoFailed);
+  const plan = mp4Plan(mp4Source(replay, outputs, passCount), videoFailed);
   const showMp4 = plan === 'player';
   const noFrames = !replay && plan === 'none';
 
