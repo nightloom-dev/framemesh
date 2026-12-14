@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { summarizeMetrics, type MetricsSummary } from '@framemesh/protocol';
 import { formatCkb } from '../format.ts';
 import './guide.css';
-import { loadDefaultMetrics, parseSteps, STEPS_KEY, toggleStep } from './guide.ts';
+import { loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
 
 // SPEC §9.2: шаги и ссылка в Studio.
 const STEPS: { text: string; href: string }[] = [
@@ -35,7 +35,7 @@ const STAGES = [
   ['Verify', 'verify_ms'],
 ] as const;
 
-type Metrics = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; s: MetricsSummary };
+type Metrics = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; run: string; s: MetricsSummary };
 
 export function Guide() {
   const [steps, setSteps] = useState(() => parseSteps(localStorage.getItem(STEPS_KEY)));
@@ -43,7 +43,7 @@ export function Guide() {
 
   useEffect(() => {
     loadDefaultMetrics().then(
-      (rows) => setM(rows ? { state: 'ok', s: summarizeMetrics(rows) } : { state: 'none' }),
+      (r) => setM(r ? { state: 'ok', run: r.run, s: summarizeMetrics(r.rows) } : { state: 'none' }),
       (e: unknown) => setM({ state: 'error', message: e instanceof Error ? e.message : String(e) }),
     );
   }, []);
@@ -87,13 +87,14 @@ export function Guide() {
 
       <section>
         <h2>Metrics</h2>
+        {m.state === 'ok' && <p data-testid="metrics-run">Recorded run: <span className="num">{m.run}</span></p>}
         <table data-testid="metrics-table">
           <thead><tr><th>Stage</th><th>p50, ms</th><th>p95, ms</th></tr></thead>
           <tbody>
             {m.state === 'ok' ? (
               <>
                 {STAGES.map(([label, f]) => (
-                  <tr key={f}><td>{label}</td><td className="num">{m.s[f].p50}</td><td className="num">{m.s[f].p95}</td></tr>
+                  <tr key={f}><td>{label}</td>{stageCells(m.s[f]).map((v, j) => <td key={j} className="num">{v}</td>)}</tr>
                 ))}
                 <tr><td>Success rate</td><td colSpan={2} className="num">{(m.s.success_rate * 100).toFixed(1)}% ({m.s.passed}/{m.s.frames})</td></tr>
                 <tr><td>Frames</td><td colSpan={2} className="num">{m.s.frames}</td></tr>

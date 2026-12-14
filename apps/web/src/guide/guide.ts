@@ -1,5 +1,7 @@
 // Чистая логика /guide: разбор metrics.jsonl и отметки шагов. Без DOM и fetch.
-import type { FrameMetrics } from '@framemesh/protocol';
+import type { FrameMetrics, MetricsSummary } from '@framemesh/protocol';
+import { formatMs } from '../format.ts';
+import { replayBase, resolveRun } from '../session-logic.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 export const STEP_COUNT = 5;
@@ -28,13 +30,19 @@ export function toggleStep(steps: boolean[], i: number): boolean[] {
   return steps.map((s, j) => (j === i ? !s : s));
 }
 
+/** Ячейки p50/p95 этапа: p95 = 0 — замера не было (coordinator пишет 0 = unknown), показываем «—». */
+export function stageCells(stage: MetricsSummary['render_ms']): [string, string] {
+  return stage.p95 === 0 ? ['—', '—'] : [formatMs(stage.p50), formatMs(stage.p95)];
+}
+
 /** Запись по умолчанию: /replay/index.json → metrics.jsonl; null — записи нет. */
-export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise<FrameMetrics[] | null> {
+export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise<{ run: string; rows: FrameMetrics[] } | null> {
   const idx = await fetchFn('/replay/index.json');
   if (!idx.ok || !idx.headers.get('content-type')?.includes('json')) return null;
-  const run = ((await idx.json()) as { default?: string }).default;
+  const run = resolveRun(null, await idx.json());
   if (!run) return null;
-  const res = await fetchFn(`/replay/${encodeURIComponent(run)}/metrics.jsonl`);
+  const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`);
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
-  return parseMetricsJsonl(await res.text());
+  const rows = parseMetricsJsonl(await res.text());
+  return rows && { run, rows };
 }

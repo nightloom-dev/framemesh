@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeMetrics } from '@framemesh/protocol';
-import { loadDefaultMetrics, parseMetricsJsonl, parseSteps, toggleStep } from './guide.ts';
+import { loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
 
 const row = '{"k":0,"worker":"w1","render_ms":2626,"encrypt_ms":7,"payment_ms":107,"verify_ms":12,"blob_bytes":1,"fee":750000,"verdict":"PASS"}';
 
@@ -35,10 +35,19 @@ describe('loadDefaultMetrics', () => {
   const resp = (body: string, type: string, status = 200) => new Response(body, { status, headers: { 'content-type': type } });
   it('reads default run', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : u === '/replay/r1/metrics.jsonl' ? resp(row, 'text/plain') : resp('', 'text/plain', 404))) as typeof fetch;
-    expect((await loadDefaultMetrics(f))?.length).toBe(1);
+    const r = await loadDefaultMetrics(f);
+    expect(r?.run).toBe('r1');
+    expect(r?.rows.length).toBe(1);
   });
   it('html 200 for missing metrics means no run', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : resp('<!doctype html>', 'text/html'))) as typeof fetch;
     expect(await loadDefaultMetrics(f)).toBeNull();
+  });
+});
+
+describe('stageCells', () => {
+  it('rounds fractions, shows dash when not measured', () => {
+    expect(stageCells({ p50: 11.7349, p95: 13.2 })).toEqual(['12', '13']);
+    expect(stageCells({ p50: 0, p95: 0 })).toEqual(['—', '—']);
   });
 });
