@@ -44,6 +44,8 @@ export interface Config {
   maxQueuedJobs: number;
   /** the client address is the last X-Forwarded-For entry (TRUST_PROXY=1): only when a proxy sets it */
   trustProxy: boolean;
+  /** false = the demo route POST /api/demo/rogue is off (ROGUE_ROUTE=0); default on */
+  rogueRoute: boolean;
   /** memory for decrypted frames of all jobs (OUTPUT_MAX_BYTES) */
   outputMaxBytes: number;
   /** absolute path of ffmpeg (FFMPEG_BIN); undefined = output.mp4 answers 503 */
@@ -130,6 +132,9 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   const trust = get('TRUST_PROXY');
   if (trust !== undefined && trust !== '0' && trust !== '1') fail('TRUST_PROXY', 'must be 0 or 1');
 
+  const rogue = get('ROGUE_ROUTE');
+  if (rogue !== undefined && rogue !== '0' && rogue !== '1') fail('ROGUE_ROUTE', 'must be 0 or 1');
+
   const ffmpegBin = get('FFMPEG_BIN');
   if (ffmpegBin !== undefined) abs('FFMPEG_BIN', ffmpegBin);
 
@@ -139,6 +144,7 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     jobRatePerMin: int('JOB_RATE_PER_MIN', get('JOB_RATE_PER_MIN') ?? '10', 1, 100000),
     maxQueuedJobs: int('MAX_QUEUED_JOBS', get('MAX_QUEUED_JOBS') ?? '16', 1, 1000),
     trustProxy: trust === '1',
+    rogueRoute: rogue !== '0',
     outputMaxBytes: int('OUTPUT_MAX_BYTES', get('OUTPUT_MAX_BYTES') ?? String(DEFAULT_OUTPUT_MAX_BYTES), 1, MAX_OUTPUT_MAX_BYTES),
     ...(ffmpegBin ? { ffmpegBin } : {}),
     ffmpegTimeoutMs: int('FFMPEG_TIMEOUT_MS', get('FFMPEG_TIMEOUT_MS') ?? String(DEFAULT_FFMPEG_TIMEOUT_MS), 1000, 1_800_000),

@@ -90,6 +90,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     scenes: uploads,
     rateLimit: createRateLimiter({ max: cfg.jobRatePerMin, windowMs: 60_000 }),
     trustProxy: cfg.trustProxy,
+    rogueRoute: cfg.rogueRoute,
     maxQueuedJobs: cfg.maxQueuedJobs,
     blobs,
     tokens: cfg.tokens,

@@ -581,6 +581,142 @@ describe('/ws/worker', () => {
     expect((await h.post('/api/jobs', { scene_id: 'neon-fiber-crystal', frames: 1 })).status).toBe(200); // jobs keep their own bucket
   });
 
+  it('ROGUE_ROUTE off: POST and GET answer like an unknown path and nothing is armed', async () => {
+    const h = await boot({ rogueRoute: false });
+    const c = await worker(h, 'w2');
+    const unknown = await fetch(`${h.base}/api/nope`);
+    const post = await h.post('/api/demo/rogue', { worker: 'w2', mode: 'garbage' });
+    const get = await fetch(`${h.base}/api/demo/rogue`);
+    expect([unknown.status, post.status, get.status]).toEqual([404, 404, 404]);
+    const body = await unknown.text();
+    expect(await post.text()).toBe(body);
+    expect(await get.text()).toBe(body);
+    expect(h.logs.filter((l) => l.includes('rogue'))).toEqual([]);
+    await c.ws.close();
+  });
+
+  it('every arming and reset is logged with worker, mode and source, and no client address', async () => {
+    const h = await boot();
+    await worker(h, 'w2');
+    await h.post('/api/demo/rogue', { worker: 'w2', mode: 'upscale' });
+    await h.post('/api/demo/rogue', { worker: 'w2', mode: null });
+    expect(h.logs.filter((l) => l.includes('rogue'))).toEqual(['rogue mode of w2 armed: upscale (request)', 'rogue mode of w2 reset (request)']);
+    expect(h.logs.join('\n')).not.toMatch(/127\.0\.0\.1|::1/);
+  });
+
+  it('at most one worker is armed: arming w2 clears w1', async () => {
+    const h = await boot();
+    const a = await worker(h, 'w1');
+    const b = await worker(h, 'w2');
+    await h.post('/api/demo/rogue', { worker: 'w1', mode: 'garbage' });
+    expect(await a.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+    const r = await h.post('/api/demo/rogue', { worker: 'w2', mode: 'wrong_key' });
+    expect(await r.json()).toEqual({ worker: 'w2', mode: 'wrong_key' });
+    expect(await a.next()).toEqual({ type: 'rogue', mode: null });
+    expect(await b.next()).toEqual({ type: 'rogue', mode: 'wrong_key' });
+    expect(h.logs.filter((l) => l.includes('rogue'))).toEqual([
+      'rogue mode of w1 armed: garbage (request)', 'rogue mode of w1 reset (request)', 'rogue mode of w2 armed: wrong_key (request)',
+    ]);
+  });
+
+  /** fakes the timers the rogue idle reset uses; `setTimeout` and `clearTimeout` together, or a cancellation is not seen */
+  const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const rogueLogs = (h: { logs: string[] }) => h.logs.filter((l) => l.includes('rogue'));
+
+  it('an armed mode nobody used is cleared after rogueIdleMs, not before (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(h.logs.some((l) => l.includes('reset'))).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+      expect(h.logs).toContain('rogue mode of w2 reset (automatic)');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the idle timer is cancelled when a request clears the mode: the worker gets no second reset (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      await h.post('/api/demo/rogue', { mode: null });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+      await vi.advanceTimersByTimeAsync(5000);
+      h.api.setRogue('w2', 'upscale'); // the next message the worker gets must be this, not a stale reset
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'upscale' });
+      expect(rogueLogs(h).filter((l) => l.includes('automatic'))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a mode a job consumed (circuit breaker) cancels the idle timer: no further message to the worker (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const job = await h.submit(2);
+    const b = await worker(h, 'w1');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { worker: 'w1', mode: 'upscale' });
+      expect(await b.until('rogue')).toEqual({ type: 'rogue', mode: 'upscale' });
+      h.pay.cfg.verdict = 'SSIM_FAIL';
+      await put(h, job, 0, 'w1');
+      b.send(readyMsg(job, 0, 'w1'));
+      expect(await b.until('rogue')).toEqual({ type: 'rogue', mode: null });
+      await vi.advanceTimersByTimeAsync(5000);
+      h.api.setRogue('w1', 'garbage');
+      expect(await b.until('rogue')).toEqual({ type: 'rogue', mode: 'garbage' }); // not a stale null
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('arming the same worker again restarts the time: the stale timer does not cut the new mode short (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      await vi.advanceTimersByTimeAsync(600);
+      await h.post('/api/demo/rogue', { mode: 'upscale' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'upscale' });
+      await vi.advanceTimersByTimeAsync(600); // 1200 after the first arming, 600 after the second
+      expect(h.logs.some((l) => l.includes('reset'))).toBe(false);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('close() leaves no idle timer that fires afterwards, and arming during the shutdown does nothing (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      (c.ws as unknown as { _socket: { pause(): void } })._socket.pause(); // the client never answers the close frame: the 500 ms grace stays open
+      const closing = h.api.close();
+      expect((await h.post('/api/demo/rogue', { worker: 'w1', mode: 'upscale' })).status).toBe(503);
+      h.api.setRogue('w1', 'upscale');
+      await vi.advanceTimersByTimeAsync(600);
+      await closing;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(rogueLogs(h)).toEqual(['rogue mode of w2 armed: garbage (request)']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a disconnect puts the frame back; the rogue mode is cleared after a ban', async () => {
     const h = await boot();
     const job = await h.submit(2);
