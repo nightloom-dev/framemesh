@@ -36,6 +36,12 @@ export interface Config {
   thresholds: Thresholds;
   /** absolute directory of the Replay recordings; undefined = recording is off */
   replayDir?: string;
+  /** one record stops growing at this many bytes (REPLAY_JOB_MAX_MB) */
+  replayJobMaxBytes: number;
+  /** the records directory is pruned to this many bytes, oldest record first (REPLAY_MAX_MB) */
+  replayMaxBytes: number;
+  /** an ended job's record is closed at the latest this long after its end (REPLAY_TAIL_MAX_MS) */
+  replayTailMaxMs: number;
   /** absolute directory of the uploaded scenes (UPLOAD_DIR); undefined = a folder of the system's temporary directory */
   uploadDir?: string;
   /** job creations per minute and client address (JOB_RATE_PER_MIN) */
@@ -126,6 +132,9 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   const renderTimeoutMs = int('RENDER_TIMEOUT_MS', get('RENDER_TIMEOUT_MS') ?? '60000', 1000, 300000);
   const replayDir = get('REPLAY_DIR');
   if (replayDir !== undefined && !isAbsolute(replayDir)) fail('REPLAY_DIR', 'must be an absolute path');
+  const replayJobMaxMb = int('REPLAY_JOB_MAX_MB', get('REPLAY_JOB_MAX_MB') ?? '64', 1, 100000);
+  const replayMaxMb = int('REPLAY_MAX_MB', get('REPLAY_MAX_MB') ?? '1024', 1, 10000000);
+  if (replayMaxMb < replayJobMaxMb * 2) fail('REPLAY_MAX_MB', 'must be at least twice REPLAY_JOB_MAX_MB');
 
   const uploadDir = get('UPLOAD_DIR');
   if (uploadDir !== undefined) abs('UPLOAD_DIR', uploadDir);
@@ -140,6 +149,9 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
 
   return {
     replayDir,
+    replayJobMaxBytes: replayJobMaxMb * 1024 * 1024,
+    replayMaxBytes: replayMaxMb * 1024 * 1024,
+    replayTailMaxMs: int('REPLAY_TAIL_MAX_MS', get('REPLAY_TAIL_MAX_MS') ?? '300000', 1000, 3600000),
     ...(uploadDir ? { uploadDir } : {}),
     jobRatePerMin: int('JOB_RATE_PER_MIN', get('JOB_RATE_PER_MIN') ?? '10', 1, 100000),
     maxQueuedJobs: int('MAX_QUEUED_JOBS', get('MAX_QUEUED_JOBS') ?? '16', 1, 1000),
