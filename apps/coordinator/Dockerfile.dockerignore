@@ -1,0 +1,21 @@
+# Build context is the repository root (docker build -f apps/coordinator/Dockerfile .): send only what the image needs.
+*
+!package.json
+!package-lock.json
+!packages/*/package.json
+!packages/protocol
+!packages/fnn
+!apps/*/package.json
+!apps/coordinator
+!apps/worker
+!scenes/*.blend
+# Explicit, in case an allow line above widens later.
+**/.env
+**/.env.*
+.git
+.longhaul
+**/node_modules
+**/dist
+**/test
+**/*.test.ts
+packages/fnn/fixtures
