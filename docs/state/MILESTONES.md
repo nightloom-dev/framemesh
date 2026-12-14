@@ -4,7 +4,7 @@
 Статусы: planned · active · demo (ждёт гейтов) · done. Гейты выключены (хакатон): демо — сообщением
 `to:human`. Сроки и деление — `docs/spec/PHASE0.md` §2, §6.
 
-## M0: Монорепо, контракт v0, пробы, compose — status: active
+## M0: Монорепо, контракт v0, пробы, compose — status: active (половина naezo закрыта 13.12; остались пробы unwinned: fnn стадия 2, ccc)
 
 - Эпик: framemesh-f9q (срок 2026-12-14 06:00Z)
 - Гейты: нет (`gates = false`)
@@ -16,18 +16,28 @@
 - Как запустить демо (половина naezo; половина unwinned — пробы fnn/Blender/ccc и compose — допишет он):
   `npm ci && scripts/verify` — зелёный гейт (AC-0.1); `npx vitest run packages/protocol` — фикстуры и
   крипта контракта (AC-0.3); `npx playwright test e2e/probe-m0.spec.ts` — пробы WebCrypto,
-  `DecompressionStream`, `routeWebSocket`; `blender -b --factory-startup --python addon/test_register.py`
-  (Blender 4.5.17) — проба add-on. Контракт: `docs/architecture/contracts/protocol.md`.
+  `DecompressionStream`, `routeWebSocket`; `blender -b --factory-startup -t 2 --python addon/test_render.py`
+  (Blender 4.5.17) — add-on против мока coordinator. Контракт: `docs/architecture/contracts/protocol.md`.
 - Новые допущения: A-1…A-5
 - Отчёт арх-аудита: —
 
-## M1: Один джоб насквозь на Pudge, кадры расшифровываются в Studio — status: planned
+## M1: Один джоб насквозь на Pudge, кадры расшифровываются в Studio — status: active
 
 - Эпик: framemesh-920 (срок 2026-12-15 12:00Z)
 - Сценарии: AC-1…AC-4, AC-7, AC-8, AC-31, AC-32.
 - Критерии демо: джоб из 10 кадров на Pudge от Studio до расшифрованного таймлайна; верификатор на
   тест-векторах трёх сцен; чистый clone.
-- Как запустить демо: —
+- Как запустить демо (половина naezo; стенд на Pudge и VPS — допишет unwinned):
+  Replay без backend — `npm ci && npm run dev -w @framemesh/web`, открыть `/?mode=replay` (запись
+  `synthetic`: 12 кадров, чужой ключ W2 на кадре 5, Circuit Breaker, переназначение; `?speed=20` — быстро);
+  верификатор — `npx vitest run packages/protocol` (15 векторов на кадрах трёх сцен) и
+  `npx playwright test e2e/ac-3.spec.ts` (Node и Chromium совпадают до 1e-9); UI-сценарии —
+  `npx playwright test` (AC-22, AC-25, AC-26, AC-28, AC-29); локальный стенд без монет (настоящие
+  coordinator, воркеры и Blender, подменная сеть Fiber) — `node apps/coordinator/scripts/dev-stand.ts`;
+  метрики записи — `npm run metrics`.
+- Новые допущения: A-6…A-9 (эталон 16 spp + OIDN и пороги; upscale ×3 и сцена `neon` для AC-11;
+  сцены 384×216; `max_fee_rate`)
+- Отчёт арх-аудита: —
 
 ## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: planned
 
