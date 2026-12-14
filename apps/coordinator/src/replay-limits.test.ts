@@ -165,6 +165,26 @@ describe('the size limit of a record', () => {
     it('references beyond the margin are skipped and the record is marked', async () => {
       expect(await run(15_000, 9000)).toEqual({ blob: true, refs: false, marked: true });
     });
+    it('close() waits for references that arrive after it was called, and for their marker', async () => {
+      const dir = tmp();
+      const rec = createReplayRecorder({ dir, network: fixtures.networkInfo, jobMaxBytes: 20_000 });
+      rec.start(spec('jobA'));
+      rec.event('jobA', ev('frame_encrypted'));
+      rec.event('jobA', ev('frame_paid'));
+      const late = new Promise<ReturnType<typeof refsOf>>((r) => setTimeout(() => r(refsOf(9000)), 40));
+      rec.paid('jobA', 0, hashA, new Uint8Array(15_000), late);
+      await rec.close(); // the references are still on their way here
+      expect(existsSync(join(dir, 'jobA', 'refs', `${hashA}.json`))).toBe(false);
+      expect(existsSync(join(dir, 'jobA', DAMAGED_FILE))).toBe(true); // the skip is already marked, not still being written
+      const dir2 = tmp();
+      const rec2 = createReplayRecorder({ dir: dir2, network: fixtures.networkInfo, jobMaxBytes: 20_000 });
+      rec2.start(spec('jobA'));
+      rec2.event('jobA', ev('frame_encrypted'));
+      rec2.event('jobA', ev('frame_paid'));
+      rec2.paid('jobA', 0, hashA, new Uint8Array(15_000), new Promise((r) => setTimeout(() => r(refsOf(4000)), 40)));
+      await rec2.close();
+      expect(existsSync(join(dir2, 'jobA', 'refs', `${hashA}.json`))).toBe(true);
+    });
     it('a blob that does not fit leaves no references either', async () => {
       expect(await run(30_000, 100)).toEqual({ blob: false, refs: false, marked: true });
     });
