@@ -213,8 +213,11 @@ export function assertNetworkInfo(n: NetworkInfo): void {
 
 const DIAL_DEFAULTS = { hub: '10.77.10.3:8228', w1: '10.77.11.3:8228', w2: '10.77.12.3:8228', w3: '10.77.13.3:8228' } as const;
 
-/** Reads the setup's configuration from an environment-like object; every missing or bad variable is named at once. */
-export function parseSetupEnv(env: Record<string, string | undefined>): { urls: Record<NodeRole, string>; config: Omit<SetupConfig, 'nodes'> } {
+/**
+ * The environment readers of the node scripts (setup-channels, rebalance): `text` and `int` collect every missing or bad
+ * variable in `problems`, so the caller names them all at once; `urls` are the five `FNN_<ROLE>_RPC`, read first.
+ */
+export function readEnv(env: Record<string, string | undefined>) {
   const problems: string[] = [];
   const text = (name: string, def?: string): string => {
     const v = env[name]?.trim();
@@ -229,6 +232,12 @@ export function parseSetupEnv(env: Record<string, string | undefined>): { urls: 
     return n;
   };
   const urls = Object.fromEntries(ROLES.map((r) => [r, text(`FNN_${r.toUpperCase()}_RPC`)])) as Record<NodeRole, string>;
+  return { problems, text, int, urls };
+}
+
+/** Reads the setup's configuration from an environment-like object; every missing or bad variable is named at once. */
+export function parseSetupEnv(env: Record<string, string | undefined>): { urls: Record<NodeRole, string>; config: Omit<SetupConfig, 'nodes'> } {
+  const { problems, text, int, urls } = readEnv(env);
   const dial = Object.fromEntries(
     (Object.keys(DIAL_DEFAULTS) as (keyof typeof DIAL_DEFAULTS)[]).map((r) => [r, text(`FNN_${r.toUpperCase()}_P2P`, DIAL_DEFAULTS[r])]),
   ) as SetupConfig['dial'];

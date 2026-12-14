@@ -1,6 +1,6 @@
 // The artist's payment agent: the real `Payments` port of the job engine on top of the Artist node
 // (SPEC 4.4 and 4.5, docs/modules/coordinator-payments.md). It talks only through the typed `Fnn` client.
-import { FnnDuplicateAttrError, FnnRangeError, FnnRpcError, paidPreimage, readNodeId } from '@framemesh/fnn';
+import { FnnDuplicateAttrError, FnnRangeError, FnnRpcError, MIN_FEE_RATE_PER_MILLE, feeLimits, paidPreimage, readNodeId } from '@framemesh/fnn';
 import type { Fnn, Payment } from '@framemesh/fnn';
 import { WORKER_IDS, encodeAad, fromBase64, invoiceDescription, verifyFrame } from '@framemesh/protocol';
 import type { FrameRefs, Hex, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
@@ -40,8 +40,8 @@ export interface PaymentAgentOptions {
   log?: (msg: string) => void;
 }
 
-/** Hub fee is 5 % (SPEC 2.3), the node's rate is per thousand, its default 5 would refuse every payment. */
-export const MIN_FEE_RATE_PER_MILLE = 50;
+// The two fee limits sent with every payment (max_fee_amount is the SPEC constant, the rate never lowers it) live with the node client.
+export { MIN_FEE_RATE_PER_MILLE, feeLimits };
 /** An invoice that expires sooner could make every payment fail with nobody at fault (assumption, SPEC is silent). */
 export const MIN_INVOICE_EXPIRY_S = 600;
 /** JSON-RPC code the node uses for a call that ran and failed (invalid invoice, unknown payment, ...) */
@@ -59,18 +59,6 @@ const WORKERS = WORKER_IDS;
 /** Can a frame of this price (errs on the safe side only within 19 of 2^53, where price + 19 loses precision)  be paid through the 5 % hub under the fee maximum? (max >= ceil(price / 20)) */
 export const canPayPrice = (price: Shannons, maxFeeShannons: Shannons): boolean =>
   Number.isSafeInteger(price) && price > 0 && maxFeeShannons >= Math.floor((price + 19) / 20);
-
-/**
- * The two fee limits sent with every payment. The node pays at most min(max_fee_amount, ceil(price × rate / 1000)).
- * The absolute limit is the SPEC constant; the rate is the smallest per-mille that never lowers it
- * (ceil(maxFee × 1000 / price)), at least 50. So the absolute constant is the only limit that can bind.
- */
-export function feeLimits(price: Shannons, maxFeeShannons: Shannons) {
-  return {
-    max_fee_amount: maxFeeShannons,
-    max_fee_rate: Math.max(MIN_FEE_RATE_PER_MILLE, Math.ceil((maxFeeShannons * 1000) / price)),
-  };
-}
 
 /** a timer that a signal can end: rejects with the signal's reason */
 const sleep = (ms: number, signal: AbortSignal) =>
