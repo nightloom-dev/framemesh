@@ -60,4 +60,4 @@
 
 Одиночный рендер для coordinator (ADR-0006): [worker-render-cli.md](worker-render-cli.md).
 
-Замеры Blender 4.5.17 (команда, autoexec, время, долгоживущий процесс): `docs/modules/worker-blender.md`, раздел «Проба».
+Замеры Blender 4.5.17 (команда, autoexec, время, долгоживущий процесс): `docs/modules/worker-blender-probe.md`.
