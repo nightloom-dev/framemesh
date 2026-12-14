@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { request as requestTls } from 'node:https';
+import { connect } from 'node:net';
 import { gzipSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { DEFAULT_THRESHOLDS, hexToBytes, merkleRoot, sha256, summarizeMetrics } from '@framemesh/protocol';
 import { metricsTable, readMetrics } from './metrics.ts';
@@ -402,6 +403,22 @@ test('AC-13 anchor на L1', { skip: skip || (CKB_RPC ? false : 'CKB_RPC_URL н�
     b.tx.transaction.inputs.some((i) => i.previous_output.tx_hash === a.tx_hash && Number(i.previous_output.index) === a.cell.index),
     'следующий anchor не тратит выход предыдущего',
   );
+});
+
+// Статическая половина AC-16 (ports: только у Caddy) — apps/coordinator/test/infra-compose.test.ts.
+test('AC-16 RPC закрыт снаружи', { skip: skip || (BASE!.startsWith('https://') ? false : 'проверяется публичный адрес стенда, не локальный'), timeout: 60_000 }, async () => {
+  const host = new URL(BASE!).hostname;
+  /** Принял ли порт TCP-соединение. */
+  const open = (port: number) =>
+    new Promise<boolean>((ok) => {
+      const s = connect({ host, port, timeout: 5_000 });
+      const done = (v: boolean) => (s.destroy(), ok(v));
+      s.once('connect', () => done(true)).once('timeout', () => done(false)).once('error', () => done(false));
+    });
+  assert.equal(await open(443), true, '443 не отвечает — проверка была бы слепой');
+  // порты стека за Caddy: RPC и p2p fnn, coordinator, CKB RPC, превью Studio
+  const inner = [8227, 8228, 8080, 8114, 4173, 5173];
+  assert.deepEqual((await Promise.all(inner.map(async (p) => ((await open(p)) ? p : 0)))).filter(Boolean), [], 'порты открыты снаружи');
 });
 
 // Последним: сценарий намеренно исчерпывает лимит создания джобов.
