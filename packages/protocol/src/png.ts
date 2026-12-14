@@ -68,7 +68,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
       if (ihdr) throw new Error('png: second IHDR');
       ihdr = body;
     } else if (type === 'IDAT') {
-      idat.push(body); // IDAT идут подряд: любой чанк между ними — second IHDR, data after IEND или чанк не из списка — бросает выше
+      idat.push(body); // IDAT идут подряд: любой чанк между ними (второй IHDR, IEND с данными после него, чанк не из списка) бросает выше
     } else {
       if (len) throw new Error('png: IEND is not empty');
       iend = true;
