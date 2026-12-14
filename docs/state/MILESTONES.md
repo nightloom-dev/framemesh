@@ -78,7 +78,8 @@
   `docs/modules/addon.md`); живой флоу —
   `E2E_BASE_URL=<Studio> npx playwright test e2e/ac-23.spec.ts --workers=1` (AC-23: первый кадр ≤ 5 с,
   мозаика → кадр, Inspector, MP4 и ZIP, Anchor); метрики на 30 кадрах —
-  `E2E_BASE_URL=<coordinator> E2E_REPLAY_DIR=<каталог записей> npm run test:e2e` (AC-17) и
+  `E2E_BASE_URL=<coordinator> E2E_REPLAY_DIR=<каталог записей> npm run test:e2e` (AC-17; AC-16 — порты
+  стека закрыты снаружи — только против публичного https-адреса) и
   `npm run metrics`; запись для Replay из прогона — `npm run export-replay -- <run>`; без стенда —
   `npx playwright test` (AC-26…AC-29) и `scripts/verify` на чистом clone (AC-31).
 - Новые допущения: —
