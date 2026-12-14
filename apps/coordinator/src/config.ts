@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { assertNetworkInfo } from '@framemesh/fnn';
 import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
+import { DEFAULT_FFMPEG_TIMEOUT_MS, DEFAULT_MP4_MAX_BYTES, DEFAULT_OUTPUT_MAX_BYTES, MAX_OUTPUT_MAX_BYTES } from './output.ts';
 import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 
 export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
@@ -35,6 +36,12 @@ export interface Config {
   thresholds: Thresholds;
   /** absolute directory of the Replay recordings; undefined = recording is off */
   replayDir?: string;
+  /** memory for decrypted frames of all jobs (OUTPUT_MAX_BYTES) */
+  outputMaxBytes: number;
+  /** absolute path of ffmpeg (FFMPEG_BIN); undefined = output.mp4 answers 503 */
+  ffmpegBin?: string;
+  ffmpegTimeoutMs: number;
+  mp4MaxBytes: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -110,8 +117,14 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   const replayDir = get('REPLAY_DIR');
   if (replayDir !== undefined && !isAbsolute(replayDir)) fail('REPLAY_DIR', 'must be an absolute path');
 
+  const ffmpegBin = get('FFMPEG_BIN');
+  if (ffmpegBin !== undefined) abs('FFMPEG_BIN', ffmpegBin);
   return {
     replayDir,
+    outputMaxBytes: int('OUTPUT_MAX_BYTES', get('OUTPUT_MAX_BYTES') ?? String(DEFAULT_OUTPUT_MAX_BYTES), 1, MAX_OUTPUT_MAX_BYTES),
+    ...(ffmpegBin ? { ffmpegBin } : {}),
+    ffmpegTimeoutMs: int('FFMPEG_TIMEOUT_MS', get('FFMPEG_TIMEOUT_MS') ?? String(DEFAULT_FFMPEG_TIMEOUT_MS), 1000, 1_800_000),
+    mp4MaxBytes: int('MP4_MAX_BYTES', get('MP4_MAX_BYTES') ?? String(DEFAULT_MP4_MAX_BYTES), 1, MAX_OUTPUT_MAX_BYTES),
     host: get('COORDINATOR_HOST') ?? '0.0.0.0',
     port: int('COORDINATOR_PORT', get('COORDINATOR_PORT') ?? '8080', 0, 65535),
     rpc,
