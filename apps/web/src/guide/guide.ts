@@ -47,3 +47,16 @@ export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise
   const rows = parseMetricsJsonl(await res.text());
   return rows && { run, rows };
 }
+
+/** Add-on steps for the judge; `origin` is what to paste into Coordinator URL (the page's own address). */
+export function addonSteps(origin: string): string[] {
+  return [
+    'Download the add-on (link above).',
+    'In Blender: Edit → Preferences → Add-ons → Install from Disk, pick framemesh_addon.py, enable it.',
+    'Open Render Properties → FrameMesh.',
+    `Paste ${origin} into Coordinator URL.`,
+    'Press Render on FrameMesh.',
+  ];
+}
+
+export const ADDON_LIMITS = 'The stand accepts up to 48 frames and up to 256 Cycles samples. Rendering is on CPU: a small size such as 384×216 takes seconds.';

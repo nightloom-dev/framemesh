@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeMetrics } from '@framemesh/protocol';
-import { loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
+import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
 
 const row = '{"k":0,"worker":"w1","render_ms":2626,"encrypt_ms":7,"payment_ms":107,"verify_ms":12,"blob_bytes":1,"fee":750000,"verdict":"PASS"}';
 
@@ -61,5 +61,14 @@ describe('stageCells', () => {
   it('rounds fractions, shows dash when not measured', () => {
     expect(stageCells({ p50: 11.7349, p95: 13.2 })).toEqual(['12', '13']);
     expect(stageCells({ p50: 0, p95: 0 })).toEqual(['—', '—']);
+  });
+});
+
+describe('addonSteps', () => {
+  it('puts the page origin into the Coordinator URL step', () => {
+    const steps = addonSteps('https://stand.example');
+    expect(steps.filter((t) => t.includes('https://stand.example'))).toEqual(['Paste https://stand.example into Coordinator URL.']);
+    expect(steps.some((t) => t.includes('Install from Disk'))).toBe(true);
+    expect(ADDON_LIMITS).toMatch(/48 frames.*256/);
   });
 });

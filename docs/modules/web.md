@@ -31,7 +31,7 @@
   (зовёт Timeline, один раз; blob и refs — через `JobSource`, refs только у оплаченной попытки),
   `useFrameCheck(payment_hash)` → `FrameCheck {blob, refs, result, error}`, `useCheckVersion()`; кэш `checkStore`
   по `payment_hash` живёт между проигрываниями. Чистые функции ячеек, прогресса и платёжного лога — `verify/logic.ts`.
-- `src/guide/` — страница `/guide`: `loadDefaultMetrics` (`/replay/index.json` → `metrics.jsonl` записи по
+- `src/guide/` — страница `/guide` (в том числе блок `addon-steps`: шаги add-on с `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → `metrics.jsonl` записи по
   умолчанию), сводка — `summarizeMetrics` из protocol, отметки шагов — `localStorage`.
 - Области (`src/ui/<Имя>.tsx` + `<имя>.css` рядом), каждая читает `useJobSession()`; чистая логика и запросы области —
   `src/ui/<имя>.ts` (`anchor`, `channel`, `controls`, `inspector`, `rogue`), запросы только через `api.ts`:

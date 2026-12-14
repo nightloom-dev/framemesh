@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { summarizeMetrics, type MetricsSummary } from '@framemesh/protocol';
 import { formatCkb } from '../format.ts';
 import './guide.css';
-import { loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
+import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
 
 // SPEC §9.2: шаги и ссылка в Studio.
 const STEPS: { text: string; href: string }[] = [
@@ -73,6 +73,13 @@ export function Guide() {
         <p>
           <a href="/framemesh_addon.py" download data-testid="addon-link">Download Add-on</a>
         </p>
+        <div data-testid="addon-steps">
+          <h3>Render from Blender</h3>
+          <ol className="steps">
+            {addonSteps(window.location.origin).map((t) => <li key={t}>{t}</li>)}
+          </ol>
+          <p>{ADDON_LIMITS}</p>
+        </div>
       </section>
 
       <section>

@@ -77,7 +77,7 @@ class Mock(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         Mock.posts.append((self.path, self.headers["Content-Type"], body))
         if Mock.post_error:
-            return self.send(400, {"error": "spp must be an integer from 1 to 256"})
+            return self.send(400, {"error": Mock.post_error})
         self.send(200, {"job_id": "job1", "status": "queued"})
 
     def do_GET(self):
@@ -207,8 +207,24 @@ def main():
         check(os.listdir(out) == [], f"leftovers after zip bomb: {os.listdir(out)}")
 
         # server refuses the scene: its text reaches the user
-        Mock.post_error = True
-        refused("400 from /api/jobs", "spp must be an integer from 1 to 256")
+        # the scene here has 24 samples, 3 frames, 200x100; the server text stays first, the hint follows it
+        for text, hint in (
+            ("spp must be an integer from 1 to 256", "the scene has 24 Cycles samples (Render Properties"),
+            ("frames must be an integer from 1 to 48", "the scene has 3 frames (Output Properties"),
+            ("resolution must be at least 128x64", "the render size is 200\u00d7100 (Output Properties"),
+            ("something the add-on has never heard of", None),
+        ):
+            Mock.post_error = text
+            try:
+                bpy.ops.framemesh.render()
+                raise AssertionError("400: operator did not refuse")
+            except RuntimeError as e:
+                m = str(e)
+                check(f"coordinator answered 400: {text}" in m, f"400 text lost: {m}")
+                if hint:
+                    check(m.index(text) < m.index(hint), f"400 hint missing or before server text: {m}")
+                else:
+                    check(m.strip().endswith(text), f"unknown 400 got a hint: {m}")
         Mock.post_error = False
 
         # no frames in output.zip
