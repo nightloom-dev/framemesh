@@ -249,7 +249,8 @@ export function createOutput(o: OutputOptions) {
     return !res.destroyed;
   }
 
-  async function sendZip(res: ServerResponse, s: Stored, count: number) {
+  function zipLayout(s: Stored) {
+    const count = s.frames.size;
     const ks = [...s.frames.keys()].sort((a, b) => a - b);
     const entries = ks.map((k) => ({ name: Buffer.from(frameName(k), 'ascii'), f: s.frames.get(k)! }));
     let offset = 0;
@@ -265,6 +266,11 @@ export function createOutput(o: OutputOptions) {
       ),
     );
     const end = Buffer.concat([u32(0x06054b50), u16(0), u16(0), u16(count), u16(count), u32(central.length), u32(offset), u16(0)]);
+    return { entries, heads, central, end, offset };
+  }
+
+  async function sendZip(res: ServerResponse, s: Stored) {
+    const { entries, heads, central, end, offset } = zipLayout(s);
     idle(res);
     res.writeHead(200, {
       'Content-Type': 'application/zip',
@@ -279,7 +285,31 @@ export function createOutput(o: OutputOptions) {
     res.end(Buffer.concat([central, end]));
   }
 
+  /** the cached mp4 of the job's frames, or a new assembly; throws OutputError */
+  async function mp4Of(job: string, s: Stored): Promise<Buffer> {
+    if (s.tooLarge === s.gen) throw new OutputError(413, 'output.mp4 does not fit the memory cap');
+    if (s.mp4) return s.mp4;
+    const bin = o.ffmpegBin;
+    if (!bin || !isExecutable(bin)) throw new OutputError(503, 'ffmpeg is not available');
+    return build(job, bin, [...s.frames.keys()].sort((x, y) => x - y).map((k) => s.frames.get(k)!.png), s.gen).p;
+  }
+
   return {
+    /** the bytes `serve` would send, for the Replay record; undefined when there is no output (job not ended, no frames,
+     *  over the cap, no ffmpeg, failed build). Never throws. */
+    async bytes(job: string, kind: 'zip' | 'mp4'): Promise<Uint8Array | undefined> {
+      try {
+        const s = store.get(job);
+        if (!FINAL.includes(o.job(job)?.status ?? '') || !s || s.overflow || !s.frames.size) return undefined;
+        if (kind === 'mp4') return await mp4Of(job, s);
+        const { entries, heads, central, end } = zipLayout(s);
+        return Buffer.concat([...entries.flatMap((e, i) => [heads[i]!.h, e.f.png]), central, end]);
+      } catch (err) {
+        log(`output.${kind} of job ${job} for the record not available: ${err instanceof OutputError ? err.message : 'error'}`);
+        return undefined;
+      }
+    },
+
     /** around the payment agent: a PASS keeps its decrypted PNG for the archive */
     wrap(inner: Payments): Payments {
       return {
@@ -307,21 +337,15 @@ export function createOutput(o: OutputOptions) {
       const s = store.get(job);
       if (s?.overflow) return fail(res, 413, 'output exceeds the size cap');
       if (!s || !s.frames.size) return fail(res, 404, 'output is not available');
-      if (kind === 'zip') return sendZip(res, s, s.frames.size);
+      if (kind === 'zip') return sendZip(res, s);
 
-      if (s.tooLarge === s.gen) return fail(res, 413, 'output.mp4 does not fit the memory cap');
-      let buf = s.mp4;
-      if (!buf) {
-        const bin = o.ffmpegBin;
-        if (!bin || !isExecutable(bin)) return fail(res, 503, 'ffmpeg is not available');
-        const b = build(job, bin, [...s.frames.keys()].sort((x, y) => x - y).map((k) => s.frames.get(k)!.png), s.gen);
-        try {
-          buf = await b.p;
-        } catch (err) {
-          if (err instanceof OutputError) return fail(res, err.status, err.message);
-          log('output.mp4 failed');
-          return fail(res, 500, 'internal error');
-        }
+      let buf: Buffer;
+      try {
+        buf = await mp4Of(job, s);
+      } catch (err) {
+        if (err instanceof OutputError) return fail(res, err.status, err.message);
+        log('output.mp4 failed');
+        return fail(res, 500, 'internal error');
       }
       idle(res);
       res.writeHead(200, {
