@@ -258,7 +258,7 @@ class FakeNode implements Fnn {
     const invoice: Invoice = {
       invoice_address, payment_hash, amount: r.amount, currency: r.currency, description: r.description ?? null,
       hash_algorithm: algo, payee_node_id: this.id, expiry_seconds: r.expiry_seconds ?? null,
-      created_at_ms: this.net.now(), signed: true,
+      created_at_ms: this.net.now(), has_udt_script: false, signed: true,
     };
     this.net.invoices.set(invoice_address, { invoice, payee: this.name, preimage, created_at: this.net.now() });
     return { ...invoice };

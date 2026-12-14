@@ -12,8 +12,9 @@
 ## Публичный API
 
 - `createFnn(url, { timeout_ms?, signal?, fetch? })` → `Fnn`: по функции на метод. Поля snake_case, суммы — целые shannon, id — `Hex` (pubkey нода печатает без `0x`, нормализуем). `createRpc` — сырой вызов. Числа на проводе: `0x`, без ведущих нулей, ноль — `0x0`.
-- Ошибки (по `instanceof`): `FnnRpcError` (code, data), `FnnHttpError`, `FnnBadBodyError`, `FnnTimeoutError`, `FnnNetworkError`, `FnnShapeError`, `FnnRangeError`. Повторов нет; тексты ошибок без параметров запроса (ключ кадра).
+- Ошибки (по `instanceof`): `FnnRpcError` (code, data), `FnnHttpError`, `FnnBadBodyError`, `FnnTimeoutError`, `FnnNetworkError`, `FnnShapeError` (его подкласс `FnnDuplicateAttrError`: повтор вида атрибута инвойса, которого билдер ноды не допускает, все десять), `FnnRangeError`. Повторов нет; тексты ошибок без параметров запроса (ключ кадра).
 - `send_payment({ invoice, max_fee_amount, max_fee_rate?, timeout_seconds? })`. Лимит комиссии = min(`max_fee_amount`, ceil(сумма × `max_fee_rate` / 1000)), ставка по умолчанию 5; хоп с 5 % требует `max_fee_rate >= 50` И `max_fee_amount >= ceil(сумма × 0,05)` (исходники, вживую не проверено).
+- `Invoice` несёт `created_at_ms` (`data.timestamp`, обязателен), `signed` (есть `signature`; `parse_invoice` берёт и неподписанные) и `has_udt_script`.
 - `paidPreimage(payment)` — ключ кадра из `Success`; нет поля — ошибка (SPEC §4.4). `isChannelReady(channel)`.
 - `peerIdOf(node_id)`: PeerId = base58(0x12 0x20 ‖ SHA-256(сжатый pubkey)), совпал с 12 из 12 живых пар `list_peers`. `setupChannels`, `parseSetupEnv` — логика `scripts/setup-channels.ts` (см. infra.md).
 - `@framemesh/fnn/fixtures` (только тесты): `FakeFnn`, `checkFixture`, `loadFixture` (`node:fs`).

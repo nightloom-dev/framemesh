@@ -118,6 +118,8 @@ export function createPaymentAgent(o: PaymentAgentOptions): PaymentAgent {
   }
   /** every payment hash accepted so far, this run only (the node is asked too, see check) */
   const seen = new Set<string>();
+  /** hashes for which `send_payment` was attempted (this run): their first lookup may not throw, see `pay` */
+  const sentHashes = new Set<string>();
 
   /** the invoice's own fault: a JSON-RPC execution failure, or a number the worker made too big for us */
   const isInvoiceFault = (e: unknown) => (e instanceof FnnRpcError && e.code === RPC_EXECUTION_FAILED) || e instanceof FnnRangeError || e instanceof FnnDuplicateAttrError;
@@ -145,6 +147,7 @@ export function createPaymentAgent(o: PaymentAgentOptions): PaymentAgent {
       throw e;
     }
     if (!inv.signed) return refuse('invoice is not signed');
+    if (inv.has_udt_script) return refuse('UDT invoice'); // the node would refuse the route, with nobody to blame
     if (inv.amount !== d.price) return refuse('amount is not the frame price');
     if (inv.payee_node_id === null) return refuse('no payee key');
     if (readNodeId(inv.payee_node_id, 'payee') !== nodes.get(d.worker)) return refuse('payee is not the assigned worker');
@@ -195,7 +198,7 @@ export function createPaymentAgent(o: PaymentAgentOptions): PaymentAgent {
           wait = Math.min(backoff, left);
         }
       } catch (e) {
-        st.absentSince = null;
+        // absentSince is kept: an error says nothing about the session, so it must not restart the grace period
         if (now() - st.lastWarn >= WARN_EVERY_MS) {
           st.lastWarn = now();
           log(`${where}: the node cannot be asked about the payment (${e instanceof Error ? e.name : 'error'}), retrying`);
@@ -221,10 +224,20 @@ export function createPaymentAgent(o: PaymentAgentOptions): PaymentAgent {
     // Inside one run a retry of this attempt adopts the session that is still running (the node refuses a second
     // one) or already succeeded; a Failed session is paid again. (Adopting an old Success is safe only because
     // `check` refuses a hash the node already holds, so a hash never belongs to two frames.)
-    let p = await session(h);
+    let p: Payment | null;
+    try {
+      p = await session(h);
+    } catch (e) {
+      // a send for this hash was attempted before (an earlier call): it may still land, so an error here is not
+      // ours to throw; ask under the waiting rules, and re-send only on concluded absence (same invoice, same hash)
+      if (!sentHashes.has(h)) throw e;
+      p = await watch(h, st, where, true);
+      st.absentSince = null;
+    }
     if (p) st.seen = true;
     if (!p || p.status === 'Failed') {
       const stale = p ? p.last_updated_at : null;
+      sentHashes.add(h);
       try {
         p = await fnn.send_payment({ invoice: a.invoice, ...feeLimits(a.price, o.maxFeeShannons) });
         st.seen = true;

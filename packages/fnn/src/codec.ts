@@ -118,8 +118,11 @@ export const decodeOpenChannel = (raw: unknown): { temporary_channel_id: Hex } =
 export const decodeAcceptChannel = (raw: unknown): { channel_id: Hex } =>
   ({ channel_id: readHash(readObj(raw, 'accept_channel').channel_id, 'accept_channel.channel_id') });
 
-/** attributes we read: a second one of the same kind makes the invoice ambiguous */
-const SINGLE_ATTRS: readonly string[] = ['hash_algorithm', 'description', 'payee_public_key', 'expiry_time'];
+/** every attribute kind the node's builder forbids to repeat (invoice_impl.rs check_attrs_valid): a repeat makes the invoice ambiguous */
+const SINGLE_ATTRS: readonly string[] = [
+  'final_htlc_timeout', 'final_htlc_minimum_expiry_delta', 'expiry_time', 'description', 'fallback_addr',
+  'udt_script', 'payee_public_key', 'hash_algorithm', 'feature', 'payment_secret',
+];
 const CURRENCIES: readonly string[] = ['Fibb', 'Fibt', 'Fibd'];
 
 /** `raw` is a `CkbInvoice` (the `invoice` field of new_invoice / parse_invoice answers). */
@@ -148,6 +151,7 @@ export function decodeInvoice(raw: unknown, invoice_address: string): Invoice {
     payee_node_id: opt(attrs.payee_public_key, (v) => readNodeId(v, 'attr.payee_public_key')),
     expiry_seconds: opt(attrs.expiry_time, (v) => readSafeInt(v, 'attr.expiry_time')),
     created_at_ms: readSafeInt(data.timestamp, 'invoice.data.timestamp'),
+    has_udt_script: 'udt_script' in attrs,
     signed: o.signature !== undefined && o.signature !== null,
   };
 }
