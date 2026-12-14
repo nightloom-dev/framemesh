@@ -3,8 +3,7 @@ import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { paymentRows } from '../verify/logic.ts';
 import './payment-log.css';
-
-const n = (v: number | null | undefined) => (v == null ? '-' : v.toFixed(3));
+import { formatMetric as n } from '../format.ts';
 
 export function PaymentLog() {
   const { view } = useJobSession();

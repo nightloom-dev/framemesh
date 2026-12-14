@@ -12,3 +12,6 @@ export function formatCkb(shannons: Shannons): string {
 export function shortHex(hex: string, head = 6, tail = 4): string {
   return hex.length <= head + tail + 1 ? hex : `${hex.slice(0, head)}…${hex.slice(-tail)}`;
 }
+
+/** Метрика (SSIM, tile score…) с тремя знаками; нет значения — "-". */
+export const formatMetric = (v: number | null | undefined): string => (v == null ? '-' : v.toFixed(3));

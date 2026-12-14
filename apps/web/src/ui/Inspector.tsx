@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { decodePng, fromBase64, TILE_SIZE, type FrameRefs, type Hex, type RgbaImage } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
-import { cropRgba, sha256Matches, shownAttempt } from './inspector.ts';
+import { cropRgba, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
 import './inspector.css';
-
-const n = (v: number | null | undefined) => (v == null ? '-' : v.toFixed(3));
+import { formatCkb, formatMetric as n } from '../format.ts';
 const refsCache = new Map<Hex, Promise<FrameRefs | null>>();
 
 function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; testid: string }) {
@@ -63,7 +62,7 @@ export function Inspector() {
     return () => void (live = false);
   }, [a?.preimage, a?.payment_hash]);
 
-  const r = check?.result;
+  const r = paidResult(a, check?.result);
   const sha = !a?.preimage ? 'not paid yet' : shaOk === null ? '...' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
   return (
     <section className="panel area-inspector inspector" data-testid="inspector" data-status={view.status ?? ''}>
@@ -93,7 +92,7 @@ export function Inspector() {
             <dt>Worker</dt><dd data-testid="inspector-worker">{a.worker}</dd>
             <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `error: ${check.error}` : '-')}</dd>
             <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
-            <dt>Circuit breaker</dt><dd data-testid="inspector-cb">{a.cb ? `${a.cb.reason} (loss ${a.cb.loss} shannons)` : '-'}</dd>
+            <dt>Circuit breaker</dt><dd data-testid="inspector-cb">{a.cb ? `${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)` : '-'}</dd>
           </dl>
           {r?.verdict === 'TILE_FAIL' && r.png && a.payment_hash && selectedK !== null && (
             <Tiles k={selectedK} hash={a.payment_hash} png={r.png} />

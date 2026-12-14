@@ -1,4 +1,4 @@
-import { hexToBytes, sha256, type Hex, type RgbaImage } from '@framemesh/protocol';
+import { hexToBytes, sha256, type Hex, type RgbaImage, type VerifyResult } from '@framemesh/protocol';
 import type { Attempt } from '../state/job.ts';
 
 /** Какую попытку показать: выбранную, если она есть, иначе актуальную (последнюю). */
@@ -27,4 +27,9 @@ export function cropRgba(img: RgbaImage, x: number, y: number, size: number): Ui
     out.set(img.data.subarray((sy * img.width + x0) * 4, (sy * img.width + x1) * 4), (row * size + (x0 - x)) * 4);
   }
   return out;
+}
+
+/** Браузерный результат показываем только для оплаченной попытки (кэш живёт между проигрываниями). */
+export function paidResult(a: Attempt | undefined, result: VerifyResult | undefined): VerifyResult | undefined {
+  return a?.preimage ? result : undefined;
 }

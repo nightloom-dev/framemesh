@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sha256, bytesToHex, type Hex, type RgbaImage } from '@framemesh/protocol';
-import { cropRgba, sha256Matches, shownAttempt } from './inspector.ts';
+import { cropRgba, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
+import type { VerifyResult } from '@framemesh/protocol';
 import type { Attempt } from '../state/job.ts';
 
 const att = (worker: string) => ({ worker, assigned_ts: 0 }) as Attempt;
@@ -37,5 +38,14 @@ describe('cropRgba', () => {
     const t = cropRgba(img, 3, 2, 2);
     expect([...t]).toEqual([3, 2, 1, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect([...cropRgba(img, -1, 0, 2).slice(0, 8)]).toEqual([0, 0, 0, 0, 0, 0, 1, 255]);
+  });
+});
+
+describe('paidResult', () => {
+  const res = { verdict: 'PASS' } as VerifyResult;
+  it('без preimage результата нет, с preimage — есть', () => {
+    expect(paidResult(att('w1'), res)).toBeUndefined();
+    expect(paidResult({ ...att('w1'), preimage: '0x01' } as Attempt, res)).toBe(res);
+    expect(paidResult(undefined, res)).toBeUndefined();
   });
 });
