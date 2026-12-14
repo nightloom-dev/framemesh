@@ -145,6 +145,7 @@ export const fixtures = {
       spp: 12,
       res: { width: 384, height: 216 },
       scene: 'neon-fiber-crystal',
+      price: 15_000_000,
     },
     cancel: { type: 'cancel', job_id },
     rogue: { type: 'rogue', mode: 'garbage' },

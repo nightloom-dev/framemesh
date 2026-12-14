@@ -68,7 +68,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
       if (ihdr) throw new Error('png: второй IHDR');
       ihdr = body;
     } else if (type === 'IDAT') {
-      idat.push(body); // IDAT всегда подряд: между ними мог бы встать только чанк не из списка
+      idat.push(body); // IDAT идут подряд: любой чанк между ними — второй IHDR, данные после IEND или чанк не из списка — бросает выше
     } else {
       if (len) throw new Error('png: IEND не пустой');
       iend = true;
@@ -131,6 +131,9 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   for (let n = 0; n < width * height; n++) {
     const s = n * bpp;
     const o = n * 4;
+    // прозрачность отклоняем: Studio рисует альфу на чёрном, ffmpeg (yuv420p) её отбрасывает — одной яркости на оба показа нет
+    // 16 бит: полный отсчёт альфы (оба байта) должен быть 65535
+    if (ch === 2 || ch === 4) for (let j = 0; j < step; j++) if (rows[s + (ch - 1) * step + j] !== 255) throw new Error('png: прозрачность не принимается');
     const r = rows[s]!;
     const gy = ch < 3; // серый (0/4): G и B = первый канал
     data[o] = r;

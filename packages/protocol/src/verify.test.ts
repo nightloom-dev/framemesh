@@ -117,6 +117,11 @@ describe('verifyFrame уровни 1–2', () => {
     const r = await verifyFrame(await mk(honest, ref, tileOf(honest)));
     expect(r.verdict).toBe('PASS');
   });
+  it('прозрачный кадр воркера с честным RGB → SSIM_FAIL (decodePng отказывает)', async () => {
+    const clear = { ...honest, data: honest.data.map((v, i) => (i % 4 === 3 ? 0 : v)) };
+    const r = await verifyFrame(await mk(clear, refOf(honest), tileOf(honest)));
+    expect(r.verdict).toBe('SSIM_FAIL');
+  });
   it('чёрный, шум, другой кадр, сдвинутый → SSIM_FAIL', async () => {
     const ref = refOf(honest), tile = tileOf(honest);
     for (const [name, f] of [
