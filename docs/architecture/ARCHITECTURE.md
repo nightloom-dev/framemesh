@@ -27,7 +27,7 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 ## Границы и контракты
 
 - Пакеты общаются только через точки входа `@framemesh/<пакет>`; apps друг друга не импортируют
-  (INV-6…INV-11, dependency-cruiser).
+  (INV-6…INV-12, dependency-cruiser; проверку гонять в каталоге со своим `npm ci` — ADR-0011).
 - `@framemesh/protocol` — контракт всех сторон (`contracts/protocol.md`, ADR-0005), лист графа, без Node API.
 - `@framemesh/fnn` — только сервер: coordinator, worker, скрипты infra; web его не импортирует.
 - Стыки процессов: HTTP и WS coordinator (SPEC §6), blob `ct‖tag`, `infra/network.json`,
@@ -36,7 +36,7 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 - INV-6…INV-11 — про импорты. Тест может читать файл чужого модуля как данные (`node:fs`), это не ребро графа:
   тесты protocol читают `packages/fnn/fixtures/live/paid-pair.json` (AC-1) и
   `apps/web/public/replay/synthetic/metrics.jsonl`. Переезд такого файла — сообщение владельцу теста.
-- INV-9 проверяет только `src/`: инструменты разработки вне него берут фикстуры и фейки по делу
+- INV-9 проверяет только `src/` (импорт из `<workspace>/test/` — тоже нарушение, ADR-0011): инструменты разработки вне него берут фикстуры и фейки по делу
   (`apps/coordinator/scripts/dev-stand.ts` — `FakeFnn`, `apps/web/scripts/make-synthetic-replay.ts`).
 - Скрипты `scripts/` и `e2e/` правила INV-6 не проверяют; скрипты naezo берут только `@framemesh/protocol`.
   Исключение: `scripts/setup-channels.ts` импортирует `packages/fnn/scripts/setup-channels.ts` (оба у unwinned).
