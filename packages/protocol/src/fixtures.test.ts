@@ -53,7 +53,10 @@ describe('isWorkerMessage', () => {
   });
 
   it('false на испорченных', () => {
+    const hidden = { ...frame_ready };
+    Object.defineProperty(hidden, 'k', { value: -1, enumerable: false });
     const bad: unknown[] = [
+      hidden,
       null,
       'hello',
       [hello],

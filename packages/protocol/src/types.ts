@@ -33,8 +33,7 @@ export interface Resolution {
 
 // ---------- HTTP (SPEC §6.1) ----------
 
-/** POST /api/jobs, JSON. Загрузка .blend — multipart: поле `blend` (файл), `frames`, `price`. */
-/** JSON или multipart (поля blend, frames, price и необязательные width, height, spp) */
+/** POST /api/jobs: JSON или multipart — поле blend (файл), frames, price и необязательные width, height, spp (только multipart). */
 export interface CreateJobRequest {
   scene_id: DemoSceneId;
   frames?: number;
