@@ -46,9 +46,9 @@ describe('stripPng', () => {
     const out = stripPng(dirty);
     expect(types(out.stripped).every((t) => ['IHDR', 'IDAT', 'IEND'].includes(t))).toBe(true);
     expect([out.width, out.height]).toEqual([16, 8]);
-    const a = await decodePng(dirty);
+    // never decode `dirty`: the contract decoder accepts only IHDR PLTE tRNS IDAT IEND; compare with the pixels we encoded
     const b = await decodePng(out.stripped);
-    expect(Buffer.from(b.data)).toEqual(Buffer.from(a.data));
+    expect(Buffer.from(b.data)).toEqual(Buffer.from(data));
   });
   it('rejects a PNG whose first chunk is not IHDR, and a bad IHDR length', async () => {
     const clean = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16) });
