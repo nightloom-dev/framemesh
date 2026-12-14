@@ -97,6 +97,27 @@ def network_summary(base):
     return f"{sum(ready)}/{len(ready)} channels ready"
 
 
+# 400 text starts with / names the field -> where it lives in Blender (limits come from the server, not from here)
+HINTS = (
+    ("spp", lambda f: f"the scene has {f['spp']} Cycles samples (Render Properties \u2192 Sampling \u2192 Render \u2192 Max Samples; switch Render Engine to Cycles to see it)"),
+    ("frames", lambda f: f"the scene has {f['frames']} frames (Output Properties \u2192 Frame Range)"),
+    ("price", lambda f: f"the price is {format(decimal.Decimal(f['price']).scaleb(-8).normalize(), 'f')} CKB per frame (Render Properties \u2192 FrameMesh \u2192 Price per frame)"),
+    ("resolution", lambda f: f"the render size is {f['width']}\u00d7{f['height']} (Output Properties \u2192 Format \u2192 Resolution X/Y and %)"),
+    ("width and height", lambda f: f"the render size is {f['width']}\u00d7{f['height']} (Output Properties \u2192 Format \u2192 Resolution X/Y and %)"),
+)
+
+
+def with_hint(e, fields):
+    """FrameMeshError of a 400 that names a field we sent: the server text stays first, a Blender hint follows."""
+    prefix = "coordinator answered 400: "
+    msg = str(e)
+    if msg.startswith(prefix):
+        for key, hint in HINTS:
+            if msg[len(prefix):].startswith(key):
+                return FrameMeshError(f"{msg} \u2014 {hint(fields)}")
+    return e
+
+
 def render_job(base, scene, price, outdir, say=lambda m: None):
     """Upload the scene, wait for the job, unpack output.zip PNGs into outdir. Returns the file names."""
     if scene.frame_step != 1:
@@ -113,7 +134,10 @@ def render_job(base, scene, price, outdir, say=lambda m: None):
         with open(blend_path, "rb") as f:
             body, ctype = multipart(fields, "scene.blend", f.read())
     req = urllib.request.Request(base + "/api/jobs", data=body, headers={"Content-Type": ctype}, method="POST")
-    job_id = _json(req, UPLOAD_TIMEOUT_S, "job_id")["job_id"]
+    try:
+        job_id = _json(req, UPLOAD_TIMEOUT_S, "job_id")["job_id"]
+    except FrameMeshError as e:
+        raise with_hint(e, fields)
     say(f"job {job_id} created")
     # ponytail: synchronous poll blocks the Blender UI for the whole job; upgrade: modal operator + timer
     deadline = time.monotonic() + JOB_DEADLINE_S
