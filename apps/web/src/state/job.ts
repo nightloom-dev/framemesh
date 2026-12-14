@@ -68,8 +68,8 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
     case 'frame_assigned': {
       const list = view.frames[e.k] ?? [];
       const last = list[list.length - 1];
-      // Объявление без единого следа (нет payment_hash, cb, вердикта) — кадр вернулся в очередь, не провал:
-      // новое объявление заменяет его. frame_error в JobEvent нет (это сообщение воркера), настоящий сбой даёт cb.
+      // Попытка со следом (шифротекст, вердикт, CB) остаётся; сбой до frame_encrypted в JobEvent не виден,
+      // такая попытка (кадр вернулся в очередь) заменяется новой.
       const bare = last && !last.payment_hash && !last.cb && !last.verdict;
       const next = [...(bare ? list.slice(0, -1) : list), { worker: e.worker, assigned_ts: e.ts }];
       return { ...view, frames: { ...view.frames, [e.k]: next } };

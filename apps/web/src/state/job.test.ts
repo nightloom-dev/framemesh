@@ -75,6 +75,29 @@ describe('jobReducer', () => {
     expect(v.frames[k]!.map((a) => a.worker)).toEqual(['w2', 'w3']);
   });
 
+  it('перевыдача после оплаты без вердикта и CB добавляет попытку, следы первой остаются', () => {
+    const k = 2;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w1' },
+      { ...ev.frame_encrypted, k, worker: 'w1' },
+      { ...ev.frame_paid, k },
+      { ...ev.frame_assigned, k, worker: 'w1' },
+    ]);
+    expect(v.frames[k]).toHaveLength(2);
+    expect(v.frames[k]![0]).toMatchObject({ payment_hash: ev.frame_encrypted.payment_hash, preimage: ev.frame_paid.preimage });
+  });
+
+  it('CB до frame_encrypted: следующее объявление добавляет попытку, у первой cb', () => {
+    const k = 6;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w1' },
+      { ...ev.circuit_breaker, k, worker: 'w1', reason: 'INVOICE_FAIL' },
+      { ...ev.frame_assigned, k, worker: 'w2' },
+    ]);
+    expect(v.frames[k]).toHaveLength(2);
+    expect(v.frames[k]![0]!.cb?.reason).toBe('INVOICE_FAIL');
+  });
+
   it('пауза: три кадра объявлены заново — по одной попытке', () => {
     const ks = [0, 1, 2];
     const v = run([
