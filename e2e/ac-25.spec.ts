@@ -4,7 +4,6 @@ import { FAKE_JOB, HAS_RECORDING, fakeCoordinator } from './fake-coordinator.ts'
 
 test('подмена verdict в WS → предупреждение о расхождении на кадре', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
-  test.fixme(true, 'таймлайн и проверка в браузере — framemesh-920.9');
   // Сервер «лжёт» про кадр 0: настоящий PASS заменён на SSIM_FAIL.
   await fakeCoordinator(page, {
     mapEvent: (e) => (e.type === 'frame_verified' && e.k === 0 ? { ...e, verdict: 'SSIM_FAIL' } : e),

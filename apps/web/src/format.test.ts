@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, shortHex } from './format.ts';
+import { formatCkb, formatMetric, formatMs, shortHex } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -13,4 +13,13 @@ test('formatCkb: целые shannon без потери точности', () =>
 test('shortHex: сокращает длинное, короткое не трогает', () => {
   expect(shortHex('0x02ab34cd56ef78909f3c')).toBe('0x02ab…9f3c');
   expect(shortHex('0x02ab')).toBe('0x02ab');
+});
+
+test('formatMetric: три знака, null/undefined — прочерк', () => {
+  expect([formatMetric(0.99876), formatMetric(null), formatMetric(undefined)]).toEqual(['0.999', '-', '-']);
+});
+
+test('formatMs: дробные мс округляются', () => {
+  expect(formatMs(11.734918000000022)).toBe('12');
+  expect(formatMs(2335)).toBe('2335');
 });

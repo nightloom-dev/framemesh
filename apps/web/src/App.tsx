@@ -1,3 +1,4 @@
+import { Guide } from './guide/Guide.tsx';
 import { JobSessionProvider } from './session.tsx';
 import { parseSessionQuery } from './session-logic.ts';
 import { CbBanner } from './ui/CbBanner.tsx';
@@ -33,10 +34,7 @@ export function App() {
     <>
       <Header guide={guide} />
       {guide ? (
-        <main className="page" data-testid="guide">
-          <h1>Guide</h1>
-          <p>Coming soon.</p>
-        </main>
+        <Guide />
       ) : (
         <JobSessionProvider>
           <CbBanner />

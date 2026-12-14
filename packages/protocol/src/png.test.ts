@@ -126,4 +126,17 @@ describe('png', () => {
     await expect(encodePng({ width: NaN, height: 1, data: d(4) })).rejects.toThrow();
     await expect(encodePng({ width: 2, height: 2, data: d(15) })).rejects.toThrow();
   });
+  it('строгий разбор: довесок после IEND, второй IHDR, первый чанк не IHDR, обрезанный чанк → throw', async () => {
+    const img = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) };
+    const good = await encodePng(img);
+    const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
+    await expect(decodePng(good)).resolves.toMatchObject({ width: 2, height: 2 });
+    await expect(decodePng(cat(good, good))).rejects.toThrow('после IEND');
+    await expect(decodePng(cat(good, [0]))).rejects.toThrow();
+    const body = [...good.subarray(8)];
+    const idatIend = body.slice(25); // всё после IHDR (8+13+4 байт)
+    await expect(decodePng(cat(SIG, ihdr(1, 1, 8, 6), ihdr(2, 2, 8, 6), idatIend))).rejects.toThrow('второй IHDR');
+    await expect(decodePng(cat(SIG, chunk('tEXt', [65]), body))).rejects.toThrow('не IHDR');
+    await expect(decodePng(good.subarray(0, good.length - 6))).rejects.toThrow();
+  });
 });

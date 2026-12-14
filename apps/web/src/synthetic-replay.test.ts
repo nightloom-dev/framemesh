@@ -12,7 +12,8 @@ const manifest = JSON.parse(read('manifest.json').toString()) as ReplayManifest;
 const events = jsonl<JobEvent>('events.jsonl');
 const of = <T extends JobEvent['type']>(t: T) => events.filter((e): e is Extract<JobEvent, { type: T }> => e.type === t);
 
-describe('synthetic replay', () => {
+// verifyFrame по 13 кадрам 480×270: под нагрузкой (CI) не укладывается в 5 с по умолчанию
+describe('synthetic replay', { timeout: 30_000 }, () => {
   it('verifyFrame по каждому оплаченному кадру: честные PASS, W2 на кадре 5 — GCM_AUTH_FAIL', async () => {
     const paid = of('frame_paid');
     expect(paid).toHaveLength(manifest.frames + 1);

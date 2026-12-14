@@ -1,7 +1,7 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveSource, type SocketLike } from './live.ts';
-import { createReplaySource } from './replay.ts';
+import { createReplaySource, eventLines } from './replay.ts';
 import type { SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
@@ -152,5 +152,15 @@ describe('live', () => {
     expect(await src.refs(3, hash)).toEqual(fixtures.frameRefs);
     expect(await src.refs(4, hash)).toBeNull();
     expect(await src.network()).toEqual(fixtures.networkInfo);
+  });
+});
+
+describe('eventLines', () => {
+  it('пропускает только обрезанную последнюю строку', () => {
+    expect(eventLines('{"a":1}\n{"b":2}\n')).toEqual(['{"a":1}', '{"b":2}']);
+    expect(eventLines('{"a":1}\n{"b":')).toEqual(['{"a":1}']);
+    expect(eventLines('{"a":1}\n{"b":2}')).toEqual(['{"a":1}', '{"b":2}']); // целая строка без \n в конце остаётся
+    expect(eventLines('{"a":\n{"b":2}\n')).toEqual(['{"a":', '{"b":2}']); // битая строка в середине — не хвост: запись негодна
+    expect(eventLines('')).toEqual([]);
   });
 });
