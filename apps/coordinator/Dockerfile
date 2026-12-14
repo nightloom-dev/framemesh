@@ -23,7 +23,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin coordinator \
     # data directories exist in the image, so a named volume mounted on them starts owned by uid 10001
-    && mkdir -p /var/lib/framemesh/replays /var/lib/framemesh/uploads \
+    && mkdir -p /var/lib/framemesh/replays /var/lib/framemesh/uploads /var/lib/framemesh/l1 \
     && chown -R coordinator:coordinator /var/lib/framemesh
 COPY --from=fetch /out /opt/blender
 WORKDIR /app

@@ -9,6 +9,8 @@ import type { Duplex, Readable } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { DEFAULT_JOB_FRAMES, DEMO_SCENES, isWorkerMessage } from '@framemesh/protocol';
 import type {
+  AnchorInfo,
+  AnchorResponse,
   ApiError,
   CoordinatorMessage,
   CreateJobResponse,
@@ -96,6 +98,11 @@ export interface ApiOptions {
   fiber?: Omit<NetworkReaderOptions, 'clock' | 'workerConnected' | 'log'>;
   /** a browser socket with more unsent bytes than this is dropped */
   maxBufferedBytes?: number;
+  /** L1 anchor (docs/modules/coordinator-l1-impl.md); without it `POST /api/jobs/:id/anchor` answers 503 */
+  anchors?: {
+    anchor(job_id: string, history: JobEvent[]): Promise<Hex>;
+    status(job_id: string): AnchorInfo | undefined;
+  };
   /** Replay recording (docs/modules/coordinator-replay.md); its methods never throw and never wait for the disk */
   replay?: {
     start(spec: { job_id: string; scene: DemoSceneId | 'upload'; frames: number; price: Shannons }): void;
@@ -436,7 +443,39 @@ export function createApiServer(o: ApiOptions): ApiServer {
         GET({ res, params, query }) {
           noQuery(query);
           const info = engine.info(jobId(params[0]));
-          json(res, info ? 200 : 404, info ? (info satisfies JobInfo) : ({ error: 'job not found' } satisfies ApiError));
+          const anchor = info && o.anchors?.status(info.job_id);
+          json(res, info ? 200 : 404, info ? ((anchor ? { ...info, anchor } : info) satisfies JobInfo) : ({ error: 'job not found' } satisfies ApiError));
+        },
+      },
+    ],
+    [
+      /^\/api\/jobs\/([^/]+)\/anchor$/,
+      {
+        // SPEC 7.2: the hash as soon as the transaction is sent; the same hash for the same job. The wait for the anchor
+        // before it (about one block) is inside this request.
+        async POST({ req, res, params, query }) {
+          noQuery(query);
+          if (closing) return refuse(503, 'server is shutting down');
+          const id = jobId(params[0]);
+          // SPEC 6.4: rate limit per IP on this route too (its own bucket)
+          if (o.rateLimit && !o.rateLimit.take(`anchor:${clientKey(req, o.trustProxy ?? false)}`)) {
+            res.setHeader('Retry-After', '60');
+            return refuse(429, 'too many requests, try again later');
+          }
+          const info = engine.info(id);
+          if (!info) return refuse(404, 'job not found');
+          if (!o.anchors) return refuse(503, 'L1 is not configured');
+          if (info.status !== 'done' && info.status !== 'failed' && info.status !== 'cancelled') return refuse(409, 'job is not finished');
+          // a cancelled or failed job still pays frames in flight: its receipt would be incomplete for good
+          if (engine.settling(id)) return refuse(409, 'job is still settling frames');
+          let tx_hash: Hex;
+          try {
+            tx_hash = await o.anchors.anchor(id, engine.history(id));
+          } catch (err) {
+            log(`anchor of job ${id} failed`, err);
+            return refuse(502, 'anchor failed, try again later');
+          }
+          json(res, 200, { tx_hash } satisfies AnchorResponse);
         },
       },
     ],

@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -159,6 +159,33 @@ describe('entry point', () => {
     expect(lines.join('\n')).not.toContain('aaaaaaaaaaaaaaaa');
     expect(lines.join('\n')).not.toContain('references are not configured');
     await expect(main.start({ ...env, WORKER_TOKENS: 'x' }, () => {})).rejects.toThrow(/WORKER_TOKENS/);
+  });
+
+  it('with L1 on, start() takes the state lock, stop() releases it, a second start is refused, and a failed start releases it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coord-l1-'));
+    const file = join(dir, 'net.json');
+    writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
+    const keyFile = join(dir, 'ckb.key');
+    writeFileSync(keyFile, 'not read at start');
+    const p = realPaths();
+    const lock = join(dir, 'state', 'anchor-state.json.lock');
+    const base = { ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', BLENDER_BIN: p.bin, SCENES_DIR: p.scenes, COORDINATOR_CKB_KEY_FILE: keyFile, L1_STATE_DIR: join(dir, 'state') };
+    const first = await main.start(base, () => {});
+    expect(existsSync(lock)).toBe(true);
+    await expect(main.start(base, () => {})).rejects.toThrow('another process holds');
+    expect(existsSync(lock)).toBe(true); // the refused start did not take the first one's lock away
+    await first.stop();
+    expect(existsSync(lock)).toBe(false);
+    // a start that fails after the lock was taken (the port is busy) releases it
+    const busy = createServer().listen(0, '127.0.0.1');
+    await new Promise((r) => busy.once('listening', r));
+    try {
+      await expect(main.start({ ...base, COORDINATOR_PORT: String((busy.address() as { port: number }).port) }, () => {})).rejects.toThrow();
+      expect(existsSync(lock)).toBe(false);
+    } finally {
+      busy.close();
+    }
+    await (await main.start(base, () => {})).stop(); // and a new start works
   });
 
   it('start() passes ROGUE_ROUTE through: 0 = no route (404), otherwise the route answers (400 for an empty mode)', async () => {

@@ -1,6 +1,10 @@
 import { createRateLimiter } from './limits.ts';
+import { createAnchorQueue } from './l1/anchor-queue.ts';
+import { createFakeClock, createFakeL1 } from './l1/fake-l1.ts';
+import { parseReputation } from './l1/reputation.ts';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { connect as tcp } from 'node:net';
 import type { Socket } from 'node:net';
 import { join } from 'node:path';
@@ -10,7 +14,7 @@ import { WebSocket } from 'ws';
 import type { RawData } from 'ws';
 import { FakeFnn } from '@framemesh/fnn/fixtures';
 import type { Fnn } from '@framemesh/fnn';
-import { bytesToHex, encodeAad, encodePng, encryptFrame, invoiceDescription, toBase64 } from '@framemesh/protocol';
+import { bytesToHex, encodeAad, merkleRoot, encodePng, encryptFrame, invoiceDescription, toBase64 } from '@framemesh/protocol';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import type { FrameRefs, Hex, JobEvent, Verdict, WorkerId } from '@framemesh/protocol';
 import { createFrameBlobs, MAX_BLOB_BYTES } from './blobs.ts';
@@ -1494,5 +1498,34 @@ describe('jobEnded', () => {
     await h.post(`/api/jobs/${b}/cancel`);
     await h.post(`/api/jobs/${a}/cancel`);
     expect(ended).toEqual([b, a]);
+  });
+});
+
+describe('POST /api/jobs/:id/anchor of a cancelled job', () => {
+  it('409 while a frame of it is still being paid, 200 after the settlement, and the receipt holds that frame', async () => {
+    const fake = createFakeL1();
+    const clock = createFakeClock();
+    const dir = mkdtempSync(join(tmpdir(), 'fm-settle-'));
+    const anchors = createAnchorQueue({ l1: fake.l1, stateFile: join(dir, 's.json'), pollIntervalMs: 1000, pollLimitMs: 10_000, sleep: clock.sleep, now: clock.now });
+    const h = await boot({ anchors });
+    const { job, w1, k } = await assigned(h);
+    let release!: () => void;
+    h.pay.cfg.hold = new Promise((r) => (release = r));
+    await put(h, job, k, 'w1');
+    w1.send(readyMsg(job, k, 'w1', 'inv-S'));
+    const ev = await watch(h, job);
+    const hash = (await ev.until('frame_encrypted')).payment_hash as Hex;
+    expect((await h.post(`/api/jobs/${job}/cancel`)).status).toBe(200);
+    const early = await h.post(`/api/jobs/${job}/anchor`);
+    expect(early.status).toBe(409);
+    expect(await early.json()).toEqual({ error: 'job is still settling frames' });
+    expect(fake.sent).toHaveLength(0);
+    release();
+    await ev.until('frame_verified');
+    await vi.waitFor(async () => expect((await h.post(`/api/jobs/${job}/anchor`)).status).toBe(200));
+    await vi.waitFor(async () => expect(anchors.status(job)?.status).toBe('committed'));
+    const cell = parseReputation((await fake.l1.findReputationUnderLock())[0]!.data);
+    expect(cell.receipt).toEqual({ job_id: job, verified: 1, failed: 0, cb_trips: 0, merkle_root: await merkleRoot([hash]) });
+    rmSync(dir, { recursive: true, force: true });
   });
 });

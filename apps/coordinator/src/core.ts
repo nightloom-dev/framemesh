@@ -505,6 +505,12 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
       guarded(slot, 'port_failed', () => receive(slot, msg));
     },
 
+    /** true while a frame of the job is being paid or verified (a cancelled or failed job can still gain events then) */
+    settling(job_id: string): boolean {
+      for (const slot of busy.values()) if (slot.job.spec.job_id === job_id && (slot.paying || slot.frame.state === 'paid')) return true;
+      return false;
+    },
+
     /** an attempt by its payment hash (for blob and refs by `?h=`) */
     attempt(job_id: string, payment_hash: Hex): AttemptView | undefined {
       for (const f of jobs.get(job_id)?.frames ?? [])

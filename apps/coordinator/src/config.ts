@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { assertNetworkInfo } from '@framemesh/fnn';
 import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
 import { DEFAULT_FFMPEG_TIMEOUT_MS, DEFAULT_MP4_MAX_BYTES, DEFAULT_OUTPUT_MAX_BYTES, MAX_OUTPUT_MAX_BYTES } from './output.ts';
+import { DEFAULT_CKB_RPC_URL, SHANNONS_PER_CKB } from './l1/client.ts';
 import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 
 export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
@@ -12,7 +13,24 @@ export const MIN_TOKEN_CHARS = 16;
 /** every node the coordinator reads (health, network, balances); the payment agent uses the artist's */
 export const NODE_ROLES: readonly NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
 
+/** CKB L1 (Reputation Cell, Stake Cells). Present only when the key file is configured; docs/modules/coordinator-l1-impl.md */
+export interface L1Config {
+  /** CKB JSON-RPC endpoint (CKB_RPC_URL), default the public Pudge one */
+  rpcUrl: string;
+  /** absolute path of the coordinator's CKB key file (COORDINATOR_CKB_KEY_FILE): a path, never the key */
+  keyFile: string;
+  /** capacity of a Stake Cell in shannons (STAKE_CKB, whole CKB) */
+  stakeShannons: bigint;
+  /** absolute, writable directory of the saved hashes and Type ID (L1_STATE_DIR) */
+  stateDir: string;
+  /** a hash the node does not know for longer than this counts as dropped, ms (L1_POLL_LIMIT_MS) */
+  pollLimitMs: number;
+  pollIntervalMs: number;
+}
+
 export interface Config {
+  /** undefined = L1 is not configured: the coordinator runs as before and the anchor route answers 503 */
+  l1?: L1Config;
   host: string;
   port: number;
   rpc: Record<NodeRole, string>;
@@ -61,6 +79,35 @@ export interface Config {
 }
 
 type Env = Record<string, string | undefined>;
+
+/** The L1 variables alone, for scripts/register-workers.ts too. No key path = undefined. Errors name the variable, never its value. */
+export function loadL1Config(env: Env = process.env): L1Config | undefined {
+  const get = (name: string) => env[name]?.trim() || undefined;
+  const fail = (name: string, why: string): never => {
+    throw new Error(`environment variable ${name} ${why}`);
+  };
+  const int = (name: string, dflt: string, min: number, max: number) => {
+    const raw = get(name) ?? dflt;
+    const n = /^\d{1,16}$/.test(raw) ? Number(raw) : NaN;
+    return Number.isSafeInteger(n) && n >= min && n <= max ? n : fail(name, `must be an integer from ${min} to ${max}`);
+  };
+  const keyFile = get('COORDINATOR_CKB_KEY_FILE');
+  if (keyFile === undefined) return undefined;
+  if (!isAbsolute(keyFile)) fail('COORDINATOR_CKB_KEY_FILE', 'must be an absolute path');
+  const stateDir = get('L1_STATE_DIR') ?? fail('L1_STATE_DIR', 'is missing (needed with COORDINATOR_CKB_KEY_FILE)');
+  if (!isAbsolute(stateDir)) fail('L1_STATE_DIR', 'must be an absolute path');
+  const rpcUrl = get('CKB_RPC_URL') ?? DEFAULT_CKB_RPC_URL;
+  // a plain http endpoint would let anyone on the way answer for the chain: https, or http to this machine only
+  if (!/^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$))/.test(rpcUrl)) fail('CKB_RPC_URL', 'must be an https URL (http only for localhost)');
+  return {
+    rpcUrl,
+    keyFile,
+    stakeShannons: BigInt(int('STAKE_CKB', '200', 143, 1_000_000)) * SHANNONS_PER_CKB,
+    stateDir,
+    pollLimitMs: int('L1_POLL_LIMIT_MS', '300000', 1000, 3_600_000),
+    pollIntervalMs: int('L1_POLL_INTERVAL_MS', '1000', 100, 60_000),
+  };
+}
 
 /**
  * Every environment read of the coordinator lives here. An error names the variable and never its value
@@ -147,7 +194,10 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   const ffmpegBin = get('FFMPEG_BIN');
   if (ffmpegBin !== undefined) abs('FFMPEG_BIN', ffmpegBin);
 
+  const l1 = loadL1Config(env);
+
   return {
+    ...(l1 ? { l1 } : {}),
     replayDir,
     replayJobMaxBytes: replayJobMaxMb * 1024 * 1024,
     replayMaxBytes: replayMaxMb * 1024 * 1024,

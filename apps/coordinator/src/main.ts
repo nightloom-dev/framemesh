@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createFnn } from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
@@ -15,6 +15,8 @@ import { createReplayRecorder } from './replay.ts';
 import { createRateLimiter } from './limits.ts';
 import { createUploadStore } from './upload.ts';
 import { join } from 'node:path';
+import { createAnchorQueue } from './l1/anchor-queue.ts';
+import { lockState } from './l1/state-file.ts';
 import { tmpdir } from 'node:os';
 import { createApiServer } from './server.ts';
 
@@ -29,6 +31,17 @@ export interface Running {
 
 /** Reads the configuration, wires everything, listens. Importing this module starts nothing. */
 export async function start(env: Record<string, string | undefined> = process.env, log: (line: string) => void = console.log): Promise<Running> {
+  // the L1 state lock is released on any start failure after it was taken, and by stop()
+  const lock: { release?: () => void } = {};
+  try {
+    return await startLocked(env, log, lock);
+  } catch (err) {
+    lock.release?.();
+    throw err;
+  }
+}
+
+async function startLocked(env: Record<string, string | undefined>, log: (line: string) => void, lock: { release?: () => void }): Promise<Running> {
   const cfg = loadConfig(env);
   const logger = (msg: string, err?: unknown) => log(err === undefined ? msg : `${msg}: ${err instanceof Error ? err.message : 'error'}`);
   // a wrong path would fail every job at run time: refuse to start instead (messages name the variable, not the path)
@@ -36,6 +49,23 @@ export async function start(env: Record<string, string | undefined> = process.en
   if (!isDirectory(cfg.scenesDir)) throw new Error('environment variable SCENES_DIR must name an existing directory');
   const entry = cfg.renderCli ?? fileURLToPath(new URL('../../worker/src/render-cli.ts', import.meta.url));
   if (!isFile(entry)) throw new Error('environment variable RENDER_CLI must name the render entry file (the worker\'s render-cli.ts)');
+  // L1 is optional: without a key file the coordinator runs as before and the anchor route answers 503
+  let anchors: ReturnType<typeof createAnchorQueue> | undefined;
+  if (cfg.l1) {
+    if (!isFile(cfg.l1.keyFile)) throw new Error('environment variable COORDINATOR_CKB_KEY_FILE must name an existing file');
+    mkdirSync(cfg.l1.stateDir, { recursive: true });
+    lock.release = lockState(join(cfg.l1.stateDir, 'anchor-state.json')); // one coordinator per state directory
+    const { createCccL1 } = await import('./l1/ccc-client.ts'); // ccc is loaded only when L1 is on
+    anchors = createAnchorQueue({
+      l1: createCccL1({ rpcUrl: cfg.l1.rpcUrl, keyFile: cfg.l1.keyFile }), // already guarded: Pudge only
+      stateFile: join(cfg.l1.stateDir, 'anchor-state.json'),
+      pollIntervalMs: cfg.l1.pollIntervalMs,
+      pollLimitMs: cfg.l1.pollLimitMs,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      now: () => Date.now(),
+      log: (m) => log(m),
+    });
+  }
   const blobs = createFrameBlobs();
   const uploads = createUploadStore(cfg.uploadDir ?? join(tmpdir(), 'framemesh-uploads'));
   uploads.sweep(); // leftovers of jobs of a previous run
@@ -99,16 +129,22 @@ export async function start(env: Record<string, string | undefined> = process.en
     maxFeeShannons: cfg.maxFeeShannons,
     log: logger,
     replay,
+    anchors,
   });
   try {
     const address = await server.listen(cfg.port, cfg.host);
     log(`coordinator listening on ${address.address}:${address.port}`);
+    anchors?.resume();
     return {
       address,
       async stop() {
-        await server.close();
-        agent.close();
-        await replay?.close();
+        try {
+          await server.close();
+          agent.close();
+          await replay?.close();
+        } finally {
+          lock.release?.(); // also when a close rejects: the same process must be able to start again
+        }
       },
     };
   } catch (err) {
