@@ -3,6 +3,10 @@ import { getJson } from '../api.ts';
 
 export type OutputPlan = 'none' | 'player' | 'unavailable';
 
+/** Есть ли источник MP4: Replay — файл в индексе записи (outputs); Live — хотя бы один PASS-кадр. */
+export const mp4Source = (replay: boolean, outputs: readonly string[], passCount: number): boolean =>
+  replay ? outputs.includes('mp4') : passCount > 0;
+
 /** Что показывать из MP4: нет источника (PASS-кадров / файла записи) — ничего; ошибка загрузки видео — «недоступно»; иначе плеер. */
 export function mp4Plan(hasSource: boolean, videoFailed: boolean): OutputPlan {
   return !hasSource ? 'none' : videoFailed ? 'unavailable' : 'player';

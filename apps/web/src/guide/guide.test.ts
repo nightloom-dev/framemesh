@@ -44,6 +44,13 @@ describe('loadDefaultMetrics', () => {
     await expect(loadDefaultMetrics((() => Promise.reject(new Error('net down'))) as typeof fetch)).rejects.toThrow('net down');
     await expect(loadDefaultMetrics((async () => resp('{broken', 'application/json')) as typeof fetch)).rejects.toThrow();
   });
+  it('index.json: 502 with an html body is a load error, not a missing index', async () => {
+    await expect(loadDefaultMetrics((async () => resp('<h1>Bad Gateway</h1>', 'text/html', 502)) as typeof fetch)).rejects.toThrow('HTTP 502');
+  });
+  it('index.json with an "error" key reads as a normal index', async () => {
+    const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1","error":5}', 'application/json') : resp(row, 'text/plain'))) as typeof fetch;
+    expect((await loadDefaultMetrics(f))?.run).toBe('r1');
+  });
   it('html 200 for missing metrics means no run', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : resp('<!doctype html>', 'text/html'))) as typeof fetch;
     expect(await loadDefaultMetrics(f)).toBeNull();
