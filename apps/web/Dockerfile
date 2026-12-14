@@ -2,7 +2,7 @@
 # Caddy of the stand, not here. Build context: the repository root (docker build -f apps/web/Dockerfile .).
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages packages
 COPY apps/web apps/web
 # vite.config.ts reads the Blender add-on from ../../addon and puts it into dist.
@@ -14,6 +14,8 @@ RUN npm run build -w @framemesh/web
 FROM caddy:2-alpine
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
+# A copy carries no file capabilities: the stock binary has cap_net_bind_service and fails to start under cap_drop ALL.
+RUN cp /usr/bin/caddy /tmp/caddy && mv /tmp/caddy /usr/bin/caddy
 # Port 80 as an unprivileged user: Docker sets net.ipv4.ip_unprivileged_port_start=0 in the container.
 USER 10001:10001
 EXPOSE 80
