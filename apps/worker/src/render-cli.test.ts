@@ -126,7 +126,7 @@ describe('entry process', () => {
     pidFile = join(root, 'pids');
     argsFile = join(root, 'args');
     const good = join(root, 'good.png');
-    writeFileSync(good, await encodePng({ width: 8, height: 6, data: new Uint8ClampedArray(8 * 6 * 4).fill(200) }));
+    writeFileSync(good, await encodePng({ width: 8, height: 6, data: new Uint8ClampedArray(8 * 6 * 4).fill(200).map((v, i) => (i % 4 === 3 ? 255 : v)) }));
     fake = join(root, 'blender');
     writeFileSync(fake, `#!/bin/sh
 echo $$ >> '${pidFile}'

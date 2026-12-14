@@ -1411,7 +1411,7 @@ describe('the shell and the real references module', () => {
     let refRenders = 0;
     let gate!: () => void;
     const slowFirst = new Promise<void>((r) => (gate = r));
-    const noise = (w: number, h: number) => encodePng({ width: w, height: h, data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i * 7919) % 251) });
+    const noise = (w: number, h: number) => encodePng({ width: w, height: h, data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 7919) % 251)) });
     let draws = 0;
     const refs = createReferences({
       jobs: (id) => specs.get(id),
