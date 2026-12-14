@@ -175,13 +175,17 @@ export function createWorker(o: WorkerOptions): Worker {
     try {
       log(`assign ${a.job_id}:${a.k}`);
       // The mode is read once, here: a `rogue` message that arrives during this frame applies from the next one.
+      const t0 = performance.now();
       const out = await produceFrame(rogue, a, (req) => o.renderer.render(req, signal));
+      const render_ms = Math.max(1, Math.round(performance.now() - t0)); // never 0: 0 means "not reported"
       signal.throwIfAborted();
 
       // Fresh preimage and nonce per attempt: the node refuses a payment hash it already has.
       const preimage = bytesToHex(randomBytes(32));
       const aad = encodeAad(a.job_id, a.k, nodeId!);
+      const t1 = performance.now();
       const enc = await sealFrame(out, aad, preimage, bytesToHex(randomBytes(12)));
+      const encrypt_ms = Math.max(1, Math.round(performance.now() - t1));
       signal.throwIfAborted();
 
       // try/catch, not `.catch`: a synchronous throw takes the same labelling path as a rejection.
@@ -209,7 +213,7 @@ export function createWorker(o: WorkerOptions): Worker {
       if (!res.ok) throw new Error(`upload rejected: HTTP ${res.status}`);
       signal.throwIfAborted();
 
-      send(ws, { type: 'frame_ready', job_id: a.job_id, k: a.k, nonce: enc.nonce, aad, invoice: invoice.invoice_address });
+      send(ws, { type: 'frame_ready', job_id: a.job_id, k: a.k, nonce: enc.nonce, aad, invoice: invoice.invoice_address, render_ms, encrypt_ms });
       log(`frame_ready ${a.job_id}:${a.k}`);
     } catch (e) {
       if (signal.aborted) return;

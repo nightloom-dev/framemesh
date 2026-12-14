@@ -547,7 +547,7 @@ describe('/ws/worker', () => {
     h.api.setRogue('w1', 'garbage');
     c.send({ type: 'hello', worker: 'w1', node_id: NODES.w1, token: TOKENS.w1 });
     expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
-    expect(await c.next()).toMatchObject({ type: 'assign', job_id: job, k: 0, spp: 12, res: { width: 384, height: 216 }, scene: 'neon-fiber-crystal' });
+    expect(await c.next()).toMatchObject({ type: 'assign', job_id: job, k: 0, spp: 12, res: { width: 384, height: 216 }, scene: 'neon-fiber-crystal', price: PRICE });
     c.ws.close();
     await c.closed;
     const again = client(url(h));

@@ -4,7 +4,7 @@
 
 ## Что вызывают дальше
 
-`createPaymentAgent({ fnn, workerNodes, blobs, refs, maxFeeShannons, price?, currency?, pollIntervalMs?, warnAfterMs?, maxBackoffMs?, thresholds?, now?, log? })` → `Payments`; кладётся в `createCoordinator({ payments })`. `workerNodes` — node id нод `w1..w3`: при создании проверяются (есть все три, формат через `readNodeId` клиента, `0X` и регистр терпятся, повторов нет), иначе исключение: это ошибка настройки, не вина воркера. Интерфейсы для следующих задач: `BlobStore.get(job, k, payment_hash)` → `ct‖tag` или `undefined` («блоба нет»; сбой хранилища должен бросать) и `FrameReferences.get(job, k)` → `FrameRefs`. `canPayPrice(price, maxFee)` — хватает ли `maxFee` на комиссию Hub `ceil(price/20)`: HTTP-задача отклоняет джоб при приёме, агент бросает при создании, если задан `price`. Также `feeLimits`.
+`createPaymentAgent({ fnn, workerNodes, blobs, refs, maxFeeShannons, price?, currency?, pollIntervalMs?, warnAfterMs?, maxBackoffMs?, thresholds?, now?, log? })` → `Payments`; кладётся в `createCoordinator({ payments })`. `workerNodes` — node id нод `w1..w3`: при создании проверяются (есть все три, формат через `readNodeId` клиента, `0X` и регистр терпятся, повторов нет), иначе исключение: это ошибка настройки, не вина воркера. `assign.price` = `spec.price` — та же цена, что в проверке инвойса. Интерфейсы для следующих задач: `BlobStore.get(job, k, payment_hash)` → `ct‖tag` или `undefined` («блоба нет»; сбой хранилища должен бросать) и `FrameReferences.get(job, k)` → `FrameRefs`. `canPayPrice(price, maxFee)` — хватает ли `maxFee` на комиссию Hub `ceil(price/20)`: HTTP-задача отклоняет джоб при приёме, агент бросает при создании, если задан `price`. Также `feeLimits`.
 
 ## check (SPEC 4.4 п.1)
 

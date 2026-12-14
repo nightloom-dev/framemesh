@@ -276,6 +276,7 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
         spp: spec.spp,
         res: spec.res,
         scene: spec.scene,
+        price: spec.price,
       });
     });
   }

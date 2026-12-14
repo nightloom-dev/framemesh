@@ -76,6 +76,8 @@ interface JobState {
   broken: boolean;
   /** latest attempt of each frame */
   attempt: Map<number, { hash: Hex; worker: WorkerId }>;
+  /** worker timings of each frame's latest frame_ready */
+  measured: Map<number, { worker: WorkerId; render_ms: number; encrypt_ms: number }>;
   /** paid, verdict not yet seen */
   paid: Map<number, { payment_ms: number; fee: Shannons; blob_bytes: number }>;
   /** bytes of each file written so far: a failed append is cut back to the last whole line */
@@ -274,7 +276,7 @@ export function createReplayRecorder(o: ReplayOptions) {
       guard(() => {
         if (!JOB_ID.test(spec.job_id) || jobs.has(spec.job_id)) return;
         const dir = join(o.dir, spec.job_id);
-        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set(), refsPending: new Set() };
+        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), measured: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set(), refsPending: new Set() };
         jobs.set(spec.job_id, s);
         const manifest: ReplayManifest = {
           version: 1,
@@ -308,6 +310,10 @@ export function createReplayRecorder(o: ReplayOptions) {
       });
     },
 
+    measured(job_id: string, k: number, worker: WorkerId, render_ms: number, encrypt_ms: number) {
+      guard(() => void jobs.get(job_id)?.measured.set(k, { worker, render_ms, encrypt_ms }));
+    },
+
     event(job_id: string, e: JobEvent) {
       guard(() => {
         const s = jobs.get(job_id);
@@ -325,12 +331,13 @@ export function createReplayRecorder(o: ReplayOptions) {
           s.inflight.delete(e.k);
           const a = s.attempt.get(e.k);
           if (a) {
-          // render_ms and encrypt_ms happen on the worker and are not reported to the coordinator: 0 = unknown
+          const m0 = s.measured.get(e.k);
+          const m = m0?.worker === a.worker ? m0 : undefined; // only the attempt's own worker; 0 = the worker did not report (an old worker)
           const row: FrameMetrics = {
             k: e.k,
             worker: a.worker,
-            render_ms: 0,
-            encrypt_ms: 0,
+            render_ms: m?.render_ms ?? 0,
+            encrypt_ms: m?.encrypt_ms ?? 0,
             payment_ms: p?.payment_ms ?? 0,
             verify_ms: e.verify_ms,
             blob_bytes: p?.blob_bytes ?? 0,

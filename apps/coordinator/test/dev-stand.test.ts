@@ -244,7 +244,8 @@ describe('dev stand: real coordinator', () => {
         expect(health.checks[`balance_${c}`]?.ok).toBe(true);
       }
       expect(health.checks.worker_w1?.ok).toBe(false);
-      const net = (await (await fetch(`${stand.coordinatorUrl}/api/network`)).json()) as { channels: { ready: boolean; local_balance: number }[] };
+      const net = (await (await fetch(`${stand.coordinatorUrl}/api/network`)).json()) as { channels: { ready: boolean; local_balance: number }[]; simulated?: boolean };
+      expect(net.simulated).toBe(true); // the fake network says so
       expect(net.channels.map((c) => c.ready)).toEqual([true, true, true, true]);
     } finally {
       await stand.stop();

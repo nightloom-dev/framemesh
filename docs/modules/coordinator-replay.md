@@ -21,8 +21,9 @@ Blob и refs пишутся через `.tmp` и `rename`: читатель не
 ## Поля FrameMetrics
 
 `k`, `worker`, `payment_ms`, `fee` берутся из `frame_encrypted` и `frame_paid`; `verify_ms` и `verdict` из
-`frame_verified`; `blob_bytes` — размер записанного blob. **`render_ms` и `encrypt_ms` равны 0, пока воркер их не
-сообщает (framemesh-920.16)**: контракт знает только число, и сводка `summarizeMetrics` покажет для них 0 мс.
+`frame_verified`; `blob_bytes` — размер записанного blob. `render_ms` и `encrypt_ms` — замеры воркера из его
+`frame_ready` (оболочка зовёт `replay.measured(job, k, worker, render, encrypt)` перед передачей сообщения ядру; запись
+хранит последние по кадру вместе с воркером и пишет их только в строку попытки этого воркера). Воркер без этих полей (старый) даёт 0 = «нет замера», `summarizeMetrics` покажет 0 мс.
 Строка — одна на оплаченную попытку с вердиктом, а не одна на кадр: перевыдача кадра даёт ещё строку. Попытка без
 `frame_verified` (`INVOICE_FAIL`) строки не даёт.
 
