@@ -147,8 +147,8 @@ describe('Replay recording of a job', () => {
     const w = await h.connect();
     await h.frame(w, job, await w.assign());
     await vi.waitFor(() => expect(h.hist(job).some((e) => e.type === 'frame_encrypted')).toBe(true));
-    await new Promise((r) => setTimeout(r, 30));
     const run = join(h.dir, job);
+    await vi.waitFor(() => expect((lines(join(run, 'events.jsonl')) as JobEvent[]).some((e) => e.type === 'frame_encrypted')).toBe(true));
     // encrypted and announced, payment in flight: nothing secret on disk, not even the byte pattern of the blob
     expect(readdirSync(join(run, 'blobs'))).toEqual([]);
     expect(readdirSync(join(run, 'refs'))).toEqual([]);
@@ -157,8 +157,7 @@ describe('Replay recording of a job', () => {
 
     // cancelled while unpaid: consistent directory, still no blob or refs (the payment never completes)
     expect((await fetch(`${h.base}/api/jobs/${job}/cancel`, { method: 'POST' })).status).toBe(200);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(lines(join(run, 'events.jsonl')).map((e) => e.type)).toEqual(['job_state', 'frame_assigned', 'frame_encrypted', 'job_state']);
+    await vi.waitFor(() => expect(lines(join(run, 'events.jsonl')).map((e) => e.type)).toEqual(['job_state', 'frame_assigned', 'frame_encrypted', 'job_state']));
     expect(readdirSync(join(run, 'blobs'))).toEqual([]);
     expect(readdirSync(join(run, 'refs'))).toEqual([]);
 
@@ -386,6 +385,14 @@ describe('recorder durability', () => {
     rec.event('jobB', { type: 'job_state', ts: 1, status: 'cancelled' });
     await vi.advanceTimersByTimeAsync(1001);
     expect(rec.open).toBe(0);
+  });
+
+  it('a fast close() leaves no timer pending', async () => {
+    vi.useFakeTimers();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: memDisk().fs });
+    rec.start(spec);
+    await rec.close();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('the state is released only after the queue has drained', async () => {
