@@ -1,0 +1,115 @@
+import { readFileSync } from 'node:fs';
+import { assertNetworkInfo } from '@framemesh/fnn';
+import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
+import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
+
+export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
+/** A shorter token is a start error: tokens are the only thing between the internet and the payment path. */
+export const MIN_TOKEN_CHARS = 16;
+
+/** every node the coordinator reads (health, network, balances); the payment agent uses the artist's */
+export const NODE_ROLES: readonly NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
+
+export interface Config {
+  host: string;
+  port: number;
+  rpc: Record<NodeRole, string>;
+  /** the parsed network file (a setup-time snapshot: only ids, roles, funding and fees are current) */
+  network: NetworkInfo;
+  /** spendable balance of the artist in artist-to-hub below which health fails */
+  artistMinBalance: Shannons;
+  /** the hub's balance in each hub-to-worker channel below which health fails */
+  hubWorkerMinBalance: Shannons;
+  blenderBin: string;
+  price: Shannons;
+  maxFeeShannons: Shannons;
+  tokens: Record<WorkerId, string>;
+  workerNodes: Record<WorkerId, Hex>;
+  thresholds: Thresholds;
+}
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Every environment read of the coordinator lives here. An error names the variable and never its value
+ * (a token or a path must not reach a log). Empty counts as unset.
+ */
+export function loadConfig(env: Env = process.env, readFile: (path: string) => string = (p) => readFileSync(p, 'utf8')): Config {
+  const get = (name: string) => env[name]?.trim() || undefined;
+  const need = (name: string) => get(name) ?? fail(name, 'is missing');
+  const fail = (name: string, why: string): never => {
+    throw new Error(`environment variable ${name} ${why}`);
+  };
+  const int = (name: string, raw: string, min: number, max: number) => {
+    const n = /^\d{1,16}$/.test(raw) ? Number(raw) : NaN;
+    return Number.isSafeInteger(n) && n >= min && n <= max ? n : fail(name, `must be an integer from ${min} to ${max}`);
+  };
+  const ratio = (name: string, dflt: number) => {
+    const raw = get(name);
+    if (raw === undefined) return dflt;
+    const n = /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN;
+    return n > 0 && n <= 1 ? n : fail(name, 'must be a number above 0 and at most 1');
+  };
+
+  const rpc = Object.fromEntries(
+    NODE_ROLES.map((r) => {
+      const name = `FNN_${r.toUpperCase()}_RPC`;
+      const url = need(name);
+      if (!/^https?:\/\/[^\s/]+/.test(url)) fail(name, 'must be an http(s) URL');
+      return [r, url];
+    }),
+  ) as Record<NodeRole, string>;
+
+  const list = need('WORKER_TOKENS').split(',').map((t) => t.trim());
+  if (list.length !== WORKER_IDS.length) fail('WORKER_TOKENS', 'must hold exactly three tokens (w1, w2, w3, in this order)');
+  if (list.some((t) => t.length < MIN_TOKEN_CHARS || !/^[\x21-\x7e]+$/.test(t))) {
+    fail('WORKER_TOKENS', `tokens must be printable ASCII without spaces, at least ${MIN_TOKEN_CHARS} characters`);
+  }
+  if (new Set(list).size !== list.length) fail('WORKER_TOKENS', 'tokens must differ');
+  const tokens = Object.fromEntries(WORKER_IDS.map((w, i) => [w, list[i]])) as Record<WorkerId, string>;
+
+  const path = need('NETWORK_JSON');
+  let network: NetworkInfo;
+  try {
+    network = JSON.parse(readFile(path)) as NetworkInfo;
+  } catch {
+    return fail('NETWORK_JSON', 'must name a readable JSON file');
+  }
+  try {
+    assertNetworkInfo(network);
+  } catch {
+    fail('NETWORK_JSON', 'must hold a valid network description');
+  }
+  const workerNodes = Object.fromEntries(
+    WORKER_IDS.map((w) => {
+      const id = network?.nodes?.find((n) => n?.role === w)?.node_id;
+      return [w, typeof id === 'string' && /^0x[0-9a-fA-F]{66}$/.test(id) ? id.toLowerCase() : fail('NETWORK_JSON', `has no valid node of ${w}`)];
+    }),
+  ) as Record<WorkerId, Hex>;
+
+  const price = int('PRICE_PER_FRAME_SHANNONS', need('PRICE_PER_FRAME_SHANNONS'), 1, Number.MAX_SAFE_INTEGER);
+  const minBalance = (name: string, dflt: number) => {
+    const raw = get(name);
+    return raw === undefined ? dflt : int(name, raw, 1, Number.MAX_SAFE_INTEGER);
+  };
+
+  return {
+    host: get('COORDINATOR_HOST') ?? '0.0.0.0',
+    port: int('COORDINATOR_PORT', get('COORDINATOR_PORT') ?? '8080', 0, 65535),
+    rpc,
+    network,
+    // defaults: the artist can pay a whole default job, the hub can pay a worker's next frame
+    artistMinBalance: minBalance('ARTIST_MIN_BALANCE_SHANNONS', price * DEFAULT_JOB_FRAMES),
+    hubWorkerMinBalance: minBalance('HUB_WORKER_MIN_BALANCE_SHANNONS', price),
+    blenderBin: get('BLENDER_BIN') ?? '/opt/blender/blender',
+    price,
+    maxFeeShannons: int('MAX_FEE_SHANNONS', need('MAX_FEE_SHANNONS'), 1, Number.MAX_SAFE_INTEGER),
+    tokens,
+    workerNodes,
+    thresholds: {
+      ssim_min: ratio('SSIM_MIN', DEFAULT_THRESHOLDS.ssim_min),
+      tile_ssim_min: ratio('TILE_SSIM_MIN', DEFAULT_THRESHOLDS.tile_ssim_min),
+      laplace_ratio_min: ratio('LAPLACE_RATIO_MIN', DEFAULT_THRESHOLDS.laplace_ratio_min),
+    },
+  };
+}

@@ -93,6 +93,8 @@ interface AttemptRec extends Attempt {
 
 /** Re-queues that are nobody's fault, per frame, before the job fails (assumption, see module note). */
 export const MAX_REQUEUES = 3;
+/** The worker's own faults (frame_error, disconnect with a frame) per job before it is excluded from that job. */
+export const MAX_WORKER_FAULTS = 3;
 
 type FrameState = 'pending' | 'assigned' | 'encrypted' | 'paid' | 'verified';
 interface Frame {
@@ -100,6 +102,8 @@ interface Frame {
   state: FrameState;
   attempts: AttemptRec[];
   requeues: number;
+  /** the worker that last failed this frame by its own fault: the frame avoids it while another worker can take it */
+  avoid?: WorkerId;
   verdict?: { worker: WorkerId; verdict: Verdict };
 }
 /** A worker holds at most one slot; it is released only when its frame is verified, failed or re-queued. */
@@ -120,6 +124,9 @@ interface Job {
   events: JobEvent[];
   subs: Set<(e: JobEvent) => void>;
   banned: Set<WorkerId>;
+  /** own faults per worker in this job; MAX_WORKER_FAULTS of them put the worker in `excluded` (no event, not a ban) */
+  faults: Map<WorkerId, number>;
+  excluded: Set<WorkerId>;
   lastPos?: number;
 }
 
@@ -217,17 +224,19 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
   function checkTerminal(job: Job) {
     if (live !== job) return;
     if (remaining(job) === 0) finish(job, 'done');
-    else if (WORKERS.every((w) => job.banned.has(w))) finish(job, 'failed');
+    else if (WORKERS.every((w) => job.banned.has(w) || job.excluded.has(w))) finish(job, 'failed');
   }
 
   function pump() {
     const job = live;
     if (!job || job.status !== 'running') return;
     for (const w of WORKERS) {
-      if (!connected.has(w) || busy.has(w) || job.banned.has(w)) continue;
-      const frame = job.frames.find((f) => f.state === 'pending');
-      if (!frame) return;
-      assign(job, frame, w);
+      if (!connected.has(w) || busy.has(w) || job.banned.has(w) || job.excluded.has(w)) continue;
+      // a frame this worker just failed waits only while another eligible worker is idle right now; otherwise the
+      // fault counter bounds the return to the same worker
+      const other = WORKERS.some((o) => o !== w && connected.has(o) && !busy.has(o) && !job.banned.has(o) && !job.excluded.has(o));
+      const frame = job.frames.find((f) => f.state === 'pending' && (f.avoid !== w || !other));
+      if (frame) assign(job, frame, w);
     }
   }
 
@@ -285,6 +294,20 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
     }
     checkTerminal(job);
     pump();
+  }
+
+  /** the worker's own fault (frame_error, disconnect): counted per worker in the job, never per frame */
+  function fault(slot: Slot, reason: string) {
+    const { job, frame, worker } = slot;
+    frame.avoid = worker;
+    const n = (job.faults.get(worker) ?? 0) + 1;
+    job.faults.set(worker, n);
+    log(`job ${job.spec.job_id} frame ${frame.k} re-queued: ${reason} by ${worker} (${n}/${MAX_WORKER_FAULTS})`);
+    if (n === MAX_WORKER_FAULTS) {
+      job.excluded.add(worker);
+      log(`job ${job.spec.job_id}: worker ${worker} excluded until the job ends after ${n} faults`);
+    }
+    release(slot);
   }
 
   function ban(slot: Slot, reason: CbReason, loss: Shannons) {
@@ -383,7 +406,7 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
       if (!Number.isInteger(spec.frames) || spec.frames < 1) throw new Error(`bad frame count ${spec.frames}`);
       if (jobs.has(spec.job_id)) throw new Error(`duplicate job ${spec.job_id}`);
       const frames = Array.from({ length: spec.frames }, (_, k): Frame => ({ k, state: 'pending', attempts: [], requeues: 0 }));
-      const job: Job = { spec, status: 'queued', frames, events: [], subs: new Set(), banned: new Set() };
+      const job: Job = { spec, status: 'queued', frames, events: [], subs: new Set(), banned: new Set(), faults: new Map(), excluded: new Set() };
       jobs.set(spec.job_id, job);
       queue.push(job);
       promote();
@@ -442,7 +465,12 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
     workerDisconnected(w: WorkerId) {
       connected.delete(w);
       const slot = busy.get(w);
-      if (slot && slot.frame.state === 'assigned') release(slot, 'disconnect');
+      // a fault only once `assign` went out; during reference preparation nothing was sent: plain re-queue
+      if (slot && slot.frame.state === 'assigned') {
+        if (slot.sent) fault(slot, 'disconnect');
+        else release(slot);
+      }
+      pump(); // an idle worker may have been waiting for the one that left
     },
 
     /** frame_ready / frame_error from an authenticated worker; hello is the shell's business */
@@ -452,7 +480,7 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
       if (msg.job_id !== slot.job.spec.job_id || msg.k !== slot.frame.k || slot.frame.state !== 'assigned') return;
       if (msg.type === 'frame_error') {
         log(`worker ${w} failed frame ${msg.k}: ${msg.error}`);
-        return release(slot, 'worker_error');
+        return fault(slot, 'worker_error');
       }
       if (slot.ready) return;
       slot.ready = true;

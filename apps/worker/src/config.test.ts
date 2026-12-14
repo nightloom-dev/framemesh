@@ -30,7 +30,15 @@ describe('loadConfig', () => {
   });
   it('an empty or blank WORKER_TOKEN is refused, naming the variable and not the value', () => {
     for (const v of ['', '   ']) expect(() => loadConfig({ ...ok, WORKER_TOKEN: v })).toThrow('WORKER_TOKEN');
-    expect(() => loadConfig({ ...ok, WORKER_TOKEN: '' })).not.toThrow(/test-token/);
+  });
+  it('an error about another variable never carries the token', () => {
+    const msg = (extra: Record<string, string>): string => {
+      try { loadConfig({ ...ok, WORKER_TOKEN: 'tok-123', ...extra }); } catch (e) { return (e as Error).message; }
+      throw new Error('expected loadConfig to throw');
+    };
+    for (const bad of [{ WORKER_ID: 'w9' }, { COORDINATOR_URL: 'ftp://x' }, { PRICE_PER_FRAME_SHANNONS: '0' }] as Record<string, string>[]) {
+      expect(msg(bad)).not.toContain('tok-123');
+    }
   });
   it('.env.example ships WORKER_TOKEN empty, like the other secrets', () => {
     const env = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');

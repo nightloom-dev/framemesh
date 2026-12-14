@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { DEMO_SCENES, MAX_FRAME_PIXELS, bytesToHex, encodeAad, encryptFrame, invoiceDescription } from '@framemesh/protocol';
+import { DEMO_SCENES, bytesToHex, encodeAad, invoiceDescription } from '@framemesh/protocol';
 import type { AssignMessage, Hex, RogueMode, Shannons, WorkerId, WorkerMessage } from '@framemesh/protocol';
 import type { Fnn } from '@framemesh/fnn';
 import type { Renderer } from './renderer.ts';
-import { produceFrame } from './rogue.ts';
+import { MAX_SEED, inRange, validRes } from './limits.ts';
+import { produceFrame, sealFrame } from './rogue.ts';
 
 export interface WorkerOptions {
   worker: WorkerId;
@@ -35,31 +36,27 @@ interface Run { job_id: string; k: number; ac: AbortController }
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ROGUE: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
 
-const MAX_SEED = 0x7fffffff; // Cycles seed is a signed 32-bit int
-const inRange = (v: unknown, min: number, max: number): v is number =>
-  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-
 /** `null`: not even answerable (no usable job id and frame index). `error`: answer with frame_error, render nothing. */
 function parseAssign(m: Record<string, unknown>): { a: AssignMessage; price?: Shannons; error?: string } | null {
   const { job_id, k, seed_k, spp, res, scene, price } = m;
   if (typeof job_id !== 'string' || !JOB_ID.test(job_id) || !inRange(k, 0, Number.MAX_SAFE_INTEGER)) return null;
   const a = m as unknown as AssignMessage;
-  const r = res as Record<string, unknown> | null;
   const bad = (what: string) => ({ a, error: `bad assign: ${what}` });
   if (typeof scene !== 'string' || (scene !== 'upload' && !DEMO_SCENES.some((s) => s.scene_id === scene))) return bad('scene');
   if (!inRange(seed_k, 0, MAX_SEED)) return bad('seed');
   if (!inRange(spp, 1, Number.MAX_SAFE_INTEGER)) return bad('samples');
-  if (typeof r !== 'object' || r === null || !inRange(r.width, 1, MAX_FRAME_PIXELS) || !inRange(r.height, 1, MAX_FRAME_PIXELS) ||
-      (r.width as number) * (r.height as number) > MAX_FRAME_PIXELS) return bad('resolution');
+  if (!validRes(res as Record<string, unknown> | null)) return bad('resolution');
   if (price !== undefined && !inRange(price, 1, Number.MAX_SAFE_INTEGER)) return bad('price');
   return { a, price: price as Shannons | undefined };
 }
 
+const KNOWN_ERROR_NAME = /^(Fnn[A-Za-z]{0,30}Error|Error|TypeError|RangeError|AbortError|TimeoutError)$/;
+
 /** A node error reduced to its name or code: the node's own text may echo the request, and so the key. */
 function nodeErrorLabel(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
-  const raw = typeof code === 'string' || typeof code === 'number' ? String(code) : e instanceof Error ? e.name : 'unknown';
-  return raw.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown';
+  if (typeof code === 'number' && Number.isInteger(code)) return String(code);
+  return e instanceof Error && KNOWN_ERROR_NAME.test(e.name) ? e.name : 'unknown';
 }
 
 export function createWorker(o: WorkerOptions): Worker {
@@ -170,17 +167,15 @@ export function createWorker(o: WorkerOptions): Worker {
       secrets.reduce((acc, h) => acc.replace(new RegExp(h, 'gi'), '[redacted]'), s);
     try {
       log(`assign ${a.job_id}:${a.k}`);
-      const { png, wrongKey } = await produceFrame(rogue, a, (req) => o.renderer.render(req, signal));
+      // The mode is read once, here: a `rogue` message that arrives during this frame applies from the next one.
+      const out = await produceFrame(rogue, a, (req) => o.renderer.render(req, signal));
       signal.throwIfAborted();
 
       // Fresh preimage and nonce per attempt: the node refuses a payment hash it already has.
       const preimage = bytesToHex(randomBytes(32));
       secrets.push(preimage.slice(2));
       const aad = encodeAad(a.job_id, a.k, nodeId!);
-      const enc = await encryptFrame(png, aad, {
-        key: wrongKey ? undefined : preimage,
-        nonce: bytesToHex(randomBytes(12)),
-      });
+      const enc = await sealFrame(out, aad, preimage, bytesToHex(randomBytes(12)));
       secrets.push(enc.key.slice(2));
       signal.throwIfAborted();
 
@@ -226,6 +221,7 @@ export function createWorker(o: WorkerOptions): Worker {
     },
     stop() {
       stopped = true;
+      rogue = null;
       if (timer) clearTimeout(timer);
       timer = null;
       abortCurrent();

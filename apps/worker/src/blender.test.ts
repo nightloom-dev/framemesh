@@ -252,7 +252,9 @@ describe('renderer', () => {
 describe('real process', () => {
   it('the group kill takes the grandchild too, and the directory goes away', async () => {
     const bin = join(root, 'fake-blender');
-    const pidFile = join(root, 'pids');
+    // Outside `root`: afterEach removes root before onTestFinished runs, and the pids must survive until they are killed.
+    const pidDir = mkdtempSync(join(tmpdir(), 'fm-worker-pids-'));
+    const pidFile = join(pidDir, 'pids');
     writeFileSync(bin, `#!${process.execPath}
 const { spawn } = require('node:child_process');
 const gc = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
@@ -272,6 +274,7 @@ setInterval(() => {}, 1000);
     onTestFinished(() => {
       ac.abort();
       if (existsSync(pidFile)) for (const x of readFileSync(pidFile, 'utf8').split(' ').map(Number)) { try { process.kill(x, 'SIGKILL'); } catch { /* gone */ } }
+      rmSync(pidDir, { recursive: true, force: true });
     });
     const p = createBlenderRenderer(opts({ bin, jobsRoot: join(root, 'jobs'), timeoutMs: 1500 })).render(req, ac.signal).catch((e: Error) => e);
     try {
