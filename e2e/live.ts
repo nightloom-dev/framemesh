@@ -38,13 +38,13 @@ export const frameStates = (page: Page, k: number) =>
   page.evaluate((id) => (window as unknown as { __states: Record<string, string[]> }).__states[id] ?? [], `frame-${k}`);
 
 /**
- * Запускает джоб демо-сцены кликом и ждёт первого назначенного кадра. Стенд может ещё дописывать предыдущий
- * джоб (новый тогда стоит в очереди около 10 с), поэтому срок первого кадра отсчитывается от статуса running;
- * 5 с из AC-23 проверяет только его сценарий — на свободном стенде.
+ * Запускает джоб демо-сцены кликом и ждёт первого назначенного кадра. На общем стенде перед нашим джобом может
+ * идти чужой (24 кадра на Pudge — около 3 минут), поэтому в очереди ждём долго, а срок первого кадра отсчитывается
+ * от статуса running; 5 с из AC-23 проверяет только его сценарий — на свободном стенде.
  */
 export async function startJob(page: Page, firstFrameMs = 60_000) {
   await page.getByTestId(`scene-${SCENE}`).click();
-  await expect(page.getByTestId('job-status')).toHaveText('running', { timeout: 3 * 60_000 });
+  await expect(page.getByTestId('job-status')).toHaveText('running', { timeout: 5 * 60_000 });
   await expect(page.getByTestId('frame-0')).toBeVisible({ timeout: firstFrameMs });
 }
 
@@ -69,5 +69,8 @@ export const painted = (page: Page, testid: string) =>
 export async function cancelLeftover(page: Page) {
   const cancel = page.getByTestId('job-cancel');
   // count() не ждёт: у пропущенного сценария страница пустая
-  if ((await cancel.count()) && (await cancel.isEnabled())) await cancel.click();
+  if (!(await cancel.count()) || !(await cancel.isEnabled())) return;
+  await cancel.click();
+  // стенд подтвердил: без этого следующий сценарий стартует, пока прежний джоб ещё занимает воркеров
+  await expect(page.getByTestId('job-status')).toHaveText(/cancelled|done|failed/, { timeout: 30_000 });
 }

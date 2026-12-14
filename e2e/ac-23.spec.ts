@@ -25,7 +25,7 @@ function zipNames(file: Buffer): string[] {
 
 test('живой флоу: сцена → мозаика → кадры → Inspector → видео и ZIP', async ({ page, request }) => {
   test.skip(!LIVE, NEEDS_STAND);
-  test.setTimeout(8 * 60_000);
+  test.setTimeout(12 * 60_000);
   const errors = collectErrors(page);
   await recordFrameStates(page);
   await page.goto('/');
