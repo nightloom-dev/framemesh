@@ -53,6 +53,13 @@ export interface FakeOptions {
    * the first `open_channel` to each peer fails with `feature not found`, the next one works.
    */
   initLag?: boolean;
+  /**
+   * Each node funds from one cell: an `open_channel` that finds the opener, or the acceptor, with a channel of its own still
+   * unfunded (`NegotiatingFunding`, opened by that node) fails at funding; the channel is `Closed` (aborted) at once, as live.
+   * Source: live 2026-12-14, node log `Failed to fund channel ... need more capacity, value=100.0` (the Hub as acceptor while
+   * its own open was funding), and the server install of the same day (three Hub opens at once: two lost the cell).
+   */
+  singleCell?: boolean;
 }
 
 export class FakeFnn {
@@ -208,7 +215,8 @@ class FakeNode implements Fnn {
     if (this.net.opts.initLag && !this.#initDone.has(other.name)) { this.#initDone.add(other.name); rpcError('feature not found'); }
     const mine: Side = { node: this.name, balance: 0, held: 0, fee_ppm: r.tlc_fee_proportional_millionths ?? this.fee_ppm };
     const theirs: Side = { node: other.name, balance: 0, held: 0, fee_ppm: other.fee_ppm };
-    const failed = this.net.opts.failOpens === true;
+    const busy = (n: string) => this.net.channels.some((c) => c.state === 'NegotiatingFunding' && c.a.node === n);
+    const failed = this.net.opts.failOpens === true || (this.net.opts.singleCell === true && (busy(this.name) || busy(other.name)));
     const id = hexOf(this.net.seq++, 32);
     this.net.channels.push({
       id, outpoint: null, a: mine, b: theirs, enabled: !failed, state: failed ? 'Closed' : 'NegotiatingFunding',

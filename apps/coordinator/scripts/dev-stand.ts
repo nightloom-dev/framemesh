@@ -1,27 +1,56 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXPLORER_TX_URL } from '@framemesh/fnn';
+import { createFnn, EXPLORER_TX_URL, PUDGE_CHAIN_HASH } from '@framemesh/fnn';
 import { FakeFnn, serveFnn } from '@framemesh/fnn/fixtures';
 import type { Fnn } from '@framemesh/fnn';
 import type { Hex, NetworkInfo, NodeRole, WorkerId } from '@framemesh/protocol';
 
-// Local stand on 127.0.0.1, no coins, no docker: a fake Fiber network served as five JSON-RPC nodes, the real
+// Local stand on 127.0.0.1, no docker: a fake Fiber network served as five JSON-RPC nodes (default, no coins), the real
 // coordinator (src/main.ts), real worker processes (apps/worker/src/main.ts, real Blender) and, optionally, the
 // Studio (vite dev server of apps/web, proxied to the coordinator). `node apps/coordinator/scripts/dev-stand.ts`.
+// Real nodes: with FNN_{ARTIST,HUB,W1,W2,W3}_RPC set (all five) the stand uses those nodes instead of the fake network
+// and needs NETWORK_JSON (written by `npm run setup-channels`); every node must be on Pudge before anything starts.
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const WORKERS: WorkerId[] = ['w1', 'w2', 'w3'];
 const ROLES: NodeRole[] = ['artist', 'hub', ...WORKERS];
 /** ports this machine uses for other things: never handed out */
-export const RESERVED_PORTS = new Set([80, 443, 3000, 3306, 5432, 5678, 5679, 8080, 8443, 8787, 9090, 9093, 18227, 18327, 18427, 55432, 56379]);
+export const RESERVED_PORTS = new Set([80, 443, 3000, 3306, 5432, 5678, 5679, 8080, 8443, 8787, 9090, 9093, 18227, 18327, 18427, 18527, 18627, 55432, 56379]);
 export const PRICE = 100_000;
 
+const RPC_ENV = ROLES.map((r) => `FNN_${r.toUpperCase()}_RPC`);
+
+/** Real-node mode from the environment: all five FNN_*_RPC set = their URLs; none = undefined (the fake network); some = an error. */
+export function realRpcFromEnv(env: Record<string, string | undefined>): Record<NodeRole, string> | undefined {
+  const set = RPC_ENV.filter((k) => env[k]?.trim());
+  if (set.length === 0) return undefined;
+  if (set.length < ROLES.length) throw new Error(`real nodes need all five of ${RPC_ENV.join(', ')}; missing: ${RPC_ENV.filter((k) => !set.includes(k)).join(', ')}`);
+  return Object.fromEntries(ROLES.map((r) => [r, env[`FNN_${r.toUpperCase()}_RPC`]!.trim()])) as Record<NodeRole, string>;
+}
+
+/** Pudge only: throws unless every node answers `node_info` with the Pudge genesis as its chain hash. Runs before any process starts. */
+export async function assertPudgeNodes(rpc: Record<NodeRole, string>, fetchImpl?: typeof fetch): Promise<void> {
+  for (const r of ROLES) {
+    let hash: string;
+    try {
+      hash = (await createFnn(rpc[r], { fetch: fetchImpl }).node_info()).chain_hash;
+    } catch (e) {
+      throw new Error(`node ${r} did not answer node_info: ${e instanceof Error ? e.message : 'error'}; nothing was started`, { cause: e });
+    }
+    if (hash.toLowerCase() !== PUDGE_CHAIN_HASH) throw new Error(`node ${r} is not on the CKB test network (Pudge); nothing was started`);
+  }
+}
+
 export interface StandOptions {
+  /** real nodes (see `realRpcFromEnv`) instead of the fake network; `networkJson` is then required */
+  realRpc?: Record<NodeRole, string>;
+  /** path of the network file written by setup-channels (real nodes only) */
+  networkJson?: string;
   /** worker processes to start (default 3; they need a real Blender) */
   workers?: number;
   /** start the Studio dev server (default false) */
@@ -44,9 +73,12 @@ export interface StandOptions {
 export interface Stand {
   coordinatorUrl: string;
   webUrl?: string;
-  /** node RPC URL per role (the fake network) */
+  /** node RPC URL per role (the fake network, or the real nodes) */
   rpc: Record<NodeRole, string>;
-  fake: FakeFnn;
+  /** the fake network; undefined with real nodes */
+  fake?: FakeFnn;
+  /** what the coordinator reads as its network file; `simulated: true` exactly when the nodes are the fake network */
+  network: NetworkInfo;
   replayDir: string;
   /** the children's pids, for checks */
   pids: number[];
@@ -132,42 +164,56 @@ export async function startStand(o: StandOptions = {}): Promise<Stand> {
   const step = <T>(p: Promise<T>): Promise<T> => Promise.race([p, aborted, died]);
   const pick = () => freePort(o.pickPort);
   try {
+    if (o.realRpc) await step(assertPudgeNodes(o.realRpc)); // before the directory, the ports and every child
     mkdirSync(replayDir);
 
-    // the fake network: artist -> hub -> w1..w3, balances big enough for many jobs
-    const fake = new FakeFnn({ autoSettle: true });
-    const nodes = {} as Record<NodeRole, Fnn>;
-    for (const r of ROLES) nodes[r] = fake.addNode(r, r === 'hub' ? { fee_ppm: 10_000 } : {});
-    fake.addChannel('artist', 'hub', { a: 100_000_000, b: 0 });
-    for (const w of WORKERS) fake.addChannel('hub', w, { a: 50_000_000, b: 0 });
-    // one port after the other from freePort(): the kernel's own pick could be a port another service here owns
-    const rpc = {} as Record<NodeRole, string>;
-    for (const r of ROLES) {
-      const nodePort = await pick();
-      const srv = await serveFnn(nodes[r], nodePort).catch((e: unknown) => {
-        throw new Error(`fake node ${r} could not listen on port ${nodePort}: ${e instanceof Error ? e.message : 'error'}`);
-      });
-      servers.push(srv);
-      rpc[r] = srv.url;
-    }
+    let fake: FakeFnn | undefined;
+    let rpc: Record<NodeRole, string>;
+    let network: NetworkInfo;
+    let networkJson: string;
+    if (o.realRpc) {
+      if (!o.networkJson) throw new Error('real nodes need NETWORK_JSON (run npm run setup-channels first)');
+      rpc = o.realRpc;
+      networkJson = o.networkJson;
+      network = JSON.parse(readFileSync(networkJson, 'utf8')) as NetworkInfo;
+      if (network.simulated) throw new Error('NETWORK_JSON says simulated: it is not the network file of real nodes');
+    } else {
+      fake = new FakeFnn({ autoSettle: true });
+      // the fake network: artist -> hub -> w1..w3, balances big enough for many jobs
+      const nodes = {} as Record<NodeRole, Fnn>;
+      for (const r of ROLES) nodes[r] = fake!.addNode(r, r === 'hub' ? { fee_ppm: 10_000 } : {});
+      fake!.addChannel('artist', 'hub', { a: 100_000_000, b: 0 });
+      for (const w of WORKERS) fake!.addChannel('hub', w, { a: 50_000_000, b: 0 });
+      // one port after the other from freePort(): the kernel's own pick could be a port another service here owns
+      rpc = {} as Record<NodeRole, string>;
+      for (const r of ROLES) {
+        const nodePort = await pick();
+        const srv = await serveFnn(nodes[r], nodePort).catch((e: unknown) => {
+          throw new Error(`fake node ${r} could not listen on port ${nodePort}: ${e instanceof Error ? e.message : 'error'}`);
+        });
+        servers.push(srv);
+        rpc[r] = srv.url;
+      }
 
-    const roleOf = new Map<Hex, NodeRole>(ROLES.map((r) => [fake.nodeId(r), r]));
-    const hubChannels = await nodes.hub.list_channels();
-    const network: NetworkInfo = {
-      nodes: ROLES.map((role) => ({ role, node_id: fake.nodeId(role) })),
-      channels: [
-        // PAIRS order of the setup: artist -> hub first, then hub -> w1..w3
-        ...[...hubChannels].sort((a, b) => ROLES.indexOf(roleOf.get(a.peer_node_id)!) - ROLES.indexOf(roleOf.get(b.peer_node_id)!)).map((c) => {
-          const peer = roleOf.get(c.peer_node_id)!;
-          const [from, to, local, remote] = peer === 'artist' ? (['artist', 'hub', c.remote_balance, c.local_balance] as const) : (['hub', peer, c.local_balance, c.remote_balance] as const);
-          return { channel_id: c.channel_id, from, to, funding_tx: c.funding_tx!, capacity: local + remote, local_balance: local, remote_balance: remote, fee_ppm: c.tlc_fee_proportional_millionths, ready: true };
-        }),
-      ],
-      hub_peers: (await nodes.hub.list_peers()).map((p) => p.node_id),
-      explorer_tx_url: EXPLORER_TX_URL,
-    };
-    const networkJson = join(dir, 'network.json');
-    writeFileSync(networkJson, JSON.stringify(network));
+      const roleOf = new Map<Hex, NodeRole>(ROLES.map((r) => [fake!.nodeId(r), r]));
+      const hubChannels = await nodes.hub.list_channels();
+      network = {
+        nodes: ROLES.map((role) => ({ role, node_id: fake!.nodeId(role) })),
+        channels: [
+          // PAIRS order of the setup: artist -> hub first, then hub -> w1..w3
+          ...[...hubChannels].sort((a, b) => ROLES.indexOf(roleOf.get(a.peer_node_id)!) - ROLES.indexOf(roleOf.get(b.peer_node_id)!)).map((c) => {
+            const peer = roleOf.get(c.peer_node_id)!;
+            const [from, to, local, remote] = peer === 'artist' ? (['artist', 'hub', c.remote_balance, c.local_balance] as const) : (['hub', peer, c.local_balance, c.remote_balance] as const);
+            return { channel_id: c.channel_id, from, to, funding_tx: c.funding_tx!, capacity: local + remote, local_balance: local, remote_balance: remote, fee_ppm: c.tlc_fee_proportional_millionths, ready: true };
+          }),
+        ],
+        hub_peers: (await nodes.hub.list_peers()).map((p) => p.node_id),
+        explorer_tx_url: EXPLORER_TX_URL,
+        simulated: true,
+      };
+      networkJson = join(dir, 'network.json');
+      writeFileSync(networkJson, JSON.stringify(network));
+    }
 
     const tokens = WORKERS.map((w) => `stand-token-${w}-0123456789`);
     const port = await pick();
@@ -208,7 +254,7 @@ export async function startStand(o: StandOptions = {}): Promise<Stand> {
       webUrl = `http://127.0.0.1:${webPort}`;
     }
     started = true;
-    return { coordinatorUrl, webUrl, rpc, fake, replayDir, pids: procs.map((p) => p.child.pid!), stop };
+    return { coordinatorUrl, webUrl, rpc, fake, network, replayDir, pids: procs.map((p) => p.child.pid!), stop };
   } catch (e) {
     await stop();
     throw e;
@@ -238,7 +284,7 @@ if (import.meta.main) {
   try {
     // DEV_STAND_ENTRIES (JSON {coordinator,worker,web}) swaps in stand-in children; the tests use it
     const entries = process.env.DEV_STAND_ENTRIES ? (JSON.parse(process.env.DEV_STAND_ENTRIES) as StandOptions['entries']) : undefined;
-    stand = await startStand({ web: !process.argv.includes('--no-web'), signal: ac.signal, onChildExit: () => end(1), entries, readyTimeoutMs: Number(process.env.DEV_STAND_READY_MS) || undefined });
+    stand = await startStand({ realRpc: realRpcFromEnv(process.env), networkJson: process.env.NETWORK_JSON?.trim() || undefined, web: !process.argv.includes('--no-web'), signal: ac.signal, onChildExit: () => end(1), entries, readyTimeoutMs: Number(process.env.DEV_STAND_READY_MS) || undefined });
     if (ending) await stand.stop().then(() => process.exit(code)); // a signal came after the last start step
     console.log(`stand up: coordinator ${stand.coordinatorUrl}${stand.webUrl ? `, Studio ${stand.webUrl}` : ''}; Ctrl-C stops everything`);
   } catch (err) {
