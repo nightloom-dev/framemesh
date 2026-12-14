@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RogueMode } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
-import { activeMode, arm, isRogueUnavailable, postRogue, ROGUE_MODES, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
+import { activeMode, arm, isRogueUnavailable, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
 export function RoguePanel() {
@@ -34,7 +34,7 @@ export function RoguePanel() {
     <section className="panel area-rogue-panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <h2>Inject Rogue Worker</h2>
       <div className="rogue-buttons">
-        {ROGUE_MODES.map(({ mode, label }) => (
+        {ROGUE_OPTIONS.map(({ mode, label }) => (
           <button
             key={mode}
             type="button"

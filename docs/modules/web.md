@@ -21,11 +21,11 @@
   (Live, `GET /api/jobs/:id`), `null`, пока не известны. `anchor` — из того же `JobInfo` (восстановление после перезагрузки); в Replay `manifest.json` читается один раз: из него и счётчики, и сеть; `outputs` — файлы результата записи (`mp4`, `zip`) из `/replay/index.json` (`outputs[<run>]`), запросов к `output.*` нет. Единственное место, где создаются `WebSocket` и запросы источников. Смена источника сбрасывает `view`, `selectedK`, `error`.
 - `src/api.ts` — все запросы областей к /api: `postJson<T>(path, body?)`, `getJson<T>(path)` (объект -> JSON, FormData ->
   multipart; ошибки `ApiError.error`, 429, сеть -> `HttpError` (`status`) / `Error` с читаемым текстом),
-  `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` 25 МБ — как в coordinator), `explorerTxUrl` (только https, tx hex). Прямой `fetch` вне api.ts, session.tsx, source/, verify/, guide/ — нельзя.
+  `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` из protocol), `explorerTxUrl` (только https, tx hex). Прямой `fetch` вне api.ts, session.tsx, source/, verify/, guide/ — нельзя.
 - `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); форматирование только отсюда.
-- `src/session-logic.ts` — чистые функции: `parseSessionQuery`, `resolveRun`, `replayBase`, `withJob`.
+- `src/session-logic.ts` — чистые функции: `parseSessionQuery`, `resolveRun` (имя записи из `?run=` и `default` проверяется по `JOB_ID_RE` из protocol, иначе `null` — «записи нет»), `replayBase`, `withJob`.
 - `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource` (ещё `manifest()`, `outputs()`), `fetchReplayIndex`
-  (`/replay/index.json` → `{default?, outputs?}` или `null`; сессия делает один запрос на загрузку, `/guide` — свой), `eventLines`.
+  (`/replay/index.json` → `ReplayIndexResult`: `{index}` с `ReplayIndex` из protocol, `{error}` или `null`; сессия делает один запрос на загрузку, `/guide` — свой), `eventLines`.
   `src/state/job.ts` — `jobReducer`, `JobView`.
 - `src/verify/` — проверка кадров в браузере, единственное место вызова `verifyFrame`: `useFrameVerification()`
   (зовёт Timeline, один раз; blob и refs — через `JobSource`, refs только у оплаченной попытки),

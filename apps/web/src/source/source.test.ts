@@ -2,6 +2,7 @@ import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveSource, type SocketLike } from './live.ts';
 import { createReplaySource, eventLines, fetchReplayIndex, indexOf, type ReplayIndexResult } from './replay.ts';
+import { resolveRun } from '../session-logic.ts';
 import type { SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
@@ -113,6 +114,7 @@ describe('replay', () => {
       [{ [idx]: json({ default: 'r1' }) }, []],
       [{ [idx]: json({ outputs: { other: ['zip'] } }) }, []],
       [{ [idx]: json({ outputs: { r1: 'zip' } }) }, []],
+      [{ [idx]: json({ outputs: { r1: ['mp4', 'exe', 7] } }) }, ['mp4']],
       [{}, []],
       [{ [idx]: () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }) }, []],
       [{ [idx]: () => new Response('nope') }, []],
@@ -124,6 +126,11 @@ describe('replay', () => {
       expect(await src.outputs()).toEqual(want);
       expect(fetch.mock.calls.map((c) => c[0])).toEqual([idx]);
     }
+  });
+
+  it('default не строка -> resolveRun даёт null', async () => {
+    const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ default: 7 })) });
+    expect(resolveRun(null, indexOf(await fetchReplayIndex(fetch)))).toBeNull();
   });
 
   it('outputs(): при явном ?run= index.json читается тем же источником, а имя записи декодируется', async () => {

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `packages/protocol/`
 - Контракты: `docs/architecture/contracts/protocol.md`
-- Связанные ADR: ADR-0003, ADR-0005, ADR-0009
+- Связанные ADR: ADR-0003, ADR-0005, ADR-0009, ADR-0015
 
 ## Назначение
 
