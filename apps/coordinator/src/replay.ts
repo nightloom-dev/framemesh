@@ -88,6 +88,10 @@ interface JobState {
   bytes: number;
   /** references of a paid attempt that have not reached the queue yet (close() waits for them) */
   refsPending: Set<Promise<unknown>>;
+  /** output.zip / output.mp4 still being built or written: the job is not released (and close() waits) until they settle */
+  outPending: Set<Promise<unknown>>;
+  /** bytes of the outputs written: their own cap (`jobMax`), apart from `bytes` */
+  outBytes: number;
   /** latest encrypted attempt of each frame that has no verdict yet: a payment that may still end */
   inflight: Map<number, Hex>;
   ended: boolean;
@@ -207,7 +211,7 @@ export function createReplayRecorder(o: ReplayOptions) {
   const release = (id: string, s: JobState) => {
     clearTimeout(s.timer);
     clearTimeout(s.hard);
-    void s.queue.then(() => jobs.get(id) === s && jobs.delete(id));
+    void Promise.all(s.outPending).then(() => s.queue).then(() => jobs.get(id) === s && jobs.delete(id));
   };
   /** an ended job closes `quietMs` after its last event once no payment is in flight; `tailMs` after its end in any case */
   const schedule = (id: string, s: JobState) => {
@@ -276,7 +280,7 @@ export function createReplayRecorder(o: ReplayOptions) {
       guard(() => {
         if (!JOB_ID.test(spec.job_id) || jobs.has(spec.job_id)) return;
         const dir = join(o.dir, spec.job_id);
-        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), measured: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set(), refsPending: new Set() };
+        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), measured: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set(), refsPending: new Set(), outPending: new Set(), outBytes: 0 };
         jobs.set(spec.job_id, s);
         const manifest: ReplayManifest = {
           version: 1,
@@ -382,6 +386,40 @@ export function createReplayRecorder(o: ReplayOptions) {
       });
     },
 
+    /** output.zip / output.mp4 of an ended job, as the coordinator serves them, into the record folder (undefined = no such
+     *  output: nothing is written). Whole files only (temporary name, rename), under their own cap of `jobMax` bytes; one that
+     *  does not fit, a failed write, a job without a record or with a stopped, marked or cut record: one log line or nothing,
+     *  and the record is never touched. The job stays held until the build and the write are over. */
+    output(job_id: string, kind: 'zip' | 'mp4', bytes: Promise<Uint8Array | undefined>) {
+      guard(() => {
+        const s = jobs.get(job_id);
+        if (!s) return;
+        const name = `output.${kind}`;
+        const done = bytes.then(
+          (data) => {
+            if (!data?.length) return;
+            s.queue = s.queue.then(async () => {
+              if (s.broken || s.marked || !s.owned) return;
+              if (s.outBytes + data.length > jobMax) return log(`replay ${name} of job ${job_id} skipped: ${data.length} bytes do not fit the ${jobMax} byte limit`);
+              const path = join(s.dir, name);
+              try {
+                await fs.write(`${path}.tmp`, data);
+                await fs.rename(`${path}.tmp`, path);
+                s.outBytes += data.length;
+              } catch (err) {
+                await Promise.resolve().then(() => fs.remove?.(`${path}.tmp`)).catch(() => {});
+                log(`replay ${name} of job ${job_id} not written: ${code(err)}`);
+              }
+            });
+          },
+          () => {},
+        );
+        s.outPending.add(done);
+        void done.then(() => s.outPending.delete(done));
+        if (s.ended) schedule(job_id, s); // a job that is already quiet gets its release re-armed after the output
+      });
+    },
+
     /** shutdown: waits for the queues of all jobs */
     async close() {
       for (const s of jobs.values()) {
@@ -394,6 +432,7 @@ export function createReplayRecorder(o: ReplayOptions) {
       const drained = Promise.all(
         [...jobs.values()].map(async (s) => {
           await Promise.all(s.refsPending);
+          await Promise.all(s.outPending);
           await s.queue;
         }),
       ).then(() => Promise.all(pruning));

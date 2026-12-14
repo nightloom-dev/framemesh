@@ -119,6 +119,16 @@ describe('output.zip', () => {
     for (let k = 0; k < 3; k++) expect(files.get(frameName(k))!.equals(Buffer.from(png(k)))).toBe(true);
   });
 
+  it('bytes() is exactly what the route serves; no frames, no bytes', async () => {
+    const { out, url } = await setup();
+    expect(await out.bytes('jobA', 'zip')).toBeUndefined();
+    await fill(out, [1, 0]);
+    const served = Buffer.from(await (await fetch(`${url}/jobA.zip`)).arrayBuffer());
+    expect(Buffer.from((await out.bytes('jobA', 'zip'))!).equals(served)).toBe(true);
+    expect(await out.bytes('jobA', 'mp4')).toBeUndefined(); // no ffmpeg
+    expect(await out.bytes('nope', 'zip')).toBeUndefined();
+  });
+
   it('a job that is queued, running or paused gets no archive (409); an ended job gets the verified frames, a job without any 404', async () => {
     for (const status of ['running', 'paused', 'queued'] as const) {
       const { out, url } = await setup(status, 1);
