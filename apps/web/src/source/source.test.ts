@@ -69,6 +69,15 @@ describe('replay', () => {
     await expect(createReplaySource({ base, fetch }).network()).rejects.toThrow('Replay recording not found');
   });
 
+  it('refs с text/html и 404 на manifest/events -> «Replay recording not found»', async () => {
+    const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    const nf = () => new Response('', { status: 404 });
+    const fetch = fakeFetch({ [`${base}/refs/${hash}.json`]: html, [`${base}/manifest.json`]: nf });
+    const s = createReplaySource({ base, fetch });
+    await expect(s.refs(3, hash)).rejects.toThrow('Replay recording not found');
+    await expect(s.network()).rejects.toThrow('Replay recording not found');
+  });
+
   it('onError не вызывается после отписки', async () => {
     const onError = vi.fn();
     const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);

@@ -17,7 +17,7 @@ function Header({ guide }: { guide: boolean }) {
     <header className="header">
       <a className="brand" href="/">FrameMesh</a>
       <span className={replay ? 'badge replay' : 'badge live'} data-testid="mode-badge">
-        {replay ? 'Replay' : '● Live Pudge Testnet'}
+        {replay ? 'Replay' : '● Live'}
       </span>
       <nav className="nav">
         <a href="/" aria-current={!guide && !replay ? 'page' : undefined}>Live</a>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NetworkChannel } from '@framemesh/protocol';
-import { channelBalance } from './channel.ts';
+import { channelBalance, networkBadge } from './channel.ts';
 
 const ch = (from: 'artist' | 'hub', to: 'hub' | 'w1'): NetworkChannel => ({
   channel_id: '0x01', from, to, funding_tx: '0x02', capacity: 100, local_balance: 100, remote_balance: 0, fee_ppm: 0, ready: true,
@@ -15,5 +15,15 @@ describe('channelBalance', () => {
   it('after event: same sides', () => {
     expect(channelBalance(ch('artist', 'hub'), bal)).toEqual({ owner: 'Artist', shannons: 70 });
     expect(channelBalance(ch('hub', 'w1'), bal)).toEqual({ owner: 'W1', shannons: 15 });
+  });
+});
+
+describe('networkBadge', () => {
+  it('simulated true / false / нет поля; Replay и нет сети — без значка', () => {
+    expect(networkBadge('live', { simulated: true })).toEqual({ text: 'Simulated network', simulated: true });
+    expect(networkBadge('live', { simulated: false })?.text).toBe('● Live Pudge Testnet');
+    expect(networkBadge('live', {})?.simulated).toBe(false);
+    expect(networkBadge('replay', {})).toBeNull();
+    expect(networkBadge('live', null)).toBeNull();
   });
 });

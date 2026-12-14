@@ -1,10 +1,12 @@
-import { fromBase64, verifyFrame, type Hex, type VerifyResult } from '@framemesh/protocol';
+import { fromBase64, verifyFrame, type FrameRefs, type Hex, type VerifyResult } from '@framemesh/protocol';
 import type { JobSource } from '../source/types.ts';
 import type { Attempt } from '../state/job.ts';
 
 export interface FrameCheck {
   /** ct‖tag; шифротекст можно брать до оплаты */
   blob?: Uint8Array;
+  /** эталон и тайл попытки; есть, когда проверка их получила (после оплаты) */
+  refs?: FrameRefs;
   result?: VerifyResult;
   error?: string;
 }
@@ -63,6 +65,7 @@ export function createCheckStore() {
           refs = await source.refs(k, h);
         }
         if (!refs) throw new Error(`refs for frame ${k} are not available`);
+        patch(h, { refs });
         const result = await verifyFrame({
           ct: blob, nonce, aad, payment_hash: h, preimage,
           ref_png: fromBase64(refs.ref_png), tile_png: fromBase64(refs.tile_png), x: refs.x, y: refs.y,
@@ -73,5 +76,4 @@ export function createCheckStore() {
   };
 }
 
-export type CheckStore = ReturnType<typeof createCheckStore>;
 export const checkStore = createCheckStore();

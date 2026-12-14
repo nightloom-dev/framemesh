@@ -1,5 +1,5 @@
 import type { NodeRole, WorkerId } from '@framemesh/protocol';
-import { channelBalance } from './channel.ts';
+import { channelBalance, networkBadge } from './channel.ts';
 import { explorerTxUrl } from '../api.ts';
 import { formatCkb, shortHex } from '../format.ts';
 import { useJobSession } from '../session.tsx';
@@ -8,12 +8,16 @@ import './topology-bar.css';
 const ROLES: NodeRole[] = ['artist', 'hub', 'w1', 'w2', 'w3'];
 
 export function TopologyBar() {
-  const { view, network } = useJobSession();
+  const { mode, view, network } = useJobSession();
+  const badge = networkBadge(mode, network);
   const cut = new Set(view.breakers.map((b) => b.worker));
   const b = view.balances;
   return (
     <section className="panel area-topology-bar topology-bar" data-testid="topology-bar" data-status={view.status ?? ''}>
       <h2>Topology</h2>
+      {badge && (
+        <p className="badge live" data-testid="network-badge" data-simulated={badge.simulated ? 'true' : undefined}>{badge.text}</p>
+      )}
       {!network ? (
         <p className="muted">Waiting for network info…</p>
       ) : (
