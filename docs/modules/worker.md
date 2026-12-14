@@ -58,4 +58,6 @@
 - Сумма — `number` (тип `NewInvoiceReq.amount` — `Shannons`), не bigint.
 - `PUT` идёт без `?h=`: параметр контракт определяет только для `GET`.
 
+Одиночный рендер для coordinator (ADR-0006): [worker-render-cli.md](worker-render-cli.md).
+
 Замеры Blender 4.5.17 (команда, autoexec, время, долгоживущий процесс): `docs/modules/worker-blender.md`, раздел «Проба».
