@@ -17,6 +17,8 @@ export const MAX_OUTPUT_MAX_BYTES = 1024 * 1024 * 1024;
 export const DEFAULT_FFMPEG_TIMEOUT_MS = 120_000;
 export const DEFAULT_MP4_MAX_BYTES = 64 * 1024 * 1024;
 export const MP4_FPS = 24;
+/** a response whose reader moves no bytes for this long is cut: its frames are not held in memory by a stalled client */
+export const RESPONSE_IDLE_MS = 30_000;
 
 export interface OutputOptions {
   /** memory held for the decrypted frames of all jobs (also the most one job may take) */
@@ -25,6 +27,10 @@ export interface OutputOptions {
   ffmpegBin?: string;
   ffmpegTimeoutMs?: number;
   mp4MaxBytes?: number;
+  /** idle limit of a response (default RESPONSE_IDLE_MS); tests shorten it */
+  idleMs?: number;
+  /** where the ffmpeg temp directory is made (default os.tmpdir()); tests give their own */
+  tmpDir?: string;
   /** state and frame count of a job; undefined = unknown job */
   job(id: string): { status: JobStatus; frames: number } | undefined;
   log?: (msg: string) => void;
@@ -35,6 +41,10 @@ interface Stored {
   /** frame bytes plus the cached mp4: what counts against the cap */
   bytes: number;
   mp4?: Buffer;
+  /** raised by every stored frame: an assembly or a refusal made for an older number is out of date */
+  gen: number;
+  /** the gen for which the mp4 turned out too large to keep: answered 413 without another ffmpeg run */
+  tooLarge?: number;
   /** a frame did not fit: this job has no complete output */
   overflow: boolean;
 }
@@ -106,7 +116,7 @@ export function createOutput(o: OutputOptions) {
 
   function record(job: string, k: number, png: Uint8Array) {
     let s = store.get(job);
-    if (!s) store.set(job, (s = { frames: new Map(), bytes: 0, overflow: false }));
+    if (!s) store.set(job, (s = { frames: new Map(), bytes: 0, overflow: false, gen: 0 }));
     if (s.overflow || s.frames.has(k)) return;
     if (!makeRoom(job, png.length)) {
       s.overflow = true;
@@ -117,6 +127,14 @@ export function createOutput(o: OutputOptions) {
       log(`output of job ${job} does not fit the ${maxBytes} byte cap: no archive for it`);
       return;
     }
+    // a new frame makes the cached mp4 (and a remembered refusal) out of date
+    if (s.mp4) {
+      total -= s.mp4.length;
+      s.bytes -= s.mp4.length;
+      s.mp4 = undefined;
+    }
+    s.tooLarge = undefined;
+    s.gen++;
     s.frames.set(k, { png, crc: crc32(png) });
     s.bytes += png.length;
     total += png.length;
@@ -124,11 +142,11 @@ export function createOutput(o: OutputOptions) {
 
   // ---- ffmpeg: one at a time, the result kept per job ----
   /** a started assembly runs to its end (the time limit applies), whoever is still waiting; forget or eviction stops it */
-  const builds = new Map<string, { p: Promise<Buffer>; ac: AbortController }>();
+  const builds = new Map<string, { p: Promise<Buffer>; ac: AbortController; gen: number }>();
   let tail: Promise<unknown> = Promise.resolve();
 
   async function runFfmpeg(bin: string, pngs: Uint8Array[], signal: AbortSignal): Promise<Buffer> {
-    const dir = await mkdtemp(join(tmpdir(), 'framemesh-mp4-'));
+    const dir = await mkdtemp(join(o.tmpDir ?? tmpdir(), 'framemesh-mp4-'));
     try {
       const out = join(dir, 'output.mp4');
       // yuv420p needs even sides; the PNGs come on stdin, so only the result touches the disk
@@ -163,7 +181,7 @@ export function createOutput(o: OutputOptions) {
         child.stdin.end();
         const code = await exit;
         if (why === 'timeout') throw new OutputError(504, 'ffmpeg ran past its time limit');
-        if (why === 'aborted') throw new OutputError(499, 'request abandoned');
+        if (why === 'aborted') throw new OutputError(404, 'not found'); // forgotten or evicted meanwhile
         if (code !== 0) {
           log(`ffmpeg failed with code ${code}: ${err.replace(/[^\x20-\x7e]/g, '?').trim()}`);
           throw new OutputError(502, 'ffmpeg failed');
@@ -181,18 +199,24 @@ export function createOutput(o: OutputOptions) {
     }
   }
 
-  function build(job: string, bin: string, pngs: Uint8Array[]) {
+  function build(job: string, bin: string, pngs: Uint8Array[], gen: number) {
     let b = builds.get(job);
-    if (!b) {
+    // an assembly started for fewer frames is not joined: its result is right only for its own waiters
+    if (!b || b.gen !== gen) {
       const ac = new AbortController();
       const prev = tail;
       const p = (async () => {
         await prev;
-        if (ac.signal.aborted) throw new OutputError(499, 'request abandoned');
+        if (ac.signal.aborted) throw new OutputError(404, 'not found');
         const buf = await runFfmpeg(bin, pngs, ac.signal);
-        // cached (and counted against the cap) only while the job still holds its frames and the bytes fit
+        // cached (and counted against the cap) only for the frames it was built from; if the bytes cannot fit
+        // even after finished jobs made room, that is remembered and the next requests get 413 without a run
         const s = store.get(job);
-        if (s && !ac.signal.aborted && makeRoom(job, buf.length)) {
+        if (s && !ac.signal.aborted && s.gen === gen) {
+          if (!makeRoom(job, buf.length)) {
+            s.tooLarge = gen;
+            throw new OutputError(413, 'output.mp4 does not fit the memory cap');
+          }
           s.mp4 = buf;
           s.bytes += buf.length;
           total += buf.length;
@@ -200,13 +224,15 @@ export function createOutput(o: OutputOptions) {
         return buf;
       })();
       tail = p.catch(() => {});
-      const mine = (b = { p, ac });
+      const mine = (b = { p, ac, gen });
       builds.set(job, mine);
       const clear = () => builds.get(job) === mine && builds.delete(job);
       p.then(clear, clear);
     }
     return b;
   }
+
+  const idle = (res: ServerResponse) => void res.setTimeout(o.idleMs ?? RESPONSE_IDLE_MS, () => res.destroy());
 
   const fail = (res: ServerResponse, status: number, message: string) => {
     if (res.headersSent || res.writableEnded) return;
@@ -219,7 +245,7 @@ export function createOutput(o: OutputOptions) {
   async function write(res: ServerResponse, chunk: Uint8Array) {
     if (res.destroyed) return false;
     if (res.write(chunk)) return true;
-    await waitFor(res, ['drain', 'close']);
+    await waitFor(res, ['drain', 'close']); // a stalled reader is cut by the idle limit (`idle`), which closes the response
     return !res.destroyed;
   }
 
@@ -239,6 +265,7 @@ export function createOutput(o: OutputOptions) {
       ),
     );
     const end = Buffer.concat([u32(0x06054b50), u16(0), u16(0), u16(count), u16(count), u32(central.length), u32(offset), u16(0)]);
+    idle(res);
     res.writeHead(200, {
       'Content-Type': 'application/zip',
       'Content-Disposition': 'attachment; filename="output.zip"',
@@ -282,11 +309,12 @@ export function createOutput(o: OutputOptions) {
       if (!s || !s.frames.size) return fail(res, 404, 'output is not available');
       if (kind === 'zip') return sendZip(res, s, s.frames.size);
 
+      if (s.tooLarge === s.gen) return fail(res, 413, 'output.mp4 does not fit the memory cap');
       let buf = s.mp4;
       if (!buf) {
         const bin = o.ffmpegBin;
         if (!bin || !isExecutable(bin)) return fail(res, 503, 'ffmpeg is not available');
-        const b = build(job, bin, [...s.frames.keys()].sort((x, y) => x - y).map((k) => s.frames.get(k)!.png));
+        const b = build(job, bin, [...s.frames.keys()].sort((x, y) => x - y).map((k) => s.frames.get(k)!.png), s.gen);
         try {
           buf = await b.p;
         } catch (err) {
@@ -295,6 +323,7 @@ export function createOutput(o: OutputOptions) {
           return fail(res, 500, 'internal error');
         }
       }
+      idle(res);
       res.writeHead(200, {
         'Content-Type': 'video/mp4',
         'Content-Disposition': 'attachment; filename="output.mp4"',
