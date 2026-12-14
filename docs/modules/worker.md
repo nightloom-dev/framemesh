@@ -57,3 +57,5 @@
 - Инвойс, начатый до `cancel`/обрыва, на ноде остаётся; отменить его нечем, и он не уходит coordinator.
 - Сумма — `number` (тип `NewInvoiceReq.amount` — `Shannons`), не bigint.
 - `PUT` идёт без `?h=`: параметр контракт определяет только для `GET`.
+
+Замеры Blender 4.5.17 (команда, autoexec, время, долгоживущий процесс): `docs/modules/worker-blender.md`, раздел «Проба».
