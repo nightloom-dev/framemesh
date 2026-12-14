@@ -314,6 +314,85 @@ describe('worker', () => {
     expect(await decryptFrame(new Uint8Array(uploads[1]!.body), p2, h.nonce, h.aad)).not.toBeNull();
   });
 
+  describe('rogue mode switching through the socket loop', () => {
+    /** The artist pays frame `i`'s invoice, learns the key and returns the decrypted upload (null: key does not open it). */
+    async function opened(i: number): Promise<Uint8Array | null> {
+      const m = sock.sent[i] as Extract<WorkerMessage, { type: 'frame_ready' }>;
+      expect(m.type).toBe('frame_ready');
+      const pay = await artist.send_payment({ invoice: m.invoice, max_fee_amount: 1_000_000 });
+      net.settle(pay.payment_hash);
+      const preimage = paidPreimage(await artist.get_payment(pay.payment_hash));
+      return decryptFrame(new Uint8Array(uploads[i]!.body), preimage, m.nonce, m.aad);
+    }
+    const honestPng = () => fakeRenderer.render(assign() as never, new AbortController().signal);
+
+    it('honest, rogue on, the next frame is the attack, rogue off, honest again', async () => {
+      const seen: { res: { width: number; height: number }; spp: number }[] = [];
+      renderer = { render: (r, s) => (seen.push({ res: r.res, spp: r.spp }), fakeRenderer.render(r, s)) };
+      make();
+      await connect();
+      const honest = Buffer.from(await honestPng());
+      sock.receive(assign(0));
+      await waitSent(1);
+      expect(Buffer.from((await opened(0))!)).toEqual(honest);
+
+      sock.receive({ type: 'rogue', mode: 'garbage' });
+      sock.receive(assign(1));
+      await waitSent(2);
+      const noise = (await opened(1))!;
+      expect(Buffer.from(noise)).not.toEqual(honest);
+      expect([(await decodePng(noise)).width, (await decodePng(noise)).height]).toEqual([32, 18]);
+
+      sock.receive({ type: 'rogue', mode: 'upscale' });
+      sock.receive(assign(2));
+      await waitSent(3);
+      expect(seen[1]).toEqual({ res: { width: 11, height: 6 }, spp: 4 }); // 1/3 of 32x18, 4 spp (garbage rendered nothing)
+      expect((await decodePng((await opened(2))!)).width).toBe(32);
+
+      sock.receive({ type: 'rogue', mode: 'wrong_key' });
+      sock.receive(assign(3));
+      await waitSent(4);
+      expect(await opened(3)).toBeNull();
+
+      sock.receive({ type: 'rogue', mode: null });
+      sock.receive(assign(4));
+      await waitSent(5);
+      expect(Buffer.from((await opened(4))!)).toEqual(honest);
+    });
+
+    it('a rogue message in the middle of a render does not change that frame; the next one follows the new mode', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let first = true;
+      renderer = { render: async (r, s) => { if (first) { first = false; await gate; } return fakeRenderer.render(r, s); } };
+      make();
+      await connect();
+      const honest = Buffer.from(await honestPng());
+      sock.receive(assign(0)); // honest when it starts
+      await vi.waitFor(() => expect(first).toBe(false));
+      sock.receive({ type: 'rogue', mode: 'wrong_key' }); // arrives mid-render
+      release();
+      await waitSent(1);
+      expect(Buffer.from((await opened(0))!)).toEqual(honest); // still honest
+      sock.receive(assign(1));
+      await waitSent(2);
+      expect(await opened(1)).toBeNull(); // from the next frame on
+    });
+
+    it('stop() resets the mode: a restarted worker renders honestly', async () => {
+      make();
+      await connect();
+      sock.receive({ type: 'rogue', mode: 'wrong_key' });
+      worker.stop();
+      worker.start();
+      sock = FakeSocket.instances.at(-1)!;
+      await connect();
+      sock.receive(assign());
+      await waitSent(1);
+      expect(await opened(0)).not.toBeNull();
+    });
+  });
+
   it('a node error that echoes the key in base64 or as bytes never reaches frame_error or the log', async () => {
     const seen: string[] = [];
     nodeOverride = {
@@ -331,6 +410,15 @@ describe('worker', () => {
     const all = [...logs, JSON.stringify(sock.sent)].join('\n');
     for (const v of seen) expect(all).not.toContain(v);
     expect(logs.join('\n')).toContain('invoice failed: -32602');
+  });
+
+  it('a string error code is not echoed: only numeric codes and known error names reach frame_error', async () => {
+    nodeOverride = { new_invoice: async () => { throw Object.assign(new Error('x'), { code: 'leak-0123456789abcdef', name: 'Whatever-secret' }); } };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    expect(sock.sent[0]).toEqual({ type: 'frame_error', job_id: 'job_1', k: 0, error: 'invoice failed: unknown' });
   });
 
   it.each([

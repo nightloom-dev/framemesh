@@ -1,5 +1,5 @@
-import { decodePng, encodePng } from '@framemesh/protocol';
-import type { RgbaImage, RogueMode } from '@framemesh/protocol';
+import { decodePng, encodePng, encryptFrame } from '@framemesh/protocol';
+import type { Hex, RgbaImage, RogueMode } from '@framemesh/protocol';
 import type { RenderRequest } from './renderer.ts';
 
 export interface FrameOutput {
@@ -64,3 +64,10 @@ export async function produceFrame(
   }
   return { png: await render(req), wrongKey: mode === 'wrong_key' };
 }
+
+/**
+ * The encryption step of a frame, shared by the worker and the tests: honest frames are encrypted with the invoice
+ * preimage; `wrong_key` frames with a fresh random key (the invoice stays real, the key does not open the blob).
+ */
+export const sealFrame = (out: FrameOutput, aad: string, preimage: Hex, nonce: Hex) =>
+  encryptFrame(out.png, aad, { key: out.wrongKey ? undefined : preimage, nonce });
