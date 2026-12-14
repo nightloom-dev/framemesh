@@ -19,7 +19,7 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 | addon | `framemesh_addon.py` на `urllib` | naezo | `docs/modules/addon.md` |
 | scenes | 3 демо-сцены `.blend` | naezo | `docs/modules/scenes.md` |
 | acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | шапки скриптов, `e2e/README.md` |
-| fnn | тонкий JSON-RPC клиент `fnn`; `setupChannels` для `npm run setup-channels`; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` нет — framemesh-920.61 |
+| fnn | тонкий JSON-RPC клиент `fnn`; `setupChannels` для `npm run setup-channels`; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` |
 | coordinator | API/WS, очередь и rate limit, загрузка `.blend`, эталоны, artist-agent, CB, rogue, `output.{zip,mp4}` (ffmpeg), L1 (`src/l1/`: Stake Cells, Reputation Cell, anchor), Replay-запись, метрики, health | unwinned | `docs/modules/coordinator*.md` |
 | worker | рендер Blender (песочница загруженной сцены), шифрование, `new_invoice`, `PUT` blob, атаки, вход `render-cli` | unwinned | `docs/modules/worker*.md` |
 | infra | compose, ноды, каналы, Caddy, вход `npm run register-workers` (Stake Cells), ребаланс (`scripts/rebalance.ts` — framemesh-ykp.4) | unwinned | `docs/modules/infra*.md` |
