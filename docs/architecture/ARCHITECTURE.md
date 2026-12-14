@@ -5,7 +5,7 @@
 ## Стек
 
 Node 22 + TypeScript (erasable, запуск `node file.ts`), npm workspaces (ADR-0003); `node:http` + `ws`
-(coordinator, ADR-0004; SPEC §3.1 называет Fastify — отход без ADR, framemesh-920.62); React + Vite (web,
+(coordinator, ADR-0004; SPEC §3.1 называет Fastify — отход по ADR-0016); React + Vite (web,
 ADR-0007); `fnn v0.10.1` на CKB Pudge, `@ckb-ccc/ccc` (L1, ADR-0004); Blender 4.5 CPU;
 Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruiser (ADR-0002). Детали — SPEC §3.1.
 
