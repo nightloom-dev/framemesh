@@ -1,31 +1,54 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.ts';
 import * as main from './main.ts';
 
-const nodes = (id: (w: string) => string) => JSON.stringify({ nodes: ['w1', 'w2', 'w3'].map((role) => ({ role, node_id: id(role) })) });
+const ROLES = ['artist', 'hub', 'w1', 'w2', 'w3'];
+const PAIRS = [['artist', 'hub'], ['hub', 'w1'], ['hub', 'w2'], ['hub', 'w3']];
+const hex = (n: number, bytes: number) => `0x${n.toString(16).padStart(2, '0').repeat(bytes)}`;
+/** a valid network file; `id` names each node's id */
+const nodes = (id: (w: string) => string) =>
+  JSON.stringify({
+    nodes: ROLES.map((role) => ({ role, node_id: id(role) })),
+    channels: PAIRS.map(([from, to], i) => ({ channel_id: hex(0x50 + i, 32), from, to, funding_tx: hex(0x60 + i, 32), capacity: 10, local_balance: 5, remote_balance: 5, fee_ppm: 0, ready: true })),
+    hub_peers: [],
+    explorer_tx_url: 'https://x/{tx}',
+  });
 const good = `0x02${'ab'.repeat(32)}`;
 const env = {
   FNN_ARTIST_RPC: 'http://127.0.0.1:1',
+  FNN_HUB_RPC: 'http://127.0.0.1:2',
+  FNN_W1_RPC: 'http://127.0.0.1:3',
+  FNN_W2_RPC: 'http://127.0.0.1:4',
+  FNN_W3_RPC: 'http://127.0.0.1:5',
   WORKER_TOKENS: 'aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbb ,cccccccccccccccc',
   NETWORK_JSON: '/net.json',
   PRICE_PER_FRAME_SHANNONS: '15000000',
   MAX_FEE_SHANNONS: '800000',
 };
-const read = () => nodes((w) => `0x02${w.charCodeAt(1).toString(16).padStart(2, '0').repeat(32)}`);
+const read = () => nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`);
 
 describe('loadConfig', () => {
   it('reads everything in one place, with defaults', () => {
     const c = loadConfig(env, read);
     expect(c).toMatchObject({ host: '0.0.0.0', port: 8080, price: 15_000_000, maxFeeShannons: 800_000, tokens: { w1: 'aaaaaaaaaaaaaaaa', w3: 'cccccccccccccccc' } });
     expect(c.thresholds).toEqual({ ssim_min: 0.75, tile_ssim_min: 0.95, laplace_ratio_min: 0.5 });
+    expect(c).toMatchObject({ artistMinBalance: 15_000_000 * 24, hubWorkerMinBalance: 15_000_000, blenderBin: '/opt/blender/blender', rpc: { hub: 'http://127.0.0.1:2', w3: 'http://127.0.0.1:5' } });
+    expect(loadConfig({ ...env, ARTIST_MIN_BALANCE_SHANNONS: '7', HUB_WORKER_MIN_BALANCE_SHANNONS: '9' }, read)).toMatchObject({ artistMinBalance: 7, hubWorkerMinBalance: 9 });
     expect(loadConfig({ ...env, COORDINATOR_PORT: '0', SSIM_MIN: '0.8' }, read)).toMatchObject({ port: 0, thresholds: { ssim_min: 0.8 } });
   });
   it.each([
     ['FNN_ARTIST_RPC', { FNN_ARTIST_RPC: '' }],
     ['FNN_ARTIST_RPC', { FNN_ARTIST_RPC: 'ftp://x' }],
+    ['FNN_HUB_RPC', { FNN_HUB_RPC: '' }],
+    ['FNN_W1_RPC', { FNN_W1_RPC: 'nope' }],
+    ['FNN_W2_RPC', { FNN_W2_RPC: '' }],
+    ['FNN_W3_RPC', { FNN_W3_RPC: '' }],
+    ['HUB_WORKER_MIN_BALANCE_SHANNONS', { HUB_WORKER_MIN_BALANCE_SHANNONS: 'x1' }],
+    ['ARTIST_MIN_BALANCE_SHANNONS', { ARTIST_MIN_BALANCE_SHANNONS: '0' }],
     ['WORKER_TOKENS', { WORKER_TOKENS: 'aaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbb' }],
     ['WORKER_TOKENS', { WORKER_TOKENS: 'short,bbbbbbbbbbbbbbbb,cccccccccccccccc' }],
     ['WORKER_TOKENS', { WORKER_TOKENS: 'aaaaaaaaaaaaaaaa,aaaaaaaaaaaaaaaa,cccccccccccccccc' }],
@@ -52,7 +75,9 @@ describe('loadConfig', () => {
       expect(() => loadConfig(env, reader)).toThrow(/NETWORK_JSON/);
       try { loadConfig(env, reader); } catch (e) { expect((e as Error).message).not.toContain('/secret'); }
     }
-    expect(loadConfig(env, () => nodes(() => good.toUpperCase().replace('0X', '0x'))).workerNodes.w1).toBe(good);
+    // the file must be what the channel setup writes: lower case ids, four channels, the template
+    expect(() => loadConfig(env, () => nodes(() => good.toUpperCase().replace('0X', '0x')))).toThrow(/NETWORK_JSON/);
+    expect(() => loadConfig(env, () => nodes((w) => (w === 'hub' ? 'nope' : good)))).toThrow(/NETWORK_JSON/);
   });
 });
 
@@ -61,7 +86,7 @@ describe('entry point', () => {
     expect(typeof main.start).toBe('function');
     const dir = mkdtempSync(join(tmpdir(), 'coord-'));
     const file = join(dir, 'net.json');
-    writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(1).toString(16).padStart(2, '0').repeat(32)}`));
+    writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     const lines: string[] = [];
     const run = await main.start({ ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0' }, (l) => lines.push(l));
     const r = await fetch(`http://127.0.0.1:${run.address.port}/api/jobs/x`);
@@ -72,4 +97,39 @@ describe('entry point', () => {
     expect(lines.join('\n')).toContain('references are not configured');
     await expect(main.start({ ...env, WORKER_TOKENS: 'x' }, () => {})).rejects.toThrow(/WORKER_TOKENS/);
   });
+
+  it('start() gives the node clients a 3 s timeout and checks the real Blender file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coord-'));
+    const file = join(dir, 'net.json');
+    writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
+    // a node that accepts the request and never answers
+    const hang = createServer(() => {});
+    await new Promise<void>((r) => hang.listen(0, '127.0.0.1', () => r()));
+    const hangPort = (hang.address() as { port: number }).port;
+    const base = { ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', FNN_HUB_RPC: `http://127.0.0.1:${hangPort}` };
+    const health = async (patch: Record<string, string>) => {
+      const run = await main.start({ ...base, ...patch }, () => {});
+      try {
+        const t0 = Date.now();
+        const r = await fetch(`http://127.0.0.1:${run.address.port}/api/health`);
+        const body = (await r.json()) as { checks: Record<string, { ok: boolean }> };
+        return { ms: Date.now() - t0, checks: body.checks };
+      } finally {
+        await run.stop();
+      }
+    };
+    try {
+      const a = await health({ BLENDER_BIN: process.execPath });
+      expect(a.checks.blender!.ok).toBe(true);
+      expect(a.checks.node_hub!.ok).toBe(false);
+      // answered by the 3 s client timeout: not at once and far below the 10 s default
+      expect(a.ms).toBeGreaterThanOrEqual(2900);
+      expect(a.ms).toBeLessThan(6000);
+      const b = await health({ BLENDER_BIN: join(dir, 'missing') });
+      expect(b.checks.blender!.ok).toBe(false);
+    } finally {
+      hang.closeAllConnections();
+      hang.close();
+    }
+  }, 20_000);
 });

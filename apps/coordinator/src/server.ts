@@ -16,7 +16,9 @@ import type {
   Hex,
   JobControlResponse,
   JobEvent,
+  HealthResponse,
   JobInfo,
+  NetworkInfo,
   RogueMode,
   Shannons,
   WorkerId,
@@ -25,6 +27,9 @@ import { bindBlobs, MAX_BLOB_BYTES } from './blobs.ts';
 import type { FrameBlobs } from './blobs.ts';
 import { createCoordinator } from './core.ts';
 import type { Coordinator, Payments, Ports } from './core.ts';
+import { createBalancesPublisher } from './balances.ts';
+import { createNetworkReader } from './network.ts';
+import type { NetworkReaderOptions } from './network.ts';
 import { canPayPrice, MAX_INVOICE_CHARS } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
 
@@ -55,6 +60,8 @@ export interface ApiOptions {
   helloTimeoutMs?: number;
   /** seed base: an integer in [0, maxExclusive); tests pin the ends of the range */
   drawSeed?: (maxExclusive: number) => number;
+  /** the Fiber nodes behind /api/network, /api/health and the `balances` events; without it those do not exist */
+  fiber?: Omit<NetworkReaderOptions, 'clock' | 'workerConnected' | 'log'>;
   /** a browser socket with more unsent bytes than this is dropped */
   maxBufferedBytes?: number;
 }
@@ -144,6 +151,8 @@ export function createApiServer(o: ApiOptions): ApiServer {
     const status = engine.info(job)?.status;
     return status !== undefined && !FINAL.includes(status);
   };
+  const reader = o.fiber && createNetworkReader({ ...o.fiber, clock: o.clock ?? { now: () => Date.now() }, log: (m) => log(m), workerConnected: (w) => conns.get(w)?.readyState === WebSocket.OPEN });
+  const balances = reader && createBalancesPublisher({ read: () => reader.balances(), publish: (id, e) => engine.publish(id, e), log: (m) => log(m) });
   const rogue = new Map<WorkerId, RogueMode>();
   const rogueMsg = (w: WorkerId): CoordinatorMessage => ({ type: 'rogue', mode: rogue.get(w) ?? null });
   const sendTo = (w: WorkerId, msg: CoordinatorMessage) => {
@@ -257,6 +266,36 @@ export function createApiServer(o: ApiOptions): ApiServer {
   };
 
   const routes: [RegExp, Record<string, Handler>][] = [
+    [
+      /^\/api\/network$/,
+      {
+        async GET({ res, query }) {
+          noQuery(query);
+          if (!reader) return refuse(404, 'not found');
+          try {
+            json(res, 200, (await reader.network()) satisfies NetworkInfo);
+          } catch {
+            // the reader logged it (once per computation); nothing of the node's error reaches the log or the body
+            json(res, 503, { error: 'node unreachable' } satisfies ApiError);
+          }
+        },
+      },
+    ],
+    [
+      /^\/api\/health$/,
+      {
+        async GET({ res, query }) {
+          noQuery(query);
+          if (!reader) return refuse(404, 'not found');
+          try {
+            const h: HealthResponse = await reader.health();
+            json(res, h.ok ? 200 : 503, h);
+          } catch {
+            json(res, 503, { error: 'health unavailable' } satisfies ApiError);
+          }
+        },
+      },
+    ],
     [
       /^\/api\/jobs$/,
       {
@@ -392,7 +431,9 @@ export function createApiServer(o: ApiOptions): ApiServer {
     // 120 random bits: unguessable, and a restart never reuses an id (the payment agent relies on it)
     const job_id = `j${randomBytes(15).toString('base64url')}`;
     const r = engine.submit({ job_id, scene: scene.scene_id, frames: frames as number, price: price as number, spp: scene.spp, res: scene.res, seed: (o.drawSeed ?? ((max) => randomInt(0, max)))(MAX_SEED + 1 - (frames as number)) });
+    const onBalances = balances?.track(job_id);
     engine.subscribe(job_id, (e) => {
+      onBalances?.(e);
       if (e.type === 'frame_paid') {
         // the attempt that was just paid is the frame's latest one; its references are taken now, once
         const a = engine.latestAttempt(job_id, e.k);
@@ -624,6 +665,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
       }),
     async close() {
       clearInterval(beat);
+      balances?.stop();
       const closed = [...sockets].map((ws) => new Promise<void>((r) => ws.once('close', () => r())));
       for (const ws of sockets) ws.close(1001, 'server shutting down');
       // a peer that does not answer the close frame is cut after a short grace

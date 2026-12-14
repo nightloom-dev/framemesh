@@ -587,6 +587,87 @@ describe('/ws/worker', () => {
   });
 });
 
+// ---------------------------------------------------------------- balances events through the server
+describe('balances events of a job', () => {
+  /** the five fake nodes with four channels; the hub's list_channels calls are counted */
+  function fiberRig() {
+    const net = new FakeFnn();
+    const roles = ['artist', 'hub', ...W] as const;
+    const raw = Object.fromEntries(roles.map((r) => [r, net.addNode(r)])) as Record<(typeof roles)[number], Fnn>;
+    const chans = [
+      { from: 'artist', to: 'hub', id: net.addChannel('artist', 'hub', { a: 500, b: 0 }) },
+      ...W.map((w) => ({ from: 'hub', to: w, id: net.addChannel('hub', w, { a: 0, b: 7 }) })),
+    ];
+    const hubReads = { n: 0 };
+    const nodes = { ...raw, hub: { ...raw.hub, list_channels: (r?: Parameters<Fnn['list_channels']>[0]) => (hubReads.n++, raw.hub.list_channels(r)), list_peers: () => raw.hub.list_peers(), node_info: () => raw.hub.node_info() } as Fnn };
+    const network = {
+      nodes: roles.map((r) => ({ role: r, node_id: net.nodeId(r) })),
+      channels: chans.map((c) => ({ channel_id: c.id, from: c.from, to: c.to, funding_tx: `0x${'11'.repeat(32)}`, capacity: 0, local_balance: 0, remote_balance: 0, fee_ppm: 0, ready: true })),
+      hub_peers: [],
+      explorer_tx_url: 'x/{tx}',
+    } as unknown as NonNullable<ApiOptions['fiber']>['network'];
+    return { fiber: { nodes, network, artistMinBalance: 1, hubWorkerMinBalance: 1, blenderOk: () => true }, hubReads };
+  }
+  /** every event of the job from the first one (the listener is on before the socket opens) */
+  const collect = async (h: Harness, job: string) => {
+    const c = client(`ws://127.0.0.1:${h.port}/ws/jobs/${job}`);
+    const seen: Record<string, unknown>[] = [];
+    c.ws.on('message', (d: RawData) => seen.push(JSON.parse(d.toString())));
+    await opened(c);
+    return seen;
+  };
+  const count = (seen: Record<string, unknown>[]) => seen.filter((e) => e.type === 'balances').length;
+
+  it('one after the start, one after each frame_paid and one at the end, each read once', async () => {
+    const { fiber, hubReads } = fiberRig();
+    const h = await boot({ fiber });
+    const job = await h.submit(2);
+    const seen = await collect(h, job);
+    await vi.waitFor(() => expect(count(seen)).toBe(1)); // the start
+    const w1 = await worker(h, 'w1');
+    for (let n = 0; n < 2; n++) {
+      const a = await w1.until('assign');
+      await put(h, job, a.k as number, 'w1');
+      w1.send(readyMsg(job, a.k as number, 'w1'));
+      await vi.waitFor(() => expect(seen.filter((e) => e.type === 'frame_paid')).toHaveLength(n + 1));
+      if (n === 0) await vi.waitFor(() => expect(count(seen)).toBe(2)); // after the first payment alone
+    }
+    await vi.waitFor(() => expect(seen.some((e) => e.type === 'job_done')).toBe(true));
+    await vi.waitFor(() => expect(count(seen)).toBe(4));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(count(seen)).toBe(4);
+    expect(hubReads.n).toBe(4);
+    const types = seen.map((e) => e.type);
+    const after = (t: string, i: number) => types.indexOf('balances', types.indexOf(t, i) + 1);
+    const firstPaid = types.indexOf('frame_paid');
+    expect(after('frame_paid', 0)).toBeGreaterThan(firstPaid);
+    const secondPaid = types.indexOf('frame_paid', firstPaid + 1);
+    expect(types.indexOf('balances', secondPaid + 1)).toBeGreaterThan(secondPaid);
+    const done = types.findIndex((t, i) => t === 'job_state' && (seen[i] as { status: string }).status === 'done');
+    expect(types.lastIndexOf('balances')).toBeGreaterThan(done);
+    expect(seen.find((e) => e.type === 'balances')).toMatchObject({ artist: 500, hub: 0, workers: { w1: 7, w2: 7, w3: 7 } });
+  });
+
+  it('a job that ends failed gets its last balances event too', async () => {
+    const { fiber, hubReads } = fiberRig();
+    const h = await boot({ fiber });
+    const job = await h.submit(1);
+    const seen = await collect(h, job);
+    const w1 = await worker(h, 'w1');
+    for (let i = 0; i < 3; i++) {
+      const a = await w1.until('assign');
+      w1.send({ type: 'frame_error', job_id: job, k: a.k, error: 'boom' });
+    }
+    await vi.waitFor(() => expect(seen.some((e) => e.type === 'job_state' && e.status === 'failed')).toBe(true));
+    await vi.waitFor(() => expect(count(seen)).toBe(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(count(seen)).toBe(2);
+    expect(hubReads.n).toBe(2);
+    const types = seen.map((e) => e.type);
+    expect(types.lastIndexOf('balances')).toBeGreaterThan(seen.findIndex((e) => e.status === 'failed'));
+  });
+});
+
 // ---------------------------------------------------------------- /ws/jobs/:id
 describe('/ws/jobs/:id', () => {
   it('history on connect, then live events, in the contract shapes', async () => {
