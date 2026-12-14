@@ -105,6 +105,32 @@ describe('replay', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('outputs(): файлы записи из index.json; без поля / без записи / 404 / html / не JSON -> []; один запрос, output.* не запрашивается', async () => {
+    const idx = '/replay/index.json';
+    const json = (o: unknown) => () => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+    const cases: [Record<string, () => Response>, string[]][] = [
+      [{ [idx]: json({ default: 'r1', outputs: { r1: ['mp4', 'zip'] } }) }, ['mp4', 'zip']],
+      [{ [idx]: json({ default: 'r1' }) }, []],
+      [{ [idx]: json({ outputs: { other: ['zip'] } }) }, []],
+      [{ [idx]: json({ outputs: { r1: 'zip' } }) }, []],
+      [{}, []],
+      [{ [idx]: () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }) }, []],
+      [{ [idx]: () => new Response('nope') }, []],
+    ];
+    for (const [routes, want] of cases) {
+      const fetch = fakeFetch(routes);
+      const src = createReplaySource({ base, fetch });
+      expect(await src.outputs()).toEqual(want);
+      expect(await src.outputs()).toEqual(want);
+      expect(fetch.mock.calls.map((c) => c[0])).toEqual([idx]);
+    }
+  });
+
+  it('outputs(): при явном ?run= index.json читается тем же источником, а имя записи декодируется', async () => {
+    const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ outputs: { 'a b': ['mp4'] } })) });
+    expect(await createReplaySource({ base: '/replay/a%20b', fetch }).outputs()).toEqual(['mp4']);
+  });
+
   it('blob, refs (404 → null) и network из manifest', async () => {
     const fetch = fakeFetch({
       [`${base}/blobs/${hash}.bin`]: () => new Response(new Uint8Array([1, 2, 3])),

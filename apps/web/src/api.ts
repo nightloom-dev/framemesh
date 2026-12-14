@@ -52,10 +52,6 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object | 
 export const postJson = <T>(path: string, body?: object | FormData) => request<T>('POST', path, body);
 export const getJson = <T>(path: string) => request<T>('GET', path);
 
-/** HEAD: файл есть и это не html-заглушка dev-сервера. */
-export const fileExists = (path: string) =>
-  fetch(path, { method: 'HEAD' }).then((r) => r.ok && !r.headers.get('content-type')?.includes('text/html'), () => false);
-
 export async function createJob(body: object | FormData): Promise<CreateJobResponse> {
   const r = await postJson<CreateJobResponse | null>('/api/jobs', body);
   if (!r?.job_id) throw new Error('Unexpected response from the coordinator.');
