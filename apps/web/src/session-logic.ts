@@ -23,6 +23,11 @@ export function resolveRun(run: string | null, index: { default?: unknown } | nu
   return typeof index?.default === 'string' && index.default ? index.default : null;
 }
 
+/** Мета джоба (JobInfo / manifest) годится, только если она загружена для текущего джоба: после смены джоба чужая мета не показывается. */
+export function metaFor<T extends { jobId: string | null }>(meta: T | null, jobId: string | null): T | null {
+  return meta && meta.jobId === jobId ? meta : null;
+}
+
 export const replayBase = (run: string) => `/replay/${encodeURIComponent(run)}`;
 
 /** Новая query-строка с ?job=<id> (null — убрать), остальные параметры сохраняются. */

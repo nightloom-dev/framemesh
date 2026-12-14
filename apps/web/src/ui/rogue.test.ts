@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CircuitBreakerEvent } from '@framemesh/protocol';
-import { activeMode, arm, CB_REASON_TEXT, postRogue, ROGUE_MODES, ROGUE_UNAVAILABLE } from './rogue.ts';
+import { activeMode, arm, CB_REASON_TEXT, isRogueUnavailable, postRogue, ROGUE_MODES } from './rogue.ts';
 
 describe('rogue', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -17,9 +17,12 @@ describe('rogue', () => {
   });
   it('404 (ROGUE_ROUTE=0) -> «not available», прочие ошибки — текст API', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { status: 404 })));
-    await expect(postRogue('garbage')).rejects.toThrow(ROGUE_UNAVAILABLE);
+    const e404 = await postRogue('garbage').catch((e: unknown) => e);
+    expect(isRogueUnavailable(e404)).toBe(true);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"no worker"}', { status: 409 })));
-    await expect(postRogue('garbage')).rejects.toThrow('no worker');
+    const e409 = await postRogue('garbage').catch((e: unknown) => e);
+    expect(isRogueUnavailable(e409)).toBe(false);
+    expect((e409 as Error).message).toBe('no worker');
   });
   it('подписи', () => {
     expect(ROGUE_MODES.map((m) => m.label)).toEqual(['Corrupted / Garbage Frame', 'Low-Sample / Upscale Cheat', 'Wrong AES Key']);

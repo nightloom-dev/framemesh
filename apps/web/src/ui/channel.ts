@@ -9,8 +9,9 @@ export function channelBalance(c: NetworkChannel, b: Balances | null): { owner: 
   return { owner: workerLabel(c.to), shannons: b?.workers[w] ?? c.remote_balance };
 }
 
-/** Значок сети в Live: подменённая сеть (локальный стенд) не называется Pudge Testnet; в Replay значка нет. */
-export function networkBadge(mode: 'live' | 'replay', network: Pick<NetworkInfo, 'simulated'> | null): { text: string; simulated: boolean } | null {
-  if (mode !== 'live' || !network) return null;
-  return network.simulated ? { text: 'Simulated network', simulated: true } : { text: '● Live Pudge Testnet', simulated: false };
+/** Бейдж шапки (SPEC §9.1): Replay; Live — «● Live» до загрузки сети, «● Live Pudge Testnet» или «● Live · Simulated network» (локальный стенд). */
+export function networkBadge(mode: 'live' | 'replay', network: Pick<NetworkInfo, 'simulated'> | null): { text: string; simulated: boolean } {
+  if (mode === 'replay') return { text: 'Replay', simulated: false };
+  if (!network) return { text: '● Live', simulated: false };
+  return network.simulated ? { text: '● Live · Simulated network', simulated: true } : { text: '● Live Pudge Testnet', simulated: false };
 }

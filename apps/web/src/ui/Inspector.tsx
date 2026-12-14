@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { decodePng, fromBase64, TILE_SIZE, type FrameRefs, type RgbaImage } from '@framemesh/protocol';
-import { formatCkb, formatMetric as n } from '../format.ts';
+import { formatCkb, formatMetric as n, workerLabel } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
 import { cropRgba, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
@@ -67,7 +67,7 @@ export function Inspector() {
             <div className="attempts">
               {list.map((x, j) => (
                 <button key={j} type="button" aria-pressed={j === i} data-testid={`inspector-attempt-${j}`} onClick={() => setPicked(j)}>
-                  #{j + 1} {x.worker}
+                  #{j + 1} {workerLabel(x.worker)}
                 </button>
               ))}
             </div>
@@ -81,7 +81,7 @@ export function Inspector() {
             <dt>SSIM</dt><dd data-testid="inspector-ssim">{n(r ? r.ssim : a.ssim)}</dd>
             <dt>Tile score</dt><dd data-testid="inspector-tile-score">{n(r ? r.tile_score : a.tile_score)}</dd>
             <dt>Laplace ratio</dt><dd data-testid="inspector-laplace">{n(r ? r.laplace_ratio : a.laplace_ratio)}</dd>
-            <dt>Worker</dt><dd data-testid="inspector-worker">{a.worker}</dd>
+            <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
             <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `error: ${check.error}` : '-')}</dd>
             <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
             <dt>Circuit breaker</dt><dd data-testid="inspector-cb">{a.cb ? `${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)` : '-'}</dd>

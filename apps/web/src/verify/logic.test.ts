@@ -27,11 +27,14 @@ describe('cellState / progress / rows', () => {
     expect(cellState(a, 'GCM_AUTH_FAIL')).toBe('failed');
     expect(cellState({ ...a, preimage: undefined }, 'PASS')).toBe('encrypted');
   });
-  it('progress считает PASS по последней попытке', () => {
-    expect(progress(paid.frames, () => 'PASS')).toEqual({ done: 1, total: ev.frame_paid.k + 1 });
-    expect(progress(paid.frames, () => 'SSIM_FAIL').done).toBe(0);
+  it('progress: done — только браузерный PASS последней попытки; ошибка проверки — failed, серверному вердикту не верим', () => {
+    expect(progress(paid.frames, () => ({ result: { verdict: 'PASS' } }))).toEqual({ done: 1, failed: 0, total: ev.frame_paid.k + 1 });
+    expect(progress(paid.frames, () => ({ result: { verdict: 'SSIM_FAIL' } })).done).toBe(0);
+    const serverPass = { [ev.frame_paid.k]: [{ ...a, verdict: 'PASS' as const }] };
+    expect(progress(serverPass, () => ({ error: 'refs unavailable' }))).toMatchObject({ done: 0, failed: 1 });
+    expect(progress(serverPass, () => undefined)).toMatchObject({ done: 0, failed: 0 });
     const unpaid = { [ev.frame_paid.k]: [{ ...a, preimage: undefined }] };
-    expect(progress(unpaid, () => 'PASS').done).toBe(0);
+    expect(progress(unpaid, () => ({ result: { verdict: 'PASS' } })).done).toBe(0);
   });
   it('строка лога на оплаченную попытку', () => {
     const rows = paymentRows(paid.frames, () => undefined);
@@ -78,6 +81,7 @@ describe('check store', () => {
     expect(src.blob).toHaveBeenCalledTimes(1);
     expect(s.get(a.payment_hash!)?.error).toMatch(/refs/);
     expect(s.get(a.payment_hash!)?.refs).toBeUndefined();
+    vi.useRealTimers();
   });
 
   it('стор отдаёт refs вместе с результатом', async () => {
@@ -86,6 +90,5 @@ describe('check store', () => {
     s.verify(src, 0, a);
     await vi.waitFor(() => expect(s.get(a.payment_hash!)?.result ?? s.get(a.payment_hash!)?.error).toBeDefined());
     expect(s.get(a.payment_hash!)?.refs).toEqual(fixtures.frameRefs);
-    vi.useRealTimers();
   });
 });

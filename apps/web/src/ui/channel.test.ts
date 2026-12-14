@@ -19,11 +19,11 @@ describe('channelBalance', () => {
 });
 
 describe('networkBadge', () => {
-  it('simulated true / false / нет поля; Replay и нет сети — без значка', () => {
-    expect(networkBadge('live', { simulated: true })).toEqual({ text: 'Simulated network', simulated: true });
-    expect(networkBadge('live', { simulated: false })?.text).toBe('● Live Pudge Testnet');
-    expect(networkBadge('live', {})?.simulated).toBe(false);
-    expect(networkBadge('replay', {})).toBeNull();
-    expect(networkBadge('live', null)).toBeNull();
+  it('simulated true / false / нет поля; сеть не загружена — «● Live»; Replay — «Replay»', () => {
+    expect(networkBadge('live', { simulated: true })).toEqual({ text: '● Live · Simulated network', simulated: true });
+    expect(networkBadge('live', { simulated: false })).toEqual({ text: '● Live Pudge Testnet', simulated: false });
+    expect(networkBadge('live', {})).toEqual({ text: '● Live Pudge Testnet', simulated: false });
+    expect(networkBadge('live', null)).toEqual({ text: '● Live', simulated: false });
+    expect(networkBadge('replay', { simulated: true })).toEqual({ text: 'Replay', simulated: false });
   });
 });

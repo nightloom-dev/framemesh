@@ -78,6 +78,25 @@ describe('replay', () => {
     await expect(s.network()).rejects.toThrow('Replay recording not found');
   });
 
+  it('blob с text/html (SPA-фолбэк) -> «Replay recording not found», не шифротекст', async () => {
+    const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    const s = createReplaySource({ base, fetch: fakeFetch({ [`${base}/blobs/${hash}.bin`]: html }) });
+    await expect(s.blob(3, hash)).rejects.toThrow('Replay recording not found');
+  });
+
+  it('manifest(): 404, html и битый JSON -> «Replay recording not found»; успех — один запрос на источник', async () => {
+    const url = `${base}/manifest.json`;
+    const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    for (const r of [() => new Response('', { status: 404 }), html, () => new Response('{oops')]) {
+      await expect(createReplaySource({ base, fetch: fakeFetch({ [url]: r }) }).manifest()).rejects.toThrow('Replay recording not found');
+    }
+    const f = fakeFetch({ [url]: () => new Response(JSON.stringify(fixtures.replayManifest)) });
+    const s = createReplaySource({ base, fetch: f });
+    expect(await s.manifest()).toEqual(fixtures.replayManifest);
+    expect(await s.network()).toEqual(fixtures.networkInfo);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it('onError не вызывается после отписки', async () => {
     const onError = vi.fn();
     const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
