@@ -59,7 +59,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     thresholds: cfg.thresholds,
     log: (m) => log(m),
   });
-  const replay = cfg.replayDir ? createReplayRecorder({ dir: cfg.replayDir, network: cfg.network, log }) : undefined;
+  const replay = cfg.replayDir ? createReplayRecorder({ dir: cfg.replayDir, network: cfg.network, log, jobMaxBytes: cfg.replayJobMaxBytes, totalMaxBytes: cfg.replayMaxBytes, tailMaxMs: cfg.replayTailMaxMs }) : undefined;
   // separate clients with a short timeout: a slow node must not hold a health or network answer for the default 10 s
   const nodes = Object.fromEntries(NODE_ROLES.map((r) => [r, createFnn(cfg.rpc[r], { timeout_ms: NODE_TIMEOUT_MS })])) as Record<NodeRole, Fnn>;
   if (cfg.ffmpegBin && !isExecutable(cfg.ffmpegBin)) log('FFMPEG_BIN is not an executable file: output.mp4 will answer 503');

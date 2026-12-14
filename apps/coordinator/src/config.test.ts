@@ -53,6 +53,10 @@ describe('loadConfig', () => {
     }
   });
 
+  it('replay limits default to 64 MB a record, 1024 MB in all and a 5 minute tail, and are configurable', () => {
+    expect(loadConfig(env, read)).toMatchObject({ replayJobMaxBytes: 64 * 1048576, replayMaxBytes: 1024 * 1048576, replayTailMaxMs: 300000 });
+    expect(loadConfig({ ...env, REPLAY_JOB_MAX_MB: '8', REPLAY_MAX_MB: '16', REPLAY_TAIL_MAX_MS: '2000' }, read)).toMatchObject({ replayJobMaxBytes: 8 * 1048576, replayMaxBytes: 16 * 1048576, replayTailMaxMs: 2000 });
+  });
   it('REPLAY_DIR: unset or empty = recording off, an absolute path is kept', () => {
     expect(loadConfig(env, read).replayDir).toBeUndefined();
     expect(loadConfig({ ...env, REPLAY_DIR: '  ' }, read).replayDir).toBeUndefined();
@@ -82,6 +86,9 @@ describe('loadConfig', () => {
     ['SSIM_MIN', { SSIM_MIN: '2' }],
     ['REPLAY_DIR', { REPLAY_DIR: 'replays' }],
     ['REPLAY_DIR', { REPLAY_DIR: './replays' }],
+    ['REPLAY_JOB_MAX_MB', { REPLAY_JOB_MAX_MB: '0' }],
+    ['REPLAY_MAX_MB', { REPLAY_MAX_MB: '100', REPLAY_JOB_MAX_MB: '64' }],
+    ['REPLAY_TAIL_MAX_MS', { REPLAY_TAIL_MAX_MS: '10' }],
   ])('a bad %s is a start error that names it and never prints a value', (name, patch) => {
     const bad = { ...env, ...patch };
     let msg = '';
