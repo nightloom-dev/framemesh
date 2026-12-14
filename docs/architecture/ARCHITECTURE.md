@@ -4,24 +4,25 @@
 
 ## Стек
 
-Node 22 + TypeScript (erasable, запуск `node file.ts`), npm workspaces (ADR-0003); Fastify + `ws`
-(coordinator); React + Vite (web); `fnn v0.10.1` на CKB Pudge, `@ckb-ccc/ccc` (L1); Blender 4.x CPU;
-Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruiser. Детали — SPEC §3.1.
+Node 22 + TypeScript (erasable, запуск `node file.ts`), npm workspaces (ADR-0003); `node:http` + `ws`
+(coordinator, ADR-0004; SPEC §3.1 называет Fastify — отход без ADR, framemesh-920.62); React + Vite (web,
+ADR-0007); `fnn v0.10.1` на CKB Pudge, `@ckb-ccc/ccc` (L1, ADR-0004); Blender 4.5 CPU;
+Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruiser (ADR-0002). Детали — SPEC §3.1.
 
 ## Модули
 
 | Модуль | Назначение | Владелец | Док |
 | --- | --- | --- | --- |
 | root | workspaces, TS, lint, vitest, Playwright, CI, `npm run` скриптов | naezo | ADR-0003 |
-| protocol | контракт: типы, `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, фикстуры | naezo | `docs/modules/protocol.md` |
-| web | Studio, `/guide`, проверка кадров в браузере, Replay | naezo | — |
-| addon | `framemesh_addon.py` на `urllib` | naezo | — |
-| scenes | 3 демо-сцены `.blend` | naezo | — |
-| acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | — |
-| fnn | тонкий JSON-RPC клиент `fnn` | unwinned | `contracts/fnn-rpc.md` |
-| coordinator | API/WS, очередь, эталоны, artist-agent, CB, L1, Replay-запись, метрики | unwinned | — |
-| worker | рендер, шифрование, `new_invoice`, `PUT` blob, атаки | unwinned | — |
-| infra | compose, ноды, каналы, Caddy, Stake Cells, ребаланс | unwinned | — |
+| protocol | контракт: типы, `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, `summarizeMetrics`, фикстуры | naezo | `docs/modules/protocol.md` |
+| web | Studio, `/guide`, проверка кадров в браузере, Replay; образ `apps/web/Dockerfile` | naezo | `docs/modules/web.md` |
+| addon | `framemesh_addon.py` на `urllib` | naezo | `docs/modules/addon.md` |
+| scenes | 3 демо-сцены `.blend` | naezo | `docs/modules/scenes.md` |
+| acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | шапки скриптов, `e2e/README.md` |
+| fnn | тонкий JSON-RPC клиент `fnn`; `setupChannels` для `npm run setup-channels`; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` нет — framemesh-920.61 |
+| coordinator | API/WS, очередь, эталоны, artist-agent, CB, L1, Replay-запись, метрики | unwinned | `docs/modules/coordinator*.md` |
+| worker | рендер, шифрование, `new_invoice`, `PUT` blob, атаки, вход `render-cli` | unwinned | `docs/modules/worker*.md` |
+| infra | compose, ноды, каналы, Caddy, Stake Cells, ребаланс | unwinned | `docs/modules/infra*.md` |
 
 ## Границы и контракты
 
@@ -30,7 +31,15 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 - `@framemesh/protocol` — контракт всех сторон (`contracts/protocol.md`, ADR-0005), лист графа, без Node API.
 - `@framemesh/fnn` — только сервер: coordinator, worker, скрипты infra; web его не импортирует.
 - Стыки процессов: HTTP и WS coordinator (SPEC §6), blob `ct‖tag`, `infra/network.json`,
-  `replays/<run>/` — их типы в protocol.
+  `replays/<run>/` — их типы в protocol. Вход `node apps/worker/src/render-cli.ts` (JSON в stdin → PNG в stdout,
+  ADR-0006) — стык coordinator и worker вне protocol, формат — `docs/modules/worker-render-cli.md`.
+- INV-6…INV-11 — про импорты. Тест может читать файл чужого модуля как данные (`node:fs`), это не ребро графа:
+  тесты protocol читают `packages/fnn/fixtures/live/paid-pair.json` (AC-1) и
+  `apps/web/public/replay/synthetic/metrics.jsonl`. Переезд такого файла — сообщение владельцу теста.
+- INV-9 проверяет только `src/`: инструменты разработки вне него берут фикстуры и фейки по делу
+  (`apps/coordinator/scripts/dev-stand.ts` — `FakeFnn`, `apps/web/scripts/make-synthetic-replay.ts`).
+- Скрипты `scripts/` и `e2e/` правила INV-6 не проверяют; скрипты naezo берут только `@framemesh/protocol`.
+  Исключение: `scripts/setup-channels.ts` импортирует `packages/fnn/scripts/setup-channels.ts` (оба у unwinned).
 
 ## Потоки данных
 
@@ -45,7 +54,21 @@ web ──HTTP/WS──▶ coordinator ──WS /ws/worker──▶ worker ─�
 оплата → preimage → `verifyFrame` → PASS (следующий кадр воркеру) или CB (бан, кадр в очередь с новым
 тайлом). До `frame_paid(k)` наружу идёт только `ct‖tag`.
 
+Эталон и тайл кадра: coordinator запускает `render-cli` модуля worker дочерним процессом, проверяет PNG
+`decodePng` и отдаёт `FrameRefs` (`GET /api/jobs/:id/refs/:k?h=`) только после `frame_paid`. Браузер:
+`useFrameVerification` (web `src/verify/`) берёт blob и refs через `JobSource` и сам зовёт `verifyFrame`.
+
+Replay: coordinator пишет `replays/<run>/` (формат — `contracts/protocol.md`) → `npm run export-replay -- <run>`
+копирует в `apps/web/public/replay/<run>/` и делает записью по умолчанию → web в `?mode=replay` читает её
+статикой через `createReplaySource` (тот же интерфейс `JobSource`), без backend. `npm run metrics` и `/guide`
+считают сводку `summarizeMetrics`.
+
+Стенд: Caddy (`infra/Caddyfile`) — `/api/*`, `/ws/jobs/*` → coordinator, остальное → `web:80` (образ
+`apps/web/Dockerfile`; в compose пока заглушка — framemesh-hez.17). `/ws/worker` наружу не идёт.
+
 ## Решения
 
-См. `adr/`: 0003 — монорепо и границы; 0005 — контракт protocol v0; 0006 — coordinator рендерит эталоны,
-запуская вход командной строки `apps/worker` дочерним процессом (без импорта между apps).
+См. `adr/`: 0002 — тулчейн; 0003 — монорепо и границы; 0004 — `ws` и `@ckb-ccc/ccc` у unwinned; 0005 —
+контракт protocol v0; 0006 — coordinator рендерит эталоны, запуская вход командной строки `apps/worker`
+дочерним процессом (без импорта между apps); 0007 — стек web; 0009 — protocol v0.1 (необязательные поля,
+строгий `decodePng`, INV-9 на фикстуры и фейки). Номера 0008 нет.

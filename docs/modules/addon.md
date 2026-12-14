@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: addon/
 - Контракты: docs/architecture/contracts/protocol.md
-- Связанные ADR: ADR-0003
+- Связанные ADR: ADR-0003, ADR-0009 (поля `width`, `height`, `spp` в `POST /api/jobs`)
 
 ## Назначение
 

@@ -3,7 +3,7 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: apps/web/
 - Контракты: docs/architecture/contracts/protocol.md
-- Связанные ADR: ADR-0007
+- Связанные ADR: ADR-0007, ADR-0005 (`verifyFrame` в браузере), ADR-0009 (`NetworkInfo.simulated`)
 
 ## Назначение
 
@@ -25,6 +25,12 @@
 - `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); форматирование только отсюда.
 - `src/session-logic.ts` — чистые функции: `parseSessionQuery`, `resolveRun`, `replayBase`, `withJob`.
 - `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource`. `src/state/job.ts` — `jobReducer`, `JobView`.
+- `src/verify/` — проверка кадров в браузере, единственное место вызова `verifyFrame`: `useFrameVerification()`
+  (зовёт Timeline, один раз; blob и refs — через `JobSource`, refs только у оплаченной попытки),
+  `useFrameCheck(payment_hash)` → `FrameCheck {blob, refs, result, error}`, `useCheckVersion()`; кэш `checkStore`
+  по `payment_hash` живёт между проигрываниями. Чистые функции ячеек, прогресса и платёжного лога — `verify/logic.ts`.
+- `src/guide/` — страница `/guide`: `loadDefaultMetrics` (`/replay/index.json` → `metrics.jsonl` записи по
+  умолчанию), сводка — `summarizeMetrics` из protocol, отметки шагов — `localStorage`.
 - Области (`src/ui/<Имя>.tsx` + `<имя>.css` рядом), каждая читает `useJobSession()`:
 
 | Компонент | data-testid | Заметка |
