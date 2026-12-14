@@ -1,7 +1,7 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveSource, type SocketLike } from './live.ts';
-import { createReplaySource, eventLines } from './replay.ts';
+import { createReplaySource, eventLines, fetchReplayIndex } from './replay.ts';
 import type { SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
@@ -129,6 +129,21 @@ describe('replay', () => {
   it('outputs(): при явном ?run= index.json читается тем же источником, а имя записи декодируется', async () => {
     const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ outputs: { 'a b': ['mp4'] } })) });
     expect(await createReplaySource({ base: '/replay/a%20b', fetch }).outputs()).toEqual(['mp4']);
+  });
+
+  it('outputs(): переданный index (его уже загрузила сессия) — второго запроса index.json нет', async () => {
+    const fetch = fakeFetch({});
+    const index = Promise.resolve({ default: 'r1', outputs: { r1: ['zip'] } });
+    expect(await createReplaySource({ base, fetch, index }).outputs()).toEqual(['zip']);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('fetchReplayIndex: объект при успехе, null при 404, html, не JSON и сбое сети', async () => {
+    const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}') }))).toEqual({ default: 'r1' });
+    const routes: Record<string, () => Response>[] = [{}, { '/replay/index.json': html }, { '/replay/index.json': () => new Response('x') }];
+    for (const r of routes) expect(await fetchReplayIndex(fakeFetch(r))).toBeNull();
+    expect(await fetchReplayIndex(() => Promise.reject(new Error('net')))).toBeNull();
   });
 
   it('blob, refs (404 → null) и network из manifest', async () => {

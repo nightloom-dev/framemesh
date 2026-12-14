@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import type { AnchorInfo, JobInfo, NetworkInfo, Shannons } from '@framemesh/protocol';
 import { getJson } from './api.ts';
 import { createLiveSource, type SocketLike } from './source/live.ts';
-import { createReplaySource } from './source/replay.ts';
+import { createReplaySource, fetchReplayIndex } from './source/replay.ts';
 import type { JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
 import { metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
@@ -97,12 +97,12 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
       else setSource(null);
     } else {
       (async () => {
-        const index = queryRun ? null : await getJson<{ default?: unknown }>('/replay/index.json').catch(() => null);
-        const name = resolveRun(queryRun, index);
+        const index = fetchReplayIndex(realFetch); // один запрос на загрузку: из него и default, и outputs
+        const name = resolveRun(queryRun, queryRun ? null : await index);
         if (!name) throw new Error('Replay: запись не выбрана (?run= или /replay/index.json)');
         if (cancelled) return;
         setRun(name);
-        const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed });
+        const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed, index });
         attach(src);
         // один manifest.json на старт: из него и счётчики, и сеть
         const [m, outputs] = await Promise.all([src.manifest(), src.outputs()]);

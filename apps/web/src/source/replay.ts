@@ -9,9 +9,24 @@ export interface ReplayOptions {
   fetch: FetchFn;
   /** множитель скорости, по умолчанию 1 */
   speed?: number;
+  /** уже начатая загрузка /replay/index.json (сессия берёт из неё default); без неё источник загрузит сам */
+  index?: Promise<ReplayIndex | null>;
 }
 
-export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
+export interface ReplayIndex {
+  default?: unknown;
+  /** какие файлы результата есть у записи: { "<run>": ["mp4", "zip"] } */
+  outputs?: Record<string, unknown>;
+}
+
+/** /replay/index.json; null — недоступен, html-заглушка или не JSON. */
+export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndex | null> =>
+  fetch('/replay/index.json').then(
+    async (res) => (!res.ok || res.headers.get('content-type')?.includes('text/html') ? null : ((await res.json()) as ReplayIndex | null)),
+    () => null,
+  ).catch(() => null);
+
+export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
   // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
   const notFound = () => new Error(`Replay recording not found: ${base}`);
   const isHtml = (res: Response) => !!res.headers.get('content-type')?.includes('text/html');
@@ -30,16 +45,11 @@ export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): J
   // один manifest.json на источник: network() и сессия читают общий промис
   let manifestP: Promise<ReplayManifest> | undefined;
   const manifest = () => (manifestP ??= text('manifest.json').then((s) => parse<ReplayManifest>(s)));
-  // какие файлы результата есть у записи: outputs[<run>] из соседнего index.json (HEAD по output.* на настоящем сервере даёт 404 в Console)
-  let outputsP: Promise<string[]> | undefined;
-  const outputs = () =>
-    (outputsP ??= (async () => {
-      const i = base.lastIndexOf('/');
-      const res = await fetch(`${base.slice(0, i)}/index.json`);
-      if (!res.ok || isHtml(res)) return [];
-      const list = ((await res.json()) as { outputs?: Record<string, unknown> } | null)?.outputs?.[decodeURIComponent(base.slice(i + 1))];
-      return Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string') : [];
-    })().catch(() => []));
+  // какие файлы результата есть у записи: index.outputs[<run>] (HEAD по output.* на настоящем сервере даёт 404 в Console)
+  const outputs = async () => {
+    const list = (await (index ??= fetchReplayIndex(fetch)))?.outputs?.[decodeURIComponent(base.slice(base.lastIndexOf('/') + 1))];
+    return Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string') : [];
+  };
   return {
     manifest,
     outputs,
