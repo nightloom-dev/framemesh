@@ -1,5 +1,6 @@
-import type { FrameRefs, JobEvent, NetworkInfo } from '@framemesh/protocol';
-import { checkHash, ok, type FetchFn, type JobSource } from './types.ts';
+import type { FrameRefs, JobEvent, JobInfo, NetworkInfo } from '@framemesh/protocol';
+import { isNotFound } from '../api.ts';
+import { checkHash, ok, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
 
 /** Минимум от WebSocket, который нужен источнику. */
 export interface SocketLike {
@@ -64,5 +65,31 @@ export function createLiveSource(o: LiveOptions): JobSource {
     async network() {
       return (await (await ok(await fetch('/api/network'))).json()) as NetworkInfo;
     },
+  };
+}
+
+export interface WatchHandlers {
+  onEvent(e: SourceEvent): void;
+  onError(e: Error): void;
+  onInfo(i: JobInfo): void;
+  /** coordinator ответил 404 на JobInfo: джоба нет, подписка уже закрыта (иначе WS переподключался бы вечно) */
+  onNotFound(): void;
+}
+
+/** Подписка на WS + один запрос JobInfo. 404 -> отписка и onNotFound; иной сбой JobInfo — молча (число кадров вычислится по событиям), WS живёт. Возвращает отписку. */
+export function watchLive(src: JobSource, getInfo: () => Promise<JobInfo | null>, h: WatchHandlers): () => void {
+  let cancelled = false;
+  const unsub = src.subscribe(h.onEvent, h.onError);
+  getInfo().then(
+    (i) => !cancelled && i && h.onInfo(i),
+    (e) => {
+      if (cancelled || !isNotFound(e)) return;
+      unsub();
+      h.onNotFound();
+    },
+  );
+  return () => {
+    cancelled = true;
+    unsub();
   };
 }

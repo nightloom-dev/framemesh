@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROGUE_MODES, type CircuitBreakerEvent } from '@framemesh/protocol';
-import { activeMode, arm, CB_REASON_TEXT, isRogueUnavailable, postRogue, ROGUE_OPTIONS } from './rogue.ts';
+import { isNotFound } from '../api.ts';
+import { activeMode, arm, CB_REASON_TEXT, postRogue, ROGUE_OPTIONS } from './rogue.ts';
 
 describe('rogue', () => {
   it('кнопки покрывают все ROGUE_MODES protocol без повторов', () => {
@@ -21,10 +22,10 @@ describe('rogue', () => {
   it('404 (ROGUE_ROUTE=0) -> «not available», прочие ошибки — текст API', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { status: 404 })));
     const e404 = await postRogue('garbage').catch((e: unknown) => e);
-    expect(isRogueUnavailable(e404)).toBe(true);
+    expect(isNotFound(e404)).toBe(true);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"no worker"}', { status: 409 })));
     const e409 = await postRogue('garbage').catch((e: unknown) => e);
-    expect(isRogueUnavailable(e409)).toBe(false);
+    expect(isNotFound(e409)).toBe(false);
     expect((e409 as Error).message).toBe('no worker');
   });
   it('подписи', () => {

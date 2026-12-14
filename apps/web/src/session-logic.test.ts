@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HttpError } from './api.ts';
-import { badIdMessage, isJobNotFound, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
+import { badIdMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
 
 describe('session-logic', () => {
   it('повтор /api/network: 5, 10, 20 с, потолок 30 с', () => {
@@ -56,16 +55,5 @@ describe('session-logic', () => {
     expect(withJob('', 'j1')).toBe('?job=j1');
     expect(withJob('?x=1&job=old', 'j2')).toBe('?x=1&job=j2');
     expect(withJob('?job=j', null)).toBe('');
-  });
-});
-
-describe('isJobNotFound', () => {
-  it('только 404 от coordinator-а; сбой сети, таймаут и 5xx — нет', () => {
-    expect(isJobNotFound(new HttpError('Job not found', 404))).toBe(true);
-    expect(isJobNotFound(new HttpError('Request failed (HTTP 502).', 502))).toBe(false);
-    expect(isJobNotFound(new HttpError('Too many requests.', 429))).toBe(false);
-    expect(isJobNotFound(new Error('Cannot reach the coordinator. Check your connection and try again.'))).toBe(false);
-    expect(isJobNotFound(new DOMException('timeout', 'TimeoutError'))).toBe(false);
-    expect(isJobNotFound(null)).toBe(false);
   });
 });

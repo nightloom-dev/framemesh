@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_BLEND_BYTES } from '@framemesh/protocol';
-import { createJob, getJson, HttpError, explorerTxUrl, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
+import { createJob, getJson, HttpError, explorerTxUrl, isNotFound, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
 
 const ok = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const stub = (f: unknown) => vi.stubGlobal('fetch', f);
@@ -66,5 +66,16 @@ describe('getJson / HttpError', () => {
     await expect(getJson('/x')).rejects.toBeInstanceOf(HttpError);
     stub(vi.fn().mockRejectedValue(new TypeError('x')));
     await expect(getJson('/x')).rejects.toThrow(/Cannot reach/);
+  });
+});
+
+describe('isNotFound', () => {
+  it('только 404 от coordinator-а; сбой сети, таймаут и 5xx — нет', () => {
+    expect(isNotFound(new HttpError('Job not found', 404))).toBe(true);
+    expect(isNotFound(new HttpError('Request failed (HTTP 502).', 502))).toBe(false);
+    expect(isNotFound(new HttpError('Too many requests.', 429))).toBe(false);
+    expect(isNotFound(new Error('Cannot reach the coordinator. Check your connection and try again.'))).toBe(false);
+    expect(isNotFound(new DOMException('timeout', 'TimeoutError'))).toBe(false);
+    expect(isNotFound(null)).toBe(false);
   });
 });

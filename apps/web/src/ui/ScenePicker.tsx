@@ -5,7 +5,7 @@ import { useJobSession } from '../session.tsx';
 import './scene-picker.css';
 
 export function ScenePicker() {
-  const { view, mode, error, networkDown, startLive, startReplay } = useJobSession();
+  const { view, mode, error, networkDown, jobNotFound, startLive, resetJob, startReplay } = useJobSession();
   const [busy, setBusy] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateJobResponse | null>(null);
@@ -61,6 +61,7 @@ export function ScenePicker() {
       )}
       {apiError && <p className="err" role="alert" data-testid="job-error">{apiError}</p>}
       {error && <p className="err" role="alert" data-testid="session-error">{error}</p>}
+      {jobNotFound && <button type="button" data-testid="job-reset" onClick={resetJob}>Start a new job</button>}
     </section>
   );
 }
