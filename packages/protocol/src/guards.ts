@@ -4,9 +4,14 @@ const isHex = (v: unknown): boolean => typeof v === 'string' && /^0x(?:[0-9a-f]{
 const isJobId = (v: unknown): boolean => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 const isStr = (v: unknown): boolean => typeof v === 'string';
 const isInt = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0;
+const isMs = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isWorker = (v: unknown): boolean => v === 'w1' || v === 'w2' || v === 'w3';
 
-// Поле → проверка; набор ключей точный (лишнее поле = не сообщение воркера).
+// Поле → проверка; набор ключей точный (лишнее поле = не сообщение воркера); необязательные — в `optional`.
+const optional: Record<string, Record<string, (v: unknown) => boolean>> = {
+  frame_ready: { render_ms: isMs, encrypt_ms: isMs },
+};
+
 const shapes: Record<WorkerMessage['type'], Record<string, (v: unknown) => boolean>> = {
   hello: { worker: isWorker, node_id: isHex, token: isStr },
   frame_ready: { job_id: isJobId, k: isInt, nonce: isHex, aad: isStr, invoice: isStr },
@@ -19,7 +24,11 @@ export function isWorkerMessage(x: unknown): x is WorkerMessage {
   const o = x as Record<string, unknown>;
   if (typeof o.type !== 'string' || !Object.hasOwn(shapes, o.type)) return false;
   const shape = shapes[o.type as WorkerMessage['type']];
+  const opt = optional[o.type] ?? {};
+  const all = { ...shape, ...opt };
   const keys = Object.keys(o).filter((key) => key !== 'type');
-  const e = Object.entries(shape);
-  return keys.length === e.length && e.every(([key, ok]) => Object.hasOwn(o, key) && ok(o[key]));
+  return (
+    keys.every((key) => Object.hasOwn(all, key) && all[key]!(o[key])) &&
+    Object.keys(shape).every((key) => Object.hasOwn(o, key))
+  );
 }

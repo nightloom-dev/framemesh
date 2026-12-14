@@ -34,6 +34,7 @@ export interface Resolution {
 // ---------- HTTP (SPEC §6.1) ----------
 
 /** POST /api/jobs, JSON. Загрузка .blend — multipart: поле `blend` (файл), `frames`, `price`. */
+/** JSON или multipart (поля blend, frames, price и необязательные width, height, spp) */
 export interface CreateJobRequest {
   scene_id: DemoSceneId;
   frames?: number;
@@ -124,6 +125,8 @@ export interface NetworkInfo {
   hub_peers: Hex[];
   /** шаблон ссылки на tx в Explorer, `{tx}` заменяется на хеш */
   explorer_tx_url: string;
+  /** true — сеть Fiber подменена локальным стендом; нет поля или false — настоящий Pudge Testnet */
+  simulated?: boolean;
 }
 
 /** POST /api/demo/rogue; ответ — то же тело */
@@ -244,6 +247,9 @@ export interface FrameReadyMessage {
   nonce: Hex;
   aad: string;
   invoice: string;
+  /** время рендера и шифрования на воркере, мс (для FrameMetrics) */
+  render_ms?: number;
+  encrypt_ms?: number;
 }
 
 export interface FrameErrorMessage {
@@ -265,6 +271,8 @@ export interface AssignMessage {
   res: Resolution;
   /** демо-сцена из образа воркера или 'upload' — GET /api/jobs/:id/scene с токеном */
   scene: DemoSceneId | 'upload';
+  /** сумма инвойса кадра: воркер зовёт new_invoice({amount}) */
+  price?: Shannons;
 }
 
 export interface CancelMessage {
