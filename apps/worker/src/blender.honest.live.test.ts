@@ -32,6 +32,15 @@ const CURVE = (path: string, value: number): string =>
   `a=bpy.data.actions.new('a');q=a.slots.new('SCENE','s');a.layers.new('L').strips.new(type='KEYFRAME').channelbag(q,ensure=True).fcurves.new('${path}').keyframe_points.insert(1,${value});d=s.animation_data_create();d.action=a;d.action_slot=q`;
 const KEY = (path: string, value: string): string => `${value};s.keyframe_insert(data_path='${path}',frame=1)`;
 
+// A driver on another datablock whose variable reads a scene property (ykp.21). `bg` is the World's Background node.
+const BG = "w=s.world;w.use_nodes=True;bg=w.node_tree.nodes['Background']";
+const DRV = (target: string, expr: string, vtype: string, extra: string): string =>
+  `${BG};dr=${target}.driver_add('default_value').driver;dr.type='SCRIPTED';v=dr.variables.new();v.name='b';v.type='${vtype}';${extra};dr.expression='${expr}'`;
+const SCENE_VAR = (path: string): string => `v.targets[0].id_type='SCENE';v.targets[0].id=s;v.targets[0].data_path='${path}'`;
+const WORLD_STRENGTH = "bg.inputs[1]";
+const MATERIAL_RED = "mt.node_tree.nodes['Principled BSDF'].inputs[0]";
+const MATERIAL = "mt=bpy.data.materials['Material'];mt.use_nodes=True";
+
 // Every case is a scene setting that, left alone, makes an honest frame differ from the control; the frame, the reference and the
 // tile must be byte-identical to the control scene's (PNG metadata is already stripped by renderFile).
 const CASES: [string, string][] = [
@@ -54,6 +63,9 @@ const CASES: [string, string][] = [
   // not a setting the expression forces: True at frame 1, False at frame 5, saved at frame 5 (stored value False); played back it would be True
   ['a keyframe on render.film_transparent, played back', "r.film_transparent=True;s.keyframe_insert(data_path='render.film_transparent',frame=1);r.film_transparent=False;s.keyframe_insert(data_path='render.film_transparent',frame=5);s.frame_set(5)"],
   ['a colour-management driver that reads render.use_border', "dr=s.view_settings.driver_add('exposure').driver;dr.type='SCRIPTED';v=dr.variables.new();v.name='b';v.type='SINGLE_PROP';v.targets[0].id_type='SCENE';v.targets[0].id=s;v.targets[0].data_path='render.use_border';dr.expression='4*b'"],
+  ['a world driver that reads render.use_border', DRV('bg.inputs[1]', '1+3*b', 'SINGLE_PROP', SCENE_VAR('render.use_border'))],
+  ['a world driver that reads the scene through a pointer property of an object', DRV('bg.inputs[1]', '1+3*b', 'SINGLE_PROP', "e=bpy.data.objects.new('e',None);s.collection.objects.link(e);e['sc']=s;v.targets[0].id_type='OBJECT';v.targets[0].id=e;v.targets[0].data_path='[\"sc\"].render.use_border'")],
+  ['a world driver that reads render.use_border through the active scene (context property)', DRV('bg.inputs[1]', '1+3*b', 'CONTEXT_PROP', "v.targets[0].context_property='ACTIVE_SCENE';v.targets[0].data_path='render.use_border'")],
   ['freestyle on', 'r.use_freestyle=True'],
   ['multiview on', "r.use_multiview=True;r.views_format='STEREO_3D'"],
   ['layer samples in use', "s.cycles.use_layer_samples='USE';s.view_layers[0].samples=1"],
@@ -116,6 +128,41 @@ describe.skipIf(!bin)('real Blender: uploaded scene settings that must not break
     const plain = await renders('s.view_settings.exposure=1.0');
     expect(bytes(keyed.frame) === bytes(plain.frame)).toBe(true);
     expect(bytes(keyed.frame) === bytes(control.frame)).toBe(false);
+  }, 180_000);
+
+  it('a driver on a material node tree that reads render.resolution_x is removed: the frame renders like the saved value', async () => {
+    const c = `${MATERIAL_RED}.driver_add('default_value',0).driver`;
+    const driven = await renders(`${MATERIAL};dr=${c};dr.type='SCRIPTED';v=dr.variables.new();v.name='b';v.type='SINGLE_PROP';${SCENE_VAR('render.resolution_x')};dr.expression='0.8-0.5*(b>1000)'`);
+    const plain = await renders(`${MATERIAL};${MATERIAL_RED}.default_value[0]=0.3`);
+    expect(bytes(driven.frame) === bytes(plain.frame)).toBe(true);
+    expect(bytes(driven.frame) === bytes(control.frame)).toBe(false);
+  }, 180_000);
+
+  // Saved at frame 5, so the stored strength (6) differs from the one the driver gives at the rendered frame 1 (2).
+  it('a world driver that reads frame_current stays and still animates', async () => {
+    const driven = await renders(`${DRV(WORLD_STRENGTH, '1+b', 'SINGLE_PROP', SCENE_VAR('frame_current'))};s.frame_set(5)`);
+    const plain = await renders(`${BG};${WORLD_STRENGTH}.default_value=2.0`); // frame 1 + k 0: b = 1
+    expect(bytes(driven.frame) === bytes(plain.frame)).toBe(true);
+    expect(bytes(driven.frame) === bytes(control.frame)).toBe(false);
+  }, 180_000);
+
+  it('a world driver that reads frame_start (a property directly on the scene) is removed: the frame renders the saved strength', async () => {
+    const driven = await renders(`${DRV(WORLD_STRENGTH, 'b+frame', 'SINGLE_PROP', SCENE_VAR('frame_start'))};s.frame_set(5)`);
+    const plain = await renders(`${BG};${WORLD_STRENGTH}.default_value=6.0`); // saved at frame 5: 1 + 5
+    expect(bytes(driven.frame) === bytes(plain.frame)).toBe(true);
+  }, 180_000);
+
+  // Saved at frame 5 (stored x = 6); only a kept driver gives x = 2 at the rendered frame 1. SINGLE_PROP `location[0]` resolves to a
+  // plain float (no owner), so it also pins down that a path whose owner cannot be read is left alone.
+  it.each([
+    ['TRANSFORMS', "v.type='TRANSFORMS';v.targets[0].id=e;v.targets[0].transform_type='LOC_X'"],
+    ['SINGLE_PROP location[0]', "v.type='SINGLE_PROP';v.targets[0].id=e;v.targets[0].data_path='location[0]'"],
+  ])('an object driver that reads another object (a rig, %s) stays', async (_name, variable) => {
+    const rig = `o=bpy.data.objects['Cube'];e=bpy.data.objects.new('e',None);s.collection.objects.link(e);e.location.x=2;dr=o.driver_add('location',0).driver;dr.type='SCRIPTED';v=dr.variables.new();v.name='b';${variable};dr.expression='b+frame-1';s.frame_set(5)`;
+    const driven = await renders(rig);
+    const plain = await renders("bpy.data.objects['Cube'].location.x=2");
+    expect(bytes(driven.frame) === bytes(plain.frame)).toBe(true);
+    expect(bytes(driven.frame) === bytes(control.frame)).toBe(false);
   }, 180_000);
 
   it('a broken expression fails the render (--python-exit-code)', async () => {

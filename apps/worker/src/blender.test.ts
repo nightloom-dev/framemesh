@@ -75,6 +75,11 @@ describe('buildBlenderArgs', () => {
     for (const part of ['[d.drivers.remove(x) for x in list(d.drivers)] if d else 0', 'g.fcurves.remove(x)', 'd.nla_tracks', 'W(u)', 'channelbags', "not x.data_path.startswith(('view_settings.','display_settings.'))"]) expect(expr).toContain(part);
     expect(expr.indexOf('d.drivers.remove')).toBeLessThan(expr.indexOf('c.seed='));
   });
+  it('removes drivers of every datablock whose variable path leads to a scene property, with the frame_current exemption', () => {
+    const expr = a[a.indexOf('--python-expr') + 1]!;
+    for (const part of ['path_resolve(t.data_path,False)', 'bpy.types.Scene', 'frame_current', 'frame_float', 'CONTEXT_PROP', 'SINGLE_PROP', 'bpy.context.view_layer', 'bpy.data.bl_rna.properties', 'node_tree', 'd.drivers.remove(f)', 'except Exception']) expect(expr).toContain(part);
+    expect(expr.indexOf('bpy.types.Scene')).toBeLessThan(expr.indexOf('c.seed='));
+  });
   it('makes a failing expression fail the render: --python-exit-code before --python-expr', () => {
     const i = a.indexOf('--python-exit-code');
     expect(a.slice(i, i + 2)).toEqual(['--python-exit-code', '1']);
