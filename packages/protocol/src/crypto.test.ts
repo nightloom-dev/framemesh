@@ -172,7 +172,7 @@ describe("known-answer AES-256-GCM", () => {
     expect(bytesToHex(ct)).toBe(`0x${body}59729f75be663949df95dd5cb2fb6766`);
     expect(await decryptFrame(ct, key, nonce, aad)).toEqual(pt);
     const bad = ct.slice();
-    bad[bad.length - 1] ^= 1;
+    bad[bad.length - 1] = ct[ct.length - 1]! ^ 1;
     expect(await decryptFrame(bad, key, nonce, aad)).toBeNull();
     expect(await decryptFrame(ct, key, nonce, `${aad}x`)).toBeNull();
   });
