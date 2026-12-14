@@ -4,7 +4,6 @@ import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
 
 test('Replay, Inspector и /guide — без ошибок в Console', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
-  test.fixme(true, 'UI Replay: framemesh-920.9, framemesh-hez.1; /guide — M3');
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());

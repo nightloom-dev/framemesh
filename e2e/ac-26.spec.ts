@@ -18,7 +18,6 @@ async function blockBackend(page: Page): Promise<string[]> {
 
 test('запись проигрывается целиком без backend: CB, Inspector, SHA-256 match', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
-  test.fixme(true, 'UI Replay: framemesh-920.9 (таймлайн), framemesh-hez.1 (Inspector), framemesh-hez.2 (CB)');
   const hits = await blockBackend(page);
   await page.goto('/?mode=replay&speed=20');
   await expect(page.getByTestId('mode-badge')).toHaveText('Replay');

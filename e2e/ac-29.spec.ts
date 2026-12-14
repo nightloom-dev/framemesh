@@ -17,7 +17,6 @@ async function expectNoHorizontalScroll(page: Page) {
 for (const [width, height] of SIZES) {
   test(`вёрстка ${width}×${height}: без горизонтального скролла и наложений`, async ({ page }, info) => {
     test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
-    test.fixme(true, 'UI: framemesh-920.8, 920.9, hez.1–hez.4; /guide — M3');
     await page.setViewportSize({ width, height });
     await page.goto('/?mode=replay&speed=20');
     // джоб идёт: хотя бы один кадр проверен
