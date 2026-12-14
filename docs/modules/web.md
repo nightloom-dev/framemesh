@@ -39,6 +39,16 @@
 | JobOutput | job-output | финал: видео/ZIP/anchor |
 | CbBanner | cb-banner | над сеткой `.studio` |
 
+## Образ
+
+`apps/web/Dockerfile` (контекст — корень репо): этап Node 22 собирает `npm run build -w @framemesh/web` (в `dist`: Studio,
+запись Replay из `public/replay`, `framemesh_addon.py` из `addon/`), этап `caddy:2-alpine` раздаёт `dist` на :80
+(`apps/web/Caddyfile`: `try_files` на `index.html`, без TLS, без admin API). `/api` и `/ws` проксирует Caddy стенда.
+Запуск от uid 10001, HEALTHCHECK — wget на `/`. `/replay/*`, `/assets/*` и `*.py` — только файлы (нет файла — 404),
+остальные пути без файла — `index.html`. Кэш: `/assets/*` — `public, max-age=31536000, immutable` (имена с хэшем Vite),
+`/replay/*`, `*.py`, `index.html` и фолбэк — `no-cache`. `persist_config off` и `storage_clean_interval off` — чтобы Caddy
+не писал на read-only ФС.
+
 ## Зависит от
 
 `@framemesh/protocol`, react, react-dom.
