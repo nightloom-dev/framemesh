@@ -1,9 +1,16 @@
 // npm run test:e2e — приёмка против живого стенда на Pudge (ACCEPTANCE.md, тип e2e).
 // E2E_BASE_URL — адрес стенда (https://…); CKB_RPC_URL — CKB RPC Pudge для проверки funding tx.
-// Без E2E_BASE_URL сценарии пропускаются.
+// Без E2E_BASE_URL сценарии пропускаются. E2E_REPLAY_DIR — каталог записей coordinator (REPLAY_DIR), когда тест
+// идёт на машине стенда: по нему AC-17 читает metrics.jsonl джоба.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_THRESHOLDS, hexToBytes, sha256 } from '@framemesh/protocol';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { request } from 'node:http';
+import { request as requestTls } from 'node:https';
+import { gzipSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
+import { DEFAULT_THRESHOLDS, hexToBytes, sha256, summarizeMetrics } from '@framemesh/protocol';
+import { metricsTable, readMetrics } from './metrics.ts';
 import type { CbReason, CreateJobResponse, DemoSceneId, Hex, JobControlResponse, JobEvent, JobInfo, NetworkInfo, RogueMode, Shannons, WorkerId } from '@framemesh/protocol';
 
 const BASE = process.env.E2E_BASE_URL?.replace(/\/$/, '');
@@ -22,7 +29,21 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body?: unknown) =>
   api<T>(path, body === undefined ? { method: 'POST' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-const createJob = (frames: number) => post<CreateJobResponse>('/api/jobs', { scene_id: SCENE, frames });
+/** Создание джобов ограничено по числу в минуту на адрес, а сценарии идут подряд: на 429 ждём и повторяем. */
+async function retry429<T extends { status: number }>(send: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    const r = await send();
+    if (r.status !== 429 || i >= 15) return r;
+    await sleep(5_000);
+  }
+}
+async function createJob(frames: number): Promise<CreateJobResponse> {
+  const r = await retry429(() =>
+    fetch(`${BASE}/api/jobs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scene_id: SCENE, frames }) }),
+  );
+  assert.ok(r.ok, `POST /api/jobs → ${r.status}`);
+  return (await r.json()) as CreateJobResponse;
+}
 const network = () => api<NetworkInfo>('/api/network');
 /** Доля комиссии Hub из его каналов к воркерам (на Pudge 50 000 ppm = 5 %). */
 const hubRate = (net: NetworkInfo) => net.channels.find((c) => c.from === 'hub')!.fee_ppm / 1e6;
@@ -226,6 +247,90 @@ test('AC-12 Pause, Resume, Cancel', { skip, timeout: 20 * 60_000 }, async () => 
   await collectEvents(third.job_id, 5 * 60_000);
 });
 
+test('AC-17 метрики на 30 кадрах', { skip: skip || (process.env.E2E_REPLAY_DIR ? false : 'E2E_REPLAY_DIR не задан — metrics.jsonl недоступен'), timeout: 20 * 60_000 }, async () => {
+  const job = await createJob(30);
+  await collectEvents(job.job_id, 18 * 60_000);
+  const file = join(process.env.E2E_REPLAY_DIR!, job.job_id, 'metrics.jsonl');
+  // запись дописывается после job_done (ждёт поздние оплаты)
+  for (let i = 0; i < 60 && !(existsSync(file) && readFileSync(file, 'utf8').trim().split('\n').length >= 30); i++) await sleep(1_000);
+  const rows = readMetrics(file);
+  assert.equal(rows.length, 30, 'строк metrics.jsonl');
+  for (const r of rows) {
+    for (const f of ['k', 'render_ms', 'encrypt_ms', 'payment_ms', 'verify_ms', 'blob_bytes', 'fee'] as const) {
+      assert.equal(typeof r[f], 'number', `кадр ${r.k}: поле ${f}`);
+    }
+    assert.ok(WORKERS.includes(r.worker) && r.blob_bytes > 0 && r.payment_ms > 0 && r.verify_ms > 0, `кадр ${r.k}: ${JSON.stringify(r)}`);
+    assert.ok(r.render_ms > 0, `кадр ${r.k}: render_ms = 0 — воркер не прислал замер рендера`);
+  }
+  const summary = summarizeMetrics(rows);
+  assert.deepEqual([summary.frames, summary.passed, summary.success_rate], [30, 30, 1]);
+  const table = metricsTable(summary);
+  assert.match(table, /\| Payment[^|]*\| \d+ \| \d+ \|/);
+  assert.match(table, /\| Verify[^|]*\| \d+ \| \d+ \|/);
+  console.log(table);
+});
+
+/**
+ * multipart POST /api/jobs с файлом сцены; код ответа и тело. Не fetch: на слишком большой файл сервер отвечает 413,
+ * не дочитав тело, и рвёт соединение — клиент, который продолжает писать, теряет ответ. Поэтому тело идёт
+ * кусками, и после ответа запись прекращается.
+ */
+function uploadScene(body: Uint8Array): Promise<{ status: number; text: string }> {
+  const boundary = `----framemesh${Date.now()}`;
+  const part = (name: string, extra = '') => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"${extra}\r\n`;
+  const payload = Buffer.concat([
+    Buffer.from(`${part('frames')}\r\n1\r\n${part('blend', '; filename="scene.blend"')}Content-Type: application/octet-stream\r\n\r\n`),
+    body,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const url = new URL(`${BASE}/api/jobs`);
+  return new Promise((ok, fail) => {
+    const req = (url.protocol === 'https:' ? requestTls : request)(url, {
+      method: 'POST',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, 'content-length': payload.length },
+    });
+    let answered = false;
+    req.on('response', (res) => {
+      answered = true;
+      let text = '';
+      res.on('data', (c) => (text += String(c)));
+      const done = () => ok({ status: res.statusCode ?? 0, text });
+      res.on('end', done);
+      res.on('error', done);
+    });
+    req.on('error', (e) => setTimeout(() => answered || fail(e), 500));
+    void (async () => {
+      const CHUNK = 256 * 1024;
+      for (let at = 0; at < payload.length && !answered; at += CHUNK) {
+        if (!req.write(payload.subarray(at, at + CHUNK))) await new Promise((r) => req.once('drain', r));
+        await sleep(2); // даём прийти раннему ответу
+      }
+      if (!answered) req.end();
+    })();
+  });
+}
+
+test('AC-21 проверка загружаемого файла', { skip, timeout: 5 * 60_000 }, async () => {
+  // сцены в репо сохранены со сжатием Blender (zstd): «обычный» .blend — распакованный
+  const packed = readFileSync(join(import.meta.dirname, '../scenes/neon-fiber-crystal.blend'));
+  const plain = packed.subarray(0, 7).toString() === 'BLENDER' ? packed : zstdDecompressSync(packed);
+  assert.equal(plain.subarray(0, 7).toString(), 'BLENDER', 'сцена не распаковалась в .blend');
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+  const upload = async (body: Uint8Array) => {
+    const r = await retry429(() => uploadScene(body));
+    // принятый файл создаёт джоб: отменяем, чтобы не занимать стенд
+    if (r.status === 200) await fetch(`${BASE}/api/jobs/${(JSON.parse(r.text) as CreateJobResponse).job_id}/cancel`, { method: 'POST' });
+    return r.status;
+  };
+  assert.equal(await upload(png), 400, 'PNG под именем .blend');
+  assert.equal(await upload(new Uint8Array(26 * 1024 * 1024)), 413, 'файл 26 МБ');
+  assert.equal(await upload(gzipSync(plain)), 200, '.blend в gzip');
+  assert.equal(await upload(zstdCompressSync(plain)), 200, '.blend в zstd');
+  assert.equal(await upload(gzipSync(png)), 400, 'gzip не-Blender файла');
+  assert.equal(await upload(plain), 200, 'обычный .blend');
+});
+
+// Последним: сценарий намеренно исчерпывает лимит создания джобов.
 test('AC-15 очередь и rate limit', { skip, timeout: 20 * 60_000 }, async () => {
   const first = await createJob(6);
   const second = await createJob(3);

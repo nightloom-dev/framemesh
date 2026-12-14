@@ -24,7 +24,8 @@ BLENDER_BIN=/path/to/blender node apps/coordinator/scripts/dev-stand.ts
 # Tests
 npx playwright install chromium      # once
 npx playwright test                  # browser scenarios on the recorded job
-E2E_BASE_URL=http://127.0.0.1:<coordinator port> npm run test:e2e    # live scenarios against a stand
+E2E_BASE_URL=http://127.0.0.1:<coordinator port> npm run test:e2e    # live scenarios against a stand (API)
+E2E_BASE_URL=http://127.0.0.1:<studio port> npx playwright test e2e/ac-23.spec.ts e2e/ac-24.spec.ts --workers=1   # live scenarios in the Studio
 npm run metrics                      # p50/p95 table of the recorded run
 ```
 

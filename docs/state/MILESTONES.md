@@ -34,7 +34,10 @@
   `npx playwright test e2e/ac-3.spec.ts` (Node и Chromium совпадают до 1e-9); UI-сценарии —
   `npx playwright test` (AC-22, AC-25, AC-26, AC-28, AC-29); локальный стенд без монет (настоящие
   coordinator, воркеры и Blender, подменная сеть Fiber) — `node apps/coordinator/scripts/dev-stand.ts`;
-  метрики записи — `npm run metrics`.
+  метрики записи — `npm run metrics`. Живые сценарии против стенда (порты печатает `dev-stand.ts`):
+  `E2E_BASE_URL=<coordinator> npm run test:e2e` (AC-7…AC-12, AC-15, AC-21; AC-17 — с
+  `E2E_REPLAY_DIR=<каталог записей coordinator>`) и `E2E_BASE_URL=<Studio> npx playwright test
+  e2e/ac-23.spec.ts e2e/ac-24.spec.ts --workers=1`.
 - Новые допущения: A-6…A-9 (эталон 16 spp + OIDN и пороги; upscale ×3 и сцена `neon` для AC-11;
   сцены 384×216; `max_fee_rate`)
 - Отчёт арх-аудита: —
