@@ -21,10 +21,9 @@ export interface ReplayIndex {
 
 /** /replay/index.json; null — недоступен, html-заглушка или не JSON. */
 export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndex | null> =>
-  fetch('/replay/index.json').then(
-    async (res) => (!res.ok || res.headers.get('content-type')?.includes('text/html') ? null : ((await res.json()) as ReplayIndex | null)),
-    () => null,
-  ).catch(() => null);
+  fetch('/replay/index.json')
+    .then((res) => (res.ok ? (res.json() as Promise<ReplayIndex | null>) : null))
+    .catch(() => null);
 
 export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
   // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
