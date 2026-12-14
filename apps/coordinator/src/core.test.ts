@@ -919,6 +919,18 @@ describe('eligibility of the other worker, per-job counters, disconnects (review
     expect(c.info('a')?.status).toBe('done');
   });
 
+  it('the first drop of a frame during preparation is free for each worker, also after another worker dropped it', async () => {
+    const { c, up, down, logs } = rig({ prepare: () => new Promise<void>((r) => setTimeout(r, 1000)) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w1'); // w1's first drop of frame 0
+    up('w2');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w2'); // w2's first drop of the same frame: no fault
+    expect(logs.filter((l) => l.includes('re-queued: disconnect'))).toEqual([]);
+  });
+
   it('a worker that keeps leaving during preparation of the same frame is excluded; the others finish the job', async () => {
     const { c, up, down, logs } = rig({ prepare: () => new Promise<void>((r) => setTimeout(r, 1000)) });
     c.submit(spec('a', 3));

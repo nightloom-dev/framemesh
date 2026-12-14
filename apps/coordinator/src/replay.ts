@@ -201,7 +201,7 @@ export function createReplayRecorder(o: ReplayOptions) {
     async close() {
       for (const s of jobs.values()) clearTimeout(s.timer);
       let t: ReturnType<typeof setTimeout> | undefined;
-      const giveUp = new Promise<void>((r) => (t = setTimeout(r, o.closeMs ?? 5000)));
+      const giveUp = new Promise<void>((r) => (t = setTimeout(r, o.closeMs ?? 5000)).unref());
       await Promise.race([Promise.all([...jobs.values()].map((s) => s.queue)), giveUp]);
       clearTimeout(t);
       jobs.clear();
