@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeMetrics } from '@framemesh/protocol';
-import { loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
+import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
 
 const row = '{"k":0,"worker":"w1","render_ms":2626,"encrypt_ms":7,"payment_ms":107,"verify_ms":12,"blob_bytes":1,"fee":750000,"verdict":"PASS"}';
 
@@ -39,6 +39,18 @@ describe('loadDefaultMetrics', () => {
     expect(r?.run).toBe('r1');
     expect(r?.rows.length).toBe(1);
   });
+  it('index.json: 404 is no run, network failure and broken JSON throw', async () => {
+    expect(await loadDefaultMetrics((async () => resp('', 'text/plain', 404)) as typeof fetch)).toBeNull();
+    await expect(loadDefaultMetrics((() => Promise.reject(new Error('net down'))) as typeof fetch)).rejects.toThrow('net down');
+    await expect(loadDefaultMetrics((async () => resp('{broken', 'application/json')) as typeof fetch)).rejects.toThrow();
+  });
+  it('index.json: 502 with an html body is a load error, not a missing index', async () => {
+    await expect(loadDefaultMetrics((async () => resp('<h1>Bad Gateway</h1>', 'text/html', 502)) as typeof fetch)).rejects.toThrow('HTTP 502');
+  });
+  it('index.json with an "error" key reads as a normal index', async () => {
+    const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1","error":5}', 'application/json') : resp(row, 'text/plain'))) as typeof fetch;
+    expect((await loadDefaultMetrics(f))?.run).toBe('r1');
+  });
   it('html 200 for missing metrics means no run', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : resp('<!doctype html>', 'text/html'))) as typeof fetch;
     expect(await loadDefaultMetrics(f)).toBeNull();
@@ -49,5 +61,15 @@ describe('stageCells', () => {
   it('rounds fractions, shows dash when not measured', () => {
     expect(stageCells({ p50: 11.7349, p95: 13.2 })).toEqual(['12', '13']);
     expect(stageCells({ p50: 0, p95: 0 })).toEqual(['—', '—']);
+  });
+});
+
+describe('addonSteps', () => {
+  it('puts the page origin into the Coordinator URL step', () => {
+    const steps = addonSteps('https://stand.example');
+    expect(steps.filter((t) => t.includes('https://stand.example'))).toHaveLength(1);
+    expect(steps.some((t) => t.includes('live FrameMesh stand') && t.includes('Replay-only'))).toBe(true);
+    expect(steps.some((t) => t.includes('Install from Disk'))).toBe(true);
+    expect(ADDON_LIMITS).toMatch(/48 frames.*256/);
   });
 });

@@ -21,6 +21,9 @@ test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метр�
   }
   await expect(rows.filter({ hasText: 'Success rate' })).toContainText(/\d+(\.\d+)?%/);
 
+  // шаги add-on: адрес для вставки в Coordinator URL — origin страницы
+  await expect(page.getByTestId('addon-steps')).toContainText(new URL(page.url()).origin);
+
   // ссылка на add-on отдаёт .py с кодом 200
   const href = await page.getByTestId('addon-link').getAttribute('href');
   const res = await request.get(href!);

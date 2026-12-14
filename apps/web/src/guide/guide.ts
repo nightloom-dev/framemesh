@@ -2,7 +2,7 @@
 import type { FrameMetrics, MetricsSummary } from '@framemesh/protocol';
 import { formatMs } from '../format.ts';
 import { replayBase, resolveRun } from '../session-logic.ts';
-import { fetchReplayIndex } from '../source/replay.ts';
+import { fetchReplayIndex, indexOf } from '../source/replay.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 export const STEP_COUNT = 5;
@@ -38,10 +38,25 @@ export function stageCells(stage: MetricsSummary['render_ms']): [string, string]
 
 /** Запись по умолчанию: /replay/index.json → metrics.jsonl; null — записи нет. */
 export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise<{ run: string; rows: FrameMetrics[] } | null> {
-  const run = resolveRun(null, await fetchReplayIndex(fetchFn));
+  const loaded = await fetchReplayIndex(fetchFn);
+  if (loaded && 'error' in loaded) throw new Error(loaded.error);
+  const run = resolveRun(null, indexOf(loaded));
   if (!run) return null;
   const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`);
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
   const rows = parseMetricsJsonl(await res.text());
   return rows && { run, rows };
 }
+
+/** Add-on steps for the judge; `origin` is what to paste into Coordinator URL (the page's own address, right only when this page is served by a live stand). */
+export function addonSteps(origin: string): string[] {
+  return [
+    'Download the add-on (link above).',
+    'In Blender: Edit → Preferences → Add-ons → Install from Disk, pick framemesh_addon.py, enable it.',
+    'Open Render Properties → FrameMesh.',
+    `Paste ${origin} into Coordinator URL if this page is served by a live FrameMesh stand. A Replay-only copy (no backend) has no coordinator: paste the address of a live stand instead.`,
+    'Press Render on FrameMesh.',
+  ];
+}
+
+export const ADDON_LIMITS = 'The stand accepts up to 48 frames and up to 256 Cycles samples. Rendering is on CPU: a small size such as 384×216 takes seconds.';

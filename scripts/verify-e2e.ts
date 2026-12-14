@@ -1,5 +1,5 @@
 // npm run test:e2e — приёмка против живого стенда на Pudge (ACCEPTANCE.md, тип e2e).
-// E2E_BASE_URL — адрес стенда (https://…); CKB_RPC_URL — CKB RPC Pudge для проверки funding tx.
+// E2E_BASE_URL — адрес стенда (https://…); CKB_RPC_URL — CKB RPC Pudge для проверки funding tx и anchor (AC-13).
 // Без E2E_BASE_URL сценарии пропускаются. E2E_REPLAY_DIR — каталог записей coordinator (REPLAY_DIR), когда тест
 // идёт на машине стенда: по нему AC-17 читает metrics.jsonl джоба.
 import { test } from 'node:test';
@@ -8,10 +8,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { request as requestTls } from 'node:https';
+import { connect } from 'node:net';
 import { gzipSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
-import { DEFAULT_THRESHOLDS, hexToBytes, sha256, summarizeMetrics } from '@framemesh/protocol';
+import { DEFAULT_THRESHOLDS, hexToBytes, merkleRoot, sha256, summarizeMetrics } from '@framemesh/protocol';
 import { metricsTable, readMetrics } from './metrics.ts';
-import type { CbReason, CreateJobResponse, DemoSceneId, Hex, JobControlResponse, JobEvent, JobInfo, NetworkInfo, RogueMode, Shannons, WorkerId } from '@framemesh/protocol';
+import type { AnchorResponse, CbReason, CreateJobResponse, DemoSceneId, Hex, JobControlResponse, JobEvent, JobInfo, NetworkInfo, RogueMode, Shannons, WorkerId } from '@framemesh/protocol';
 
 const BASE = process.env.E2E_BASE_URL?.replace(/\/$/, '');
 const CKB_RPC = process.env.CKB_RPC_URL;
@@ -47,6 +48,26 @@ async function createJob(frames: number): Promise<CreateJobResponse> {
 const network = () => api<NetworkInfo>('/api/network');
 /** Доля комиссии Hub из его каналов к воркерам (на Pudge 50 000 ppm = 5 %). */
 const hubRate = (net: NetworkInfo) => net.channels.find((c) => c.from === 'hub')!.fee_ppm / 1e6;
+
+/** Запрос к CKB RPC (Pudge). */
+async function ckb<T>(method: string, params: unknown[]): Promise<T> {
+  const r = await fetch(CKB_RPC!, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 1, jsonrpc: '2.0', method, params }),
+  });
+  const body = (await r.json()) as { result?: T; error?: { message: string } };
+  assert.ok(!body.error, `${method}: ${body.error?.message}`);
+  return body.result as T;
+}
+interface CkbTx {
+  transaction: {
+    inputs: { previous_output: { tx_hash: Hex; index: string } }[];
+    outputs: { type: { code_hash: Hex; hash_type: string; args: Hex } | null }[];
+    outputs_data: Hex[];
+  };
+  tx_status: { status: string };
+}
 
 interface Balances {
   artist: Shannons;
@@ -121,13 +142,7 @@ test('AC-7 стенд готов', { skip }, async (t) => {
   for (const c of net.channels) {
     assert.match(net.explorer_tx_url.replace('{tx}', c.funding_tx), /^https:\/\/pudge\.explorer\.nervos\.org\/transaction\/0x[0-9a-f]{64}$/);
     if (!CKB_RPC) continue;
-    const r = await fetch(CKB_RPC, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'get_transaction', params: [c.funding_tx] }),
-    });
-    const body = (await r.json()) as { result?: { transaction: unknown } | null };
-    assert.ok(body.result?.transaction, `funding tx ${c.funding_tx} не найдена в CKB`);
+    assert.ok((await ckb<CkbTx | null>('get_transaction', [c.funding_tx]))?.transaction, `funding tx ${c.funding_tx} не найдена в CKB`);
   }
 });
 
@@ -328,6 +343,82 @@ test('AC-21 проверка загружаемого файла', { skip, timeo
   assert.equal(await upload(zstdCompressSync(plain)), 200, '.blend в zstd');
   assert.equal(await upload(gzipSync(png)), 400, 'gzip не-Blender файла');
   assert.equal(await upload(plain), 200, 'обычный .blend');
+});
+
+/** Data Reputation Cell (SPEC §7.2): JSON в UTF-8; чужие данные — null. */
+function reputationOf(data: Hex): { receipt: { job_id: string; verified: number; failed: number; cb_trips: number; merkle_root: Hex } | null } | null {
+  try {
+    const v = JSON.parse(new TextDecoder().decode(hexToBytes(data))) as { kind?: string } | null;
+    return v?.kind === 'framemesh-reputation' ? (v as ReturnType<typeof reputationOf>) : null;
+  } catch {
+    return null;
+  }
+}
+
+test('AC-13 anchor на L1', { skip: skip || (CKB_RPC ? false : 'CKB_RPC_URL не задан — транзакцию anchor не проверить'), timeout: 40 * 60_000 }, async (t) => {
+  /** Чистый джоб до конца и anchor дважды; транзакция из цепи и её выход с Reputation Cell. null — L1 на стенде выключен. */
+  const anchored = async (frames: number) => {
+    const job = await createJob(frames);
+    const events = await collectEvents(job.job_id, 15 * 60_000);
+    const anchor = async () => {
+      // 409, пока платежи джоба ещё в полёте
+      for (let i = 0; ; i++) {
+        const r = await fetch(`${BASE}/api/jobs/${job.job_id}/anchor`, { method: 'POST' });
+        if (r.status !== 409 || i >= 30) return r;
+        await sleep(2_000);
+      }
+    };
+    const first = await anchor();
+    if (first.status === 503) return null;
+    assert.equal(first.status, 200, `anchor → ${first.status}`);
+    const { tx_hash } = (await first.json()) as AnchorResponse;
+    assert.match(tx_hash, /^0x[0-9a-f]{64}$/);
+    assert.equal(((await (await anchor()).json()) as AnchorResponse).tx_hash, tx_hash, 'повторный anchor дал другой tx_hash');
+
+    let tx: CkbTx | null = null;
+    for (let i = 0; i < 120 && tx?.tx_status.status !== 'committed'; i++) {
+      if (i) await sleep(2_000);
+      tx = await ckb<CkbTx | null>('get_transaction', [tx_hash]);
+    }
+    assert.equal(tx?.tx_status.status, 'committed', `anchor ${tx_hash} не закоммичен за 4 минуты`);
+    const cells = tx!.transaction.outputs
+      .map((o, index) => ({ index, type: o.type, data: reputationOf(tx!.transaction.outputs_data[index]!) }))
+      .filter((c) => c.type && c.data);
+    assert.equal(cells.length, 1, 'в транзакции anchor не одна Reputation Cell');
+    const cell = cells[0]!;
+
+    // receipt: счётчики чистого джоба и merkle root по payment_hash оплаченных кадров в порядке оплаты
+    const paid = ofType(events, 'frame_paid').map(
+      (p) => ofType(events.slice(0, events.indexOf(p)), 'frame_encrypted').findLast((e) => e.k === p.k)!.payment_hash,
+    );
+    assert.deepEqual(cell.data!.receipt, { job_id: job.job_id, verified: frames, failed: 0, cb_trips: 0, merkle_root: await merkleRoot(paid) });
+    return { tx_hash, tx: tx!, cell };
+  };
+
+  const a = await anchored(10);
+  if (!a) return t.skip('L1 на стенде выключен (503): anchor не проверяется');
+  const b = (await anchored(3))!;
+  assert.deepEqual(b.cell.type, a.cell.type, 'Type ID Reputation Cell сменился');
+  assert.ok(
+    b.tx.transaction.inputs.some((i) => i.previous_output.tx_hash === a.tx_hash && Number(i.previous_output.index) === a.cell.index),
+    'следующий anchor не тратит выход предыдущего',
+  );
+});
+
+// Статическая половина AC-16 (ports: только у Caddy) — apps/coordinator/test/infra-compose.test.ts.
+test('AC-16 RPC закрыт снаружи', { skip: skip || (BASE!.startsWith('https://') ? false : 'проверяется публичный адрес стенда, не локальный'), timeout: 60_000 }, async () => {
+  const host = new URL(BASE!).hostname;
+  /** Принял ли порт TCP-соединение. */
+  const open = (port: number) =>
+    new Promise<boolean>((ok) => {
+      const s = connect({ host, port, timeout: 5_000 });
+      const done = (v: boolean) => (s.destroy(), ok(v));
+      s.once('connect', () => done(true)).once('timeout', () => done(false)).once('error', () => done(false));
+    });
+  assert.equal(await open(443), true, '443 не отвечает — проверка была бы слепой');
+  // порты стека за Caddy: RPC и p2p fnn, coordinator, CKB RPC, превью Studio
+  const inner = [8227, 8228, 8080, 8114, 4173, 5173];
+  assert.deepEqual((await Promise.all(inner.map(async (p) => ((await open(p)) ? p : 0)))).filter(Boolean), [], 'порты открыты снаружи');
 });
 
 // Последним: сценарий намеренно исчерпывает лимит создания джобов.

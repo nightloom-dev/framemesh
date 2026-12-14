@@ -1,6 +1,7 @@
 .guide { max-width: 800px; }
 .guide section { margin-bottom: 24px; }
 .guide h2 { font-size: 16px; }
+.guide h3 { font-size: 14px; }
 .guide .steps { padding-left: 20px; }
 .guide .steps li { margin-bottom: 8px; overflow-wrap: anywhere; }
 .guide table { width: 100%; border-collapse: collapse; table-layout: fixed; }

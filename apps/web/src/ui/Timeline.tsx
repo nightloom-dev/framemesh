@@ -73,7 +73,7 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
         );
       })}
       {check?.error && !browser && (
-        <div className="fail" data-testid="frame-error">{check.error}</div>
+        <div className="fail" data-testid="frame-error">cannot verify: {check.error}</div>
       )}
       {state === 'failed' && <div className="fail">{verdict ?? attempt.cb?.reason}</div>}
     </button>

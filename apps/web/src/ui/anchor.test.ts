@@ -1,6 +1,6 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mp4Plan, pollAnchor } from './anchor.ts';
+import { mp4Plan, mp4Source, pollAnchor } from './anchor.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.anchorResponse.tx_hash, status } });
@@ -13,10 +13,17 @@ describe('anchor', () => {
   });
 
   it('mp4Plan', () => {
-    expect(mp4Plan(0, false)).toBe('none');
-    expect(mp4Plan(0, true)).toBe('none');
-    expect(mp4Plan(3, false)).toBe('player');
-    expect(mp4Plan(3, true)).toBe('unavailable');
+    expect(mp4Plan(false, false)).toBe('none');
+    expect(mp4Plan(false, true)).toBe('none');
+    expect(mp4Plan(true, false)).toBe('player');
+    expect(mp4Plan(true, true)).toBe('unavailable');
+  });
+
+  it('mp4Source: Replay смотрит на outputs, Live на PASS-кадры', () => {
+    expect(mp4Source(true, ['mp4', 'zip'], 0)).toBe(true);
+    expect(mp4Source(true, ['zip'], 5)).toBe(false);
+    expect(mp4Source(false, [], 1)).toBe(true);
+    expect(mp4Source(false, ['mp4'], 0)).toBe(false);
   });
 
   it('pending -> committed по опросу, затем опрос прекращается', async () => {

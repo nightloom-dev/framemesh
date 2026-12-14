@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
 
-test('Replay, Inspector и /guide — без ошибок в Console', async ({ page }) => {
+test('Replay, Inspector и /guide — без ошибок в Console', async ({ page, request }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
   const errors: string[] = [];
   page.on('console', (m) => {
@@ -25,6 +25,11 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
   // наличие файлов результата Studio берёт из index.json (ADR-0009 п. 7): один запрос, без проб output.*
   expect(asked.filter((p) => p === '/replay/index.json')).toHaveLength(1);
   expect(asked.filter((p) => /\/output\.[a-z0-9]+$/.test(p))).toEqual([]);
+  // панель Output в Replay показывает ровно файлы из индекса, а не «есть PASS-кадры — есть видео»
+  const index = (await (await request.get('/replay/index.json')).json()) as { default: string; outputs?: Record<string, string[]> };
+  const files = index.outputs?.[index.default] ?? [];
+  for (const f of ['mp4', 'zip']) await expect(page.getByTestId(`download-${f}`)).toHaveCount(files.includes(f) ? 1 : 0);
+  await expect(page.getByTestId('output-video')).toHaveCount(files.includes('mp4') ? 1 : 0);
   await page.goto('/guide');
   await expect(page.getByTestId('guide')).toBeVisible();
   expect(errors).toEqual([]);

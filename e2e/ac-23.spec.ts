@@ -66,12 +66,18 @@ test('живой флоу: сцена → мозаика → кадры → Insp
   expect(errors, 'ошибки в Console (AC-28)').toEqual([]);
 });
 
-test('Anchor: ссылка на Explorer с tx_hash', async ({ page }) => {
+test('Anchor: ссылка на Explorer с tx_hash, статус доходит до committed', async ({ page, request }) => {
   test.skip(!LIVE, NEEDS_STAND);
-  test.fixme(true, 'маршрут POST /api/jobs/:id/anchor — framemesh-hez.10 (unwinned)');
+  test.setTimeout(15 * 60_000);
+  const net = (await (await request.get('/api/network')).json()) as { simulated?: boolean };
+  test.skip(net.simulated === true, 'L1 есть только на стенде с настоящей сетью');
   await page.goto('/');
   await startJob(page);
   await waitDone(page);
   await page.getByTestId('anchor-button').click();
-  await expect(page.getByTestId('anchor-link')).toHaveAttribute('href', /0x[0-9a-f]{64}$/, { timeout: 120_000 });
+  await expect(page.getByTestId('anchor-link')).toHaveAttribute('href', /^https:\/\/pudge\.explorer\.nervos\.org\/transaction\/0x[0-9a-f]{64}$/, { timeout: 120_000 });
+  await expect(page.getByTestId('anchor-status')).toHaveText('committed', { timeout: 4 * 60_000 });
+  // после перезагрузки вкладки anchor восстанавливается из JobInfo
+  await page.reload();
+  await expect(page.getByTestId('anchor-status')).toHaveText('committed', { timeout: 60_000 });
 });

@@ -21,7 +21,7 @@ const build = (w: number, h: number, depth: number, color: number, raw: number[]
 
 describe('png', () => {
   it('encode→decode туда-обратно побайтно', async () => {
-    const data = new Uint8ClampedArray(5 * 3 * 4).map((_, i) => (i * 37) & 255);
+    const data = new Uint8ClampedArray(5 * 3 * 4).map((_, i) => (i & 3) === 3 ? 255 : (i * 37) & 255);
     const img = await decodePng(await encodePng({ width: 5, height: 3, data }));
     expect(img.width).toBe(5);
     expect(img.height).toBe(3);
@@ -43,12 +43,12 @@ describe('png', () => {
     // 1 пиксель; 16 бит → старший байт
     expect([...(await decodePng(build(1, 1, 8, 0, [0, 9]))).data]).toEqual([9, 9, 9, 255]);
     expect([...(await decodePng(build(1, 1, 8, 2, [0, 1, 2, 3]))).data]).toEqual([1, 2, 3, 255]);
-    expect([...(await decodePng(build(1, 1, 8, 4, [0, 9, 7]))).data]).toEqual([9, 9, 9, 7]);
-    expect([...(await decodePng(build(1, 1, 8, 6, [0, 1, 2, 3, 4]))).data]).toEqual([1, 2, 3, 4]);
+    expect([...(await decodePng(build(1, 1, 8, 4, [0, 9, 255]))).data]).toEqual([9, 9, 9, 255]);
+    expect([...(await decodePng(build(1, 1, 8, 6, [0, 1, 2, 3, 255]))).data]).toEqual([1, 2, 3, 255]);
     expect([...(await decodePng(build(1, 1, 16, 0, [0, 0xab, 0xcd]))).data]).toEqual([0xab, 0xab, 0xab, 255]);
     expect([...(await decodePng(build(1, 1, 16, 2, [0, 1, 9, 2, 9, 3, 9]))).data]).toEqual([1, 2, 3, 255]);
-    expect([...(await decodePng(build(1, 1, 16, 4, [0, 5, 0, 6, 0]))).data]).toEqual([5, 5, 5, 6]);
-    expect([...(await decodePng(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 4, 0]))).data]).toEqual([1, 2, 3, 4]);
+    expect([...(await decodePng(build(1, 1, 16, 4, [0, 5, 0, 255, 255]))).data]).toEqual([5, 5, 5, 255]);
+    expect([...(await decodePng(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 255, 255]))).data]).toEqual([1, 2, 3, 255]);
   });
 
   it('каждый фильтр 0–4 на 2x2 RGB', async () => {
@@ -78,12 +78,12 @@ describe('png', () => {
     await expect(decodePng(new Uint8Array([...SIG, ...chunk('IEND', [])]))).rejects.toThrow(/IHDR/);
     await expect(decodePng(ok.subarray(0, ok.length - 20))).rejects.toThrow(); // обрезан IDAT
     await expect(decodePng(build(1, 1, 8, 2, [0, 1, 2, 3], 1))).rejects.toThrow(/interlace/);
-    await expect(decodePng(build(1, 1, 8, 3, [0, 0]))).rejects.toThrow(/цвет/); // palette
-    await expect(decodePng(build(1, 1, 4, 0, [0, 0]))).rejects.toThrow(/глубина/);
+    await expect(decodePng(build(1, 1, 8, 3, [0, 0]))).rejects.toThrow(/color type/); // palette
+    await expect(decodePng(build(1, 1, 4, 0, [0, 0]))).rejects.toThrow(/bit depth/);
     await expect(decodePng(build(1, 1, 8, 2, [0, 1, 2]))).rejects.toThrow(); // IDAT короче
     await expect(decodePng(build(1, 1, 8, 2, [0, 1, 2, 3, 4, 5]))).rejects.toThrow(); // длиннее
-    await expect(decodePng(build(1, 1, 8, 2, [9, 1, 2, 3]))).rejects.toThrow(/фильтр/);
-    await expect(decodePng(build(8193, 1, 8, 0, [0]))).rejects.toThrow(/размер/);
+    await expect(decodePng(build(1, 1, 8, 2, [9, 1, 2, 3]))).rejects.toThrow(/filter/);
+    await expect(decodePng(build(8193, 1, 8, 0, [0]))).rejects.toThrow(/size/);
   });
 
   it('Paeth выбирает c (pa == pb > pc)', async () => {
@@ -110,10 +110,10 @@ describe('png', () => {
     // IDAT — мусор, не zlib: если бы его начали распаковывать, ошибка была бы про IDAT, а не про размер
     const bad = (w: number, h: number) =>
       new Uint8Array([...SIG, ...ihdr(w, h, 8, 6), ...chunk('IDAT', [1, 2, 3, 4]), ...chunk('IEND', [])]);
-    await expect(decodePng(bad(8192, 8192))).rejects.toThrow(/лимита/);
-    await expect(decodePng(bad(1921, 1081))).rejects.toThrow(/лимита/);
+    await expect(decodePng(bad(8192, 8192))).rejects.toThrow(/limit of/);
+    await expect(decodePng(bad(1921, 1081))).rejects.toThrow(/limit of/);
     await expect(decodePng(bad(1920, 1080))).rejects.toThrow(/IDAT/); // ровно лимит проходит к распаковке
-    await expect(decodePng(bad(10, 10), 99)).rejects.toThrow(/лимита/); // свой maxPixels
+    await expect(decodePng(bad(10, 10), 99)).rejects.toThrow(/limit of/); // свой maxPixels
   });
 
   it('encodePng: неверные размеры и длина data → throw', async () => {
@@ -127,16 +127,16 @@ describe('png', () => {
     await expect(encodePng({ width: 2, height: 2, data: d(15) })).rejects.toThrow();
   });
   it('строгий разбор: довесок после IEND, второй IHDR, первый чанк не IHDR, обрезанный чанк → throw', async () => {
-    const img = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) };
+    const img = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) };
     const good = await encodePng(img);
     const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
     await expect(decodePng(good)).resolves.toMatchObject({ width: 2, height: 2 });
-    await expect(decodePng(cat(good, good))).rejects.toThrow('после IEND');
-    await expect(decodePng(cat(good, [0]))).rejects.toThrow('после IEND');
+    await expect(decodePng(cat(good, good))).rejects.toThrow('after IEND');
+    await expect(decodePng(cat(good, [0]))).rejects.toThrow('after IEND');
     const body = [...good.subarray(8)];
     const idatIend = body.slice(25); // всё после IHDR (8+13+4 байт)
-    await expect(decodePng(cat(SIG, ihdr(1, 1, 8, 6), ihdr(2, 2, 8, 6), idatIend))).rejects.toThrow('второй IHDR');
-    await expect(decodePng(cat(SIG, chunk('tEXt', [65]), body))).rejects.toThrow('не IHDR');
+    await expect(decodePng(cat(SIG, ihdr(1, 1, 8, 6), ihdr(2, 2, 8, 6), idatIend))).rejects.toThrow('second IHDR');
+    await expect(decodePng(cat(SIG, chunk('tEXt', [65]), body))).rejects.toThrow('not IHDR');
     await expect(decodePng(good.subarray(0, good.length - 6))).rejects.toThrow();
   });
 
@@ -148,8 +148,17 @@ describe('png', () => {
       // пересчитать CRC IHDR, чтобы сработала именно эта проверка
       const c = crc([...bad.subarray(12, 29)]);
       new DataView(bad.buffer).setUint32(29, c);
-      await expect(decodePng(bad)).rejects.toThrow('метод');
+      await expect(decodePng(bad)).rejects.toThrow('method');
     }
+  });
+
+  it('прозрачность не принимается (цвета 4 и 6, 8 и 16 бит, полный отсчёт альфы)', async () => {
+    const no = (b: Uint8Array) => expect(decodePng(b)).rejects.toThrow('transparency not accepted');
+    await no(build(2, 1, 8, 6, [0, 1, 2, 3, 255, 4, 5, 6, 254]));
+    await no(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 0xff, 0xfe])); // старший байт 255, младший нет
+    await no(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 0xfe, 0xff])); // младший байт 255, старший нет
+    await no(build(2, 1, 8, 4, [0, 9, 255, 9, 0]));
+    await no(build(1, 1, 16, 4, [0, 9, 9, 0xff, 0xfe]));
   });
 
   it('непрозрачный RGBA декодируется, пиксели равны RGB-версии', async () => {
@@ -160,17 +169,17 @@ describe('png', () => {
   });
 
   it('CRC каждого чанка проверяется', async () => {
-    const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) });
+    const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) });
     // чанки: IHDR [8, 33), IDAT [33, len-12), IEND [len-12, len); портим последний байт CRC
     for (const [name, end] of [['IHDR', 33], ['IDAT', good.length - 12], ['IEND', good.length]] as const) {
       const bad = good.slice();
       bad[end - 1]! ^= 1;
-      await expect(decodePng(bad), name).rejects.toThrow(`CRC чанка ${name}`);
+      await expect(decodePng(bad), name).rejects.toThrow(`CRC of chunk ${name}`);
     }
   });
 
   it('белый список чанков, IDAT подряд, пустой IEND (ADR-0009)', async () => {
-    const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) });
+    const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) });
     const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
     const head = [...good.subarray(0, 33)]; // сигнатура + IHDR
     const idat = [...good.subarray(33, good.length - 12)];
@@ -191,10 +200,10 @@ describe('png', () => {
     // APNG целиком
     await expect(decodePng(cat(head, chunk('acTL', none), chunk('fcTL', none), idat, chunk('fdAT', none), iend))).rejects.toThrow('acTL');
     // IDAT, IDAT подряд
-    const z = [...deflateSync(Uint8Array.from([0, ...Array(8).fill(200), 0, ...Array(8).fill(200)]))];
+    const z = [...deflateSync(Uint8Array.from([0, ...Array(8).fill(255), 0, ...Array(8).fill(255)]))];
     const half = z.length >> 1;
     await expect(decodePng(cat(head, chunk('IDAT', z.slice(0, half)), chunk('IDAT', z.slice(half)), iend))).resolves.toMatchObject({ width: 2 });
     // IEND с телом
-    await expect(decodePng(cat(head, idat, chunk('IEND', [1])))).rejects.toThrow('IEND не пустой');
+    await expect(decodePng(cat(head, idat, chunk('IEND', [1])))).rejects.toThrow('IEND is not empty');
   });
 });

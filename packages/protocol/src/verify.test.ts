@@ -117,6 +117,11 @@ describe('verifyFrame уровни 1–2', () => {
     const r = await verifyFrame(await mk(honest, ref, tileOf(honest)));
     expect(r.verdict).toBe('PASS');
   });
+  it('прозрачный кадр воркера с честным RGB → SSIM_FAIL (decodePng отказывает)', async () => {
+    const clear = { ...honest, data: honest.data.map((v, i) => (i % 4 === 3 ? 0 : v)) };
+    const r = await verifyFrame(await mk(clear, refOf(honest), tileOf(honest)));
+    expect(r.verdict).toBe('SSIM_FAIL');
+  });
   it('чёрный, шум, другой кадр, сдвинутый → SSIM_FAIL', async () => {
     const ref = refOf(honest), tile = tileOf(honest);
     for (const [name, f] of [
@@ -169,10 +174,10 @@ describe('verifyFrame уровни 1–2', () => {
     const junk = Uint8Array.of(1, 2, 3);
     await expect(verifyFrame({ ...m, ref_png: junk })).rejects.toThrow(Error);
     await expect(verifyFrame({ ...m, tile_png: junk })).rejects.toThrow(Error);
-    await expect(verifyFrame({ ...m, tile_png: await encodePng(rgba(32, 32, T)) })).rejects.toThrow(/тайл/);
-    await expect(verifyFrame({ ...m, ref_png: await encodePng(rgba(100, 56, T)) })).rejects.toThrow(/ширина эталона/);
+    await expect(verifyFrame({ ...m, tile_png: await encodePng(rgba(32, 32, T)) })).rejects.toThrow(/tile is/);
+    await expect(verifyFrame({ ...m, ref_png: await encodePng(rgba(100, 56, T)) })).rejects.toThrow(/reference width/);
     for (const [x, y] of [[-1, 0], [0, -1], [0.5, 0], [0, 1.5], [NaN, 0]] as [number, number][])
-      await expect(verifyFrame({ ...m, x, y }), `${x},${y}`).rejects.toThrow(/целые/);
+      await expect(verifyFrame({ ...m, x, y }), `${x},${y}`).rejects.toThrow(/integers/);
   });
   it('тайл за пределами кадра → TILE_FAIL; эталон больше кадра → SSIM_FAIL', async () => {
     const m = await mk(honest, refOf(honest), tileOf(honest));
