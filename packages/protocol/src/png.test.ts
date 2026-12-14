@@ -140,6 +140,16 @@ describe('png', () => {
     await expect(decodePng(good.subarray(0, good.length - 6))).rejects.toThrow();
   });
 
+  it('CRC каждого чанка проверяется', async () => {
+    const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) });
+    // чанки: IHDR [8, 33), IDAT [33, len-12), IEND [len-12, len); портим последний байт CRC
+    for (const [name, end] of [['IHDR', 33], ['IDAT', good.length - 12], ['IEND', good.length]] as const) {
+      const bad = good.slice();
+      bad[end - 1]! ^= 1;
+      await expect(decodePng(bad), name).rejects.toThrow(`CRC чанка ${name}`);
+    }
+  });
+
   it('белый список чанков, IDAT подряд, пустой IEND (ADR-0009)', async () => {
     const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) });
     const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
@@ -150,15 +160,19 @@ describe('png', () => {
     for (const t of ['acTL', 'fcTL', 'fdAT', 'gAMA', 'cHRM', 'iCCP', 'sRGB', 'sBIT', 'bKGD', 'abCD']) {
       await expect(decodePng(cat(head, chunk(t, none), idat, iend)), t).rejects.toThrow(t);
     }
-    // честные: допустимые служебные чанки до и после IDAT
-    const ok = ['eXIf', 'oFFs', 'pHYs', 'tEXt', 'zTXt', 'iTXt', 'tIME', 'PLTE', 'tRNS'];
-    await expect(decodePng(cat(head, ...ok.map((t) => chunk(t, none)), idat, chunk('tEXt', [65]), iend))).resolves.toMatchObject({ width: 2 });
+    // чанки, которые честный воркер вырезает (stripPng), — исключение
+    for (const t of ['eXIf', 'oFFs', 'pHYs', 'tEXt', 'zTXt', 'iTXt', 'tIME']) {
+      await expect(decodePng(cat(head, chunk(t, none), idat, iend)), t).rejects.toThrow(t);
+      await expect(decodePng(cat(head, idat, chunk(t, none), iend)), t).rejects.toThrow(t);
+    }
+    // честные: PLTE и tRNS допустимы
+    await expect(decodePng(cat(head, chunk('PLTE', none), chunk('tRNS', none), idat, iend))).resolves.toMatchObject({ width: 2 });
     // APNG целиком
     await expect(decodePng(cat(head, chunk('acTL', none), chunk('fcTL', none), idat, chunk('fdAT', none), iend))).rejects.toThrow('acTL');
-    // IDAT, tEXt, IDAT
+    // IDAT, PLTE, IDAT
     const z = [...deflateSync(Uint8Array.from([0, ...Array(8).fill(200), 0, ...Array(8).fill(200)]))];
     const half = z.length >> 1;
-    await expect(decodePng(cat(head, chunk('IDAT', z.slice(0, half)), chunk('tEXt', [65]), chunk('IDAT', z.slice(half)), iend))).rejects.toThrow('IDAT не подряд');
+    await expect(decodePng(cat(head, chunk('IDAT', z.slice(0, half)), chunk('PLTE', none), chunk('IDAT', z.slice(half)), iend))).rejects.toThrow('IDAT не подряд');
     await expect(decodePng(cat(head, chunk('IDAT', z.slice(0, half)), chunk('IDAT', z.slice(half)), iend))).resolves.toMatchObject({ width: 2 });
     // IEND с телом
     await expect(decodePng(cat(head, idat, chunk('IEND', [1])))).rejects.toThrow('IEND не пустой');

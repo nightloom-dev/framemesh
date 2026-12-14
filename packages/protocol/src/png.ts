@@ -44,8 +44,9 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
   return out;
 }
 
-// ADR-0009: остальные чанки (APNG, gAMA, cHRM, iCCP, sRGB...) браузер показал бы иначе, чем проверка
-const CHUNKS = new Set('IHDR PLTE tRNS IDAT IEND eXIf oFFs pHYs tEXt zTXt iTXt tIME'.split(' '));
+// ADR-0009: только то, что оставляет честный воркер (stripPng); остальное (eXIf, pHYs, APNG, gAMA...) браузер
+// или ffmpeg показал бы иначе, чем проверка
+const CHUNKS = new Set('IHDR PLTE tRNS IDAT IEND'.split(' '));
 
 export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
@@ -63,6 +64,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     const body = png.subarray(p + 8, p + 8 + len);
     if (first && type !== 'IHDR') throw new Error(`png: первый чанк ${type}, а не IHDR`);
     if (!CHUNKS.has(type)) throw new Error(`png: чанк ${type} не из списка`);
+    if (crc32(png.subarray(p + 4, p + 8 + len)) !== dv.getUint32(p + 8 + len)) throw new Error(`png: CRC чанка ${type}`);
     if (type === 'IHDR') {
       if (ihdr) throw new Error('png: второй IHDR');
       ihdr = body;

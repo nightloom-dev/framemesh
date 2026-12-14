@@ -7,12 +7,16 @@ export interface Gray {
   data: Float64Array;
 }
 
-/** Строка y в яркости (BT.601, 0…255 без округления): из RGBA на лету; Gray отдаётся как есть. */
+/** Строка y в яркости (BT.601 × alpha/255, 0…255 без округления): из RGBA на лету; Gray отдаётся как есть. */
 function lumaRow(img: RgbaImage | Gray, y: number): Float64Array {
   const { width, data } = img;
   if (data instanceof Float64Array) return data.subarray(y * width, (y + 1) * width);
   const out = new Float64Array(width);
-  for (let x = 0, i = 4 * y * width; x < width; x++, i += 4) out[x] = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+  for (let x = 0, i = 4 * y * width; x < width; x++, i += 4) {
+    const l = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+    const a = data[i + 3]!;
+    out[x] = a === 255 ? l : (l * a) / 255; // как на чёрном фоне; при a = 255 выражение прежнее
+  }
   return out;
 }
 

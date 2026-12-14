@@ -60,6 +60,12 @@ describe('image', () => {
     const img = { width: 1, height: 1, data: new Uint8ClampedArray([255, 0, 0, 255]) };
     expect(toGray(img).data[0]).toBeCloseTo(0.299 * 255, 12);
   });
+  it('альфа: 255 — прежнее выражение побитно, иначе умножение на alpha/255', () => {
+    const l = 0.299 * 10 + 0.587 * 200 + 0.114 * 77;
+    expect(toGray({ width: 1, height: 1, data: new Uint8ClampedArray([10, 200, 77, 255]) }).data[0]).toBe(l);
+    expect(toGray({ width: 1, height: 1, data: new Uint8ClampedArray([10, 200, 77, 0]) }).data[0]).toBe(0);
+    expect(toGray({ width: 1, height: 1, data: new Uint8ClampedArray([10, 200, 77, 51]) }).data[0]).toBe((l * 51) / 255);
+  });
   it('даунскейл: дробные веса (3→2) и среднее по площади', () => {
     const d = downscale(g(3, 1, (x) => [0, 30, 60][x]!), 2, 1).data;
     // пиксель0 = [0,1.5): 0·1 + 30·0.5 над 1.5; пиксель1 = [1.5,3): 30·0.5 + 60 над 1.5
@@ -111,6 +117,11 @@ describe('verifyFrame уровни 1–2', () => {
     expect(r.tile_score).toBeGreaterThan(0.95);
     expect(r.laplace_ratio).toBeCloseTo(1, 6);
     expect(r.png).toEqual(await encodePng(honest));
+  });
+  it('прозрачный кадр с честным RGB → SSIM_FAIL', async () => {
+    const clear = { ...honest, data: honest.data.map((v, i) => (i % 4 === 3 ? 0 : v)) };
+    const r = await verifyFrame(await mk(clear, refOf(honest), tileOf(honest)));
+    expect(r.verdict).toBe('SSIM_FAIL');
   });
   it('эталон зашумлён, тайл чистый, кадр честный → PASS', async () => {
     const ref = refOf(rgba(W, H, noisy(T, 40)));
