@@ -41,6 +41,10 @@ export interface Config {
   artistMinBalance: Shannons;
   /** the hub's balance in each hub-to-worker channel below which health fails */
   hubWorkerMinBalance: Shannons;
+  /** what the hub takes for forwarding, per million (HUB_FEE_PPM); the rebalance pass needs it */
+  hubFeePpm: number;
+  /** time between rebalance passes, ms (REBALANCE_INTERVAL_MS); 0 = off (the default) */
+  rebalanceIntervalMs: number;
   blenderBin: string;
   /** absolute directory of the demo scenes the render entry reads (SCENES_DIR); required */
   scenesDir: string;
@@ -219,6 +223,8 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     // defaults: the artist can pay a whole default job, the hub can pay a worker's next frame
     artistMinBalance: minBalance('ARTIST_MIN_BALANCE_SHANNONS', price * DEFAULT_JOB_FRAMES),
     hubWorkerMinBalance: minBalance('HUB_WORKER_MIN_BALANCE_SHANNONS', price),
+    hubFeePpm: int('HUB_FEE_PPM', get('HUB_FEE_PPM') ?? '50000', 0, 1_000_000),
+    rebalanceIntervalMs: int('REBALANCE_INTERVAL_MS', get('REBALANCE_INTERVAL_MS') ?? '0', 0, 86_400_000),
     blenderBin: get('BLENDER_BIN') ?? '/opt/blender/blender',
     scenesDir,
     renderTimeoutMs,

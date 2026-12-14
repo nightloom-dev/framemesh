@@ -537,6 +537,12 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
 
     history: (job_id: string): JobEvent[] => [...(jobs.get(job_id)?.events ?? [])],
 
+    /**
+     * true while any job is not in a final status (queued, running, paused) or a worker still holds a frame (one of an
+     * ended job in payment or verification, see `settling`): the rebalance timer starts a pass only when this is false
+     */
+    hasActiveJob: () => busy.size > 0 || [...jobs.values()].some((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused'),
+
     /** for events produced outside the core (balances) */
     publish(job_id: string, draft: Draft) {
       const job = jobs.get(job_id);

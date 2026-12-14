@@ -253,6 +253,9 @@ services:
       MAX_FEE_SHANNONS: ${MAX_FEE_SHANNONS:-}
       ARTIST_MIN_BALANCE_SHANNONS: ${ARTIST_MIN_BALANCE_SHANNONS:-}
       HUB_WORKER_MIN_BALANCE_SHANNONS: ${HUB_WORKER_MIN_BALANCE_SHANNONS:-}
+      # Rebalance timer (off while empty) and the Hub fee it budgets for; the same HUB_FEE_PPM the channels are opened with.
+      REBALANCE_INTERVAL_MS: ${REBALANCE_INTERVAL_MS:-}
+      HUB_FEE_PPM: ${HUB_FEE_PPM:-}
       SSIM_MIN: ${SSIM_MIN:-}
       TILE_SSIM_MIN: ${TILE_SSIM_MIN:-}
       LAPLACE_RATIO_MIN: ${LAPLACE_RATIO_MIN:-}
