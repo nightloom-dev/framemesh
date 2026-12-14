@@ -104,6 +104,8 @@ interface Frame {
   requeues: number;
   /** the worker that last failed this frame by its own fault: the frame avoids it while another worker can take it */
   avoid?: WorkerId;
+  /** workers that already left once while this frame was being prepared for them (the second time is a fault) */
+  dropped?: Set<WorkerId>;
   verdict?: { worker: WorkerId; verdict: Verdict };
 }
 /** A worker holds at most one slot; it is released only when its frame is verified, failed or re-queued. */
@@ -230,13 +232,21 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
   function pump() {
     const job = live;
     if (!job || job.status !== 'running') return;
-    for (const w of WORKERS) {
-      if (!connected.has(w) || busy.has(w) || job.banned.has(w) || job.excluded.has(w)) continue;
-      // a frame this worker just failed waits only while another eligible worker is idle right now; otherwise the
-      // fault counter bounds the return to the same worker
-      const other = WORKERS.some((o) => o !== w && connected.has(o) && !busy.has(o) && !job.banned.has(o) && !job.excluded.has(o));
-      const frame = job.frames.find((f) => f.state === 'pending' && (f.avoid !== w || !other));
-      if (frame) assign(job, frame, w);
+    // A worker that skipped a frame because another one was idle must look again once that one took something:
+    // repeat until a pass assigns nothing (every extra pass follows an assign, which takes an idle worker: at most 3).
+    for (let assigned = true; assigned; ) {
+      assigned = false;
+      for (const w of WORKERS) {
+        if (!connected.has(w) || busy.has(w) || job.banned.has(w) || job.excluded.has(w)) continue;
+        // a frame this worker just failed waits only while another eligible worker is idle right now; otherwise the
+        // fault counter bounds the return to the same worker
+        const other = WORKERS.some((o) => o !== w && connected.has(o) && !busy.has(o) && !job.banned.has(o) && !job.excluded.has(o));
+        const frame = job.frames.find((f) => f.state === 'pending' && (f.avoid !== w || !other));
+        if (frame) {
+          assign(job, frame, w);
+          assigned = true;
+        }
+      }
     }
   }
 
@@ -465,12 +475,16 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
     workerDisconnected(w: WorkerId) {
       connected.delete(w);
       const slot = busy.get(w);
-      // a fault only once `assign` went out; during reference preparation nothing was sent: plain re-queue
+      // After `assign` went out a disconnect is a fault. During reference preparation nothing was sent: the first time
+      // for a frame and worker is a plain re-queue, the next ones are faults (a flapping worker restarts renders).
       if (slot && slot.frame.state === 'assigned') {
-        if (slot.sent) fault(slot, 'disconnect');
-        else release(slot);
+        const dropped = (slot.frame.dropped ??= new Set());
+        if (slot.sent || dropped.has(w)) fault(slot, 'disconnect');
+        else {
+          dropped.add(w);
+          release(slot);
+        }
       }
-      pump(); // an idle worker may have been waiting for the one that left
     },
 
     /** frame_ready / frame_error from an authenticated worker; hello is the shell's business */
