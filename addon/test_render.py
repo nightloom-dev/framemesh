@@ -44,6 +44,8 @@ class Mock(BaseHTTPRequestHandler):
     post_error = False
     zip_404 = False
     network_503 = False
+    channels = [{"ready": True}, {"ready": False}]
+    zip_bad = False
 
     def log_message(self, *a):
         pass
@@ -75,11 +77,14 @@ class Mock(BaseHTTPRequestHandler):
             elif Mock.polls < 3:
                 self.send(409, {"error": "job has not ended"})
             else:
-                self.send(200, output_zip(), "application/zip")
+                z = output_zip()
+                if Mock.zip_bad:  # flip bytes inside the first stored PNG: CRC mismatch
+                    z = z[:60] + bytes(b ^ 0xFF for b in z[60:70]) + z[70:]
+                self.send(200, z, "application/zip")
         elif self.path == "/api/network" and Mock.network_503:
             self.send(503, {"error": "node rpc is silent"})
         elif self.path == "/api/network":
-            self.send(200, {"nodes": [], "channels": [{"ready": True}, {"ready": False}], "hub_peers": [],
+            self.send(200, {"nodes": [], "channels": Mock.channels, "hub_peers": [],
                             "explorer_tx_url": ""})
         else:
             self.send(404, {"error": "not found"})
@@ -164,6 +169,18 @@ def main():
         check(bpy.ops.framemesh.render() == {"FINISHED"}, "503 on /api/network broke a good render")
         check(len(os.listdir(out)) == FRAMES and scene.framemesh_network == "unknown", "frames or status after 503")
         Mock.network_503 = False
+
+        # foreign answer shape on /api/network: still only a warning, render FINISHED
+        for odd in ([1], None):
+            Mock.polls, Mock.channels = 0, odd
+            check(bpy.ops.framemesh.render() == {"FINISHED"}, f"channels {odd!r} broke a good render")
+            check(scene.framemesh_network == "unknown", f"status after channels {odd!r}")
+        Mock.channels = [{"ready": True}, {"ready": False}]
+
+        # broken entry in output.zip: readable error, not a traceback
+        Mock.polls, Mock.zip_bad = 0, True
+        refused("broken zip", "output.zip is")
+        Mock.zip_bad = False
 
         # server refuses the scene: its text reaches the user
         Mock.post_error = True

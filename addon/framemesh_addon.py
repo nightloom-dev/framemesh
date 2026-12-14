@@ -18,6 +18,7 @@ import urllib.error  # noqa: E402
 import urllib.request  # noqa: E402
 import uuid  # noqa: E402
 import zipfile  # noqa: E402
+import zlib  # noqa: E402
 import decimal  # noqa: E402
 
 import bpy  # noqa: E402
@@ -50,10 +51,13 @@ def price_to_shannons(text):
         raise bad
 
 
-def _request(req, timeout):
+def _request(req, timeout, limit=None):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read()
+            data = r.read(limit + 1) if limit else r.read()
+        if limit and len(data) > limit:
+            raise FrameMeshError(f"answer is larger than {limit} bytes, refusing")
+        return data
     except urllib.error.HTTPError as e:
         body = e.read()
         try:
@@ -65,13 +69,13 @@ def _request(req, timeout):
         raise FrameMeshError(f"coordinator unreachable: {getattr(e, 'reason', e)}")
 
 
-def _json(req, timeout, *keys):
-    """Parsed JSON answer; keys must exist. A non-coordinator URL gives a readable error."""
+def _json(req, timeout, *keys, shape=None):
+    """Parsed JSON answer; keys must exist, shape(d) (if given) parses it. A non-coordinator URL gives a readable error."""
     try:
         d = json.loads(_request(req, timeout))
         for k in keys:
             d[k]
-        return d
+        return shape(d) if shape else d
     except (ValueError, KeyError, TypeError):
         raise FrameMeshError("answer is not from a FrameMesh coordinator, check the URL")
 
@@ -88,8 +92,8 @@ def multipart(fields, filename, blend):
 
 
 def network_summary(base):
-    ch = _json(base + "/api/network", HTTP_TIMEOUT_S, "channels")["channels"]
-    return f"{sum(1 for c in ch if c['ready'])}/{len(ch)} channels ready"
+    ready = _json(base + "/api/network", HTTP_TIMEOUT_S, shape=lambda d: [bool(c["ready"]) for c in d["channels"]])
+    return f"{sum(ready)}/{len(ready)} channels ready"
 
 
 def render_job(base, scene, price, outdir, say=lambda m: None):
@@ -121,7 +125,7 @@ def render_job(base, scene, price, outdir, say=lambda m: None):
         if time.monotonic() > deadline:
             raise FrameMeshError(f"job {job_id} did not finish in {JOB_DEADLINE_S}s")
         time.sleep(POLL_INTERVAL_S)
-    data = _request(f"{base}/api/jobs/{job_id}/output.zip", UPLOAD_TIMEOUT_S)
+    data = _request(f"{base}/api/jobs/{job_id}/output.zip", UPLOAD_TIMEOUT_S, MAX_UNZIPPED_BYTES)
     os.makedirs(outdir, exist_ok=True)
     names = []
     try:
@@ -134,8 +138,8 @@ def render_job(base, scene, price, outdir, say=lambda m: None):
                     with open(os.path.join(outdir, name), "wb") as out:
                         out.write(zf.read(info))
                     names.append(name)
-    except zipfile.BadZipFile:
-        raise FrameMeshError("output.zip is not a zip archive")
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error, EOFError) as e:
+        raise FrameMeshError(f"output.zip is broken or unsupported: {e}")
     if not names:
         raise FrameMeshError("output.zip has no PNG")
     return names
