@@ -1,5 +1,5 @@
 import type { FrameRefs, JobEvent, ReplayIndex, ReplayManifest } from '@framemesh/protocol';
-import { ok, type FetchFn, type JobSource } from './types.ts';
+import { checkHash, ok, type FetchFn, type JobSource } from './types.ts';
 
 export const MAX_PAUSE_MS = 1500;
 
@@ -96,13 +96,13 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
       };
     },
     async blob(_k, payment_hash) {
-      const res = await fetch(`${base}/blobs/${payment_hash}.bin`);
+      const res = await fetch(`${base}/blobs/${checkHash(payment_hash)}.bin`);
       if (isHtml(res)) throw notFound();
       await ok(res);
       return new Uint8Array(await res.arrayBuffer());
     },
     async refs(_k, payment_hash) {
-      const res = await fetch(`${base}/refs/${payment_hash}.json`);
+      const res = await fetch(`${base}/refs/${checkHash(payment_hash)}.json`);
       if (res.status === 404) return null;
       if (isHtml(res)) throw notFound();
       return (await (await ok(res)).json()) as FrameRefs;

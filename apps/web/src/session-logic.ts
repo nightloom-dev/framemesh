@@ -6,8 +6,10 @@ export interface SessionQuery {
   mode: Mode;
   /** ?run= (только Replay) */
   run: string | null;
-  /** ?job= (только Live) */
+  /** ?job= (только Live); не по JOB_ID_RE (`..`, `a/b`) — null: иначе уводит запросы из /api/jobs/ */
   jobId: string | null;
+  /** ?job= заданный, но не по JOB_ID_RE (для текста ошибки) */
+  badJob: string | null;
   /** ?speed= (только Replay): 0.1…100, по умолчанию 1 */
   speed: number;
 }
@@ -17,9 +19,10 @@ export const networkRetryMs = (attempt: number) => Math.min(5000 * 2 ** attempt,
 
 export function parseSessionQuery(search: string): SessionQuery {
   const q = new URLSearchParams(search);
+  const job = q.get('job');
   const n = Number(q.get('speed') || 1);
   const speed = Number.isFinite(n) ? Math.min(100, Math.max(0.1, n)) : 1;
-  return { mode: q.get('mode') === 'replay' ? 'replay' : 'live', run: q.get('run') || null, jobId: q.get('job') || null, speed };
+  return { mode: q.get('mode') === 'replay' ? 'replay' : 'live', run: q.get('run') || null, jobId: job && JOB_ID_RE.test(job) ? job : null, badJob: job && !JOB_ID_RE.test(job) ? job : null, speed };
 }
 
 /** run из ?run=, иначе default из /replay/index.json; null — выбрать нечего или имя не по JOB_ID_RE (иначе `..` уводит запрос из /replay/). */
@@ -32,6 +35,9 @@ export function resolveRun(run: string | null, index: { default?: unknown } | nu
 export function metaFor<T extends { jobId: string | null }>(meta: T | null, jobId: string | null): T | null {
   return meta && meta.jobId === jobId ? meta : null;
 }
+
+/** what: `recording name` (?run=) или `job id` (?job=) */
+export const badIdMessage = (what: 'recording name' | 'job id', name: string) => `Invalid ${what} "${name}": use letters, digits, - and _ (up to 64 characters)`;
 
 export const replayBase = (run: string) => `/replay/${encodeURIComponent(run)}`;
 

@@ -1,5 +1,5 @@
 import type { FrameRefs, JobEvent, NetworkInfo } from '@framemesh/protocol';
-import { ok, type FetchFn, type JobSource } from './types.ts';
+import { checkHash, ok, type FetchFn, type JobSource } from './types.ts';
 
 /** Минимум от WebSocket, который нужен источнику. */
 export interface SocketLike {
@@ -18,7 +18,8 @@ export interface LiveOptions {
 }
 
 export function createLiveSource(o: LiveOptions): JobSource {
-  const { jobId, fetch } = o;
+  const { fetch } = o;
+  const jobId = encodeURIComponent(o.jobId); // единообразно с ui/*: id в пути всегда закодирован
   return {
     subscribe(onEvent, onError) {
       let sock: SocketLike | null = null;
@@ -52,11 +53,11 @@ export function createLiveSource(o: LiveOptions): JobSource {
       };
     },
     async blob(k, payment_hash) {
-      const res = await ok(await fetch(`/api/frames/${jobId}/${k}?h=${payment_hash}`));
+      const res = await ok(await fetch(`/api/frames/${jobId}/${k}?h=${checkHash(payment_hash)}`));
       return new Uint8Array(await res.arrayBuffer());
     },
     async refs(k, payment_hash) {
-      const res = await fetch(`/api/jobs/${jobId}/refs/${k}?h=${payment_hash}`);
+      const res = await fetch(`/api/jobs/${jobId}/refs/${k}?h=${checkHash(payment_hash)}`);
       if (res.status === 404) return null;
       return (await (await ok(res)).json()) as FrameRefs;
     },
