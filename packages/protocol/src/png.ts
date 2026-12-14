@@ -53,7 +53,6 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: нет сигнатуры');
   let ihdr: Uint8Array | null = null;
   let iend = false;
-  let idatDone = false;
   const idat: Uint8Array[] = [];
   for (let p = 8, first = true; p < png.length; first = false) {
     if (iend) throw new Error('png: данные после IEND');
@@ -69,14 +68,10 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
       if (ihdr) throw new Error('png: второй IHDR');
       ihdr = body;
     } else if (type === 'IDAT') {
-      if (idatDone) throw new Error('png: IDAT не подряд');
-      idat.push(body);
+      idat.push(body); // IDAT всегда подряд: между ними мог бы встать только чанк не из списка
     } else {
-      if (idat.length) idatDone = true;
-      if (type === 'IEND') {
-        if (len) throw new Error('png: IEND не пустой');
-        iend = true;
-      }
+      if (len) throw new Error('png: IEND не пустой');
+      iend = true;
     }
     p += 12 + len;
   }
