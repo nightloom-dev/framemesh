@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO_SCENES } from '@framemesh/protocol';
+import { DEMO_SCENES, REF_SPP, REF_WIDTH, TILE_SIZE } from '@framemesh/protocol';
 import { buildBlenderArgs, childEnv, createBlenderRenderer } from './blender.ts';
 import { stripPng } from './png.ts';
 
@@ -50,7 +50,8 @@ const exprOf = (args: string[]): number => args.indexOf('--python-expr') + 1;
 
 const neon = DEMO_SCENES[0]!;
 const neonPath = join(scenesDir, `${neon.scene_id}.blend`);
-const small = { k: 12, seed: 7, spp: 4, res: { width: 128, height: 72 } };
+const SMALL_WIDTH = 128; // the small render of sections 1 to 4, not a reference render
+const small = { k: 12, seed: 7, spp: 4, res: { width: SMALL_WIDTH, height: 72 } };
 
 /** Renders with buildBlenderArgs as is; `tweak` may edit the argument list. Returns the raw file Blender wrote. */
 function renderRaw(scenePath: string, o: Partial<typeof small> = {}, tweak?: (a: string[]) => string[]): { raw: Buffer; name: string; run: Run } {
@@ -126,7 +127,7 @@ async function section3and4(): Promise<void> {
   const renderer = createBlenderRenderer({ bin: bin!, scenesDir, coordinatorUrl: 'http://127.0.0.1:1', token: 'x', jobsRoot: join(root, 'jobs') });
   const sig = new AbortController().signal;
   const req = (o: { seed_k?: number; spp?: number; res?: { width: number; height: number } } = {}) =>
-    ({ job_id: 'probe', k: 12, seed_k: 7, spp: 4, res: { width: 128, height: 72 }, scene: neon.scene_id, ...o });
+    ({ job_id: 'probe', k: 12, seed_k: 7, spp: 4, res: { width: SMALL_WIDTH, height: 72 }, scene: neon.scene_id, ...o });
   const a = await renderer.render(req(), sig);
   const a2 = await renderer.render(req(), sig);
   const b = await renderer.render(req({ seed_k: 8 }), sig);
@@ -168,9 +169,8 @@ function section5(): void {
 // ---- section 6: one process vs many for the coordinator's two reference renders per frame ----
 const SEED = 7;
 const KS = [3, 9, 15, 21, 27, 33];
-const TILE = { x: 160, y: 100, size: 64 };
-const REF_RES = { width: 128, height: 72 };
-const REF_SPP = 16;
+const TILE = { x: 160, y: 100, size: TILE_SIZE };
+const REF_RES = { width: REF_WIDTH, height: 72 };
 
 /** SPEC 5.2 / scenes.md recipe: +0.5 px shift, otherwise Blender's float32 truncation gives 64x65 or 64x63. */
 function border(w: number, h: number): string {
