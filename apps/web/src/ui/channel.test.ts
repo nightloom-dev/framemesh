@@ -24,6 +24,9 @@ describe('networkBadge', () => {
     expect(networkBadge('live', { simulated: false })).toEqual({ text: '● Live Pudge Testnet', simulated: false });
     expect(networkBadge('live', {})).toEqual({ text: '● Live Pudge Testnet', simulated: false });
     expect(networkBadge('live', null)).toEqual({ text: '● Live', simulated: false });
+    expect(networkBadge('live', null, true)).toEqual({ text: '● Live · offline', simulated: true });
+    expect(networkBadge('live', { simulated: false }, true)).toEqual({ text: '● Live Pudge Testnet', simulated: false });
+    expect(networkBadge('replay', null, true)).toEqual({ text: 'Replay', simulated: false });
     expect(networkBadge('replay', { simulated: true })).toEqual({ text: 'Replay', simulated: false });
   });
 });

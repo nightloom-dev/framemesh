@@ -8,14 +8,18 @@ import './topology-bar.css';
 const ROLES: NodeRole[] = ['artist', 'hub', 'w1', 'w2', 'w3'];
 
 export function TopologyBar() {
-  const { view, network } = useJobSession();
+  const { view, network, networkDown } = useJobSession();
   const cut = new Set(view.breakers.map((b) => b.worker));
   const b = view.balances;
   return (
     <section className="panel area-topology-bar topology-bar" data-testid="topology-bar" data-status={view.status ?? ''}>
       <h2>Topology</h2>
       {!network ? (
-        <p className="muted">Waiting for network info…</p>
+        networkDown ? (
+          <p>Coordinator is unreachable. Retrying… <a href="/?mode=replay">Watch the recorded run</a></p>
+        ) : (
+          <p className="muted">Waiting for network info…</p>
+        )
       ) : (
         <>
           <ul className="nodes">
@@ -37,7 +41,8 @@ export function TopologyBar() {
               const tx = <span className="num">{shortHex(c.funding_tx)}</span>;
               return (
                 <li key={c.channel_id} data-testid={`channel-${c.from}-${c.to}`}>
-                  {c.from} → {c.to}, {bal.owner}: <span className="num">{formatCkb(bal.shannons)}</span> CKB{' · '}
+                  <span>{c.from} → {c.to}</span>
+                  <span>{bal.owner}: <span className="num">{formatCkb(bal.shannons)}</span> CKB</span>
                   {url ? (
                     <a data-testid="funding-link" href={url} target="_blank" rel="noreferrer">funding tx {tx}</a>
                   ) : (
