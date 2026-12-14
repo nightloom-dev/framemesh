@@ -62,7 +62,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     const timed = (url: string) => fetch(url, { signal: AbortSignal.timeout(8000) });
     const load = () =>
       createLiveSource({ jobId: '', createSocket, fetch: timed }).network().then(
-        (n) => !stopped && (setNetwork(n), setNetworkDown(false), (attempt = 0)),
+        (n) => !stopped && (setNetwork(n), setNetworkDown(false)),
         () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, networkRetryMs(attempt++)))),
       );
     void load();

@@ -2,6 +2,7 @@
 import type { FrameMetrics, MetricsSummary } from '@framemesh/protocol';
 import { formatMs } from '../format.ts';
 import { replayBase, resolveRun } from '../session-logic.ts';
+import { fetchReplayIndex } from '../source/replay.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 export const STEP_COUNT = 5;
@@ -37,9 +38,7 @@ export function stageCells(stage: MetricsSummary['render_ms']): [string, string]
 
 /** Запись по умолчанию: /replay/index.json → metrics.jsonl; null — записи нет. */
 export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise<{ run: string; rows: FrameMetrics[] } | null> {
-  const idx = await fetchFn('/replay/index.json');
-  if (!idx.ok || !idx.headers.get('content-type')?.includes('json')) return null;
-  const run = resolveRun(null, await idx.json());
+  const run = resolveRun(null, await fetchReplayIndex(fetchFn));
   if (!run) return null;
   const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`);
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;

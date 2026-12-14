@@ -58,8 +58,8 @@ function JobOutputBody() {
 
   useCheckVersion();
   const passCount = progress(view.frames, (h) => checkStore.get(h)).done;
-  const plan = replay ? (files.mp4 ? 'player' : 'unavailable') : mp4Plan(passCount, videoFailed);
-  const showMp4 = plan === 'player' && (!replay || files.mp4);
+  const plan = mp4Plan(replay ? Number(files.mp4) : passCount, videoFailed);
+  const showMp4 = plan === 'player';
   const noFrames = !replay && plan === 'none';
 
   const anchor = async () => {
@@ -82,7 +82,7 @@ function JobOutputBody() {
       {view.done && base && (
         <>
           {showMp4 && <video controls preload="none" src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
-          {!replay && plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available on this stand</p>}
+          {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available on this stand</p>}
           {noFrames && <p className="hint">No verified frames — nothing to download</p>}
           {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
           <p className="links">
