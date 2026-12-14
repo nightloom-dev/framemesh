@@ -39,6 +39,11 @@ describe('loadDefaultMetrics', () => {
     expect(r?.run).toBe('r1');
     expect(r?.rows.length).toBe(1);
   });
+  it('index.json: 404 is no run, network failure and broken JSON throw', async () => {
+    expect(await loadDefaultMetrics((async () => resp('', 'text/plain', 404)) as typeof fetch)).toBeNull();
+    await expect(loadDefaultMetrics((() => Promise.reject(new Error('net down'))) as typeof fetch)).rejects.toThrow('net down');
+    await expect(loadDefaultMetrics((async () => resp('{broken', 'application/json')) as typeof fetch)).rejects.toThrow();
+  });
   it('html 200 for missing metrics means no run', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : resp('<!doctype html>', 'text/html'))) as typeof fetch;
     expect(await loadDefaultMetrics(f)).toBeNull();

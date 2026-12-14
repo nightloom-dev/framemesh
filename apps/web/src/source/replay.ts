@@ -17,13 +17,19 @@ export interface ReplayIndex {
   default?: unknown;
   /** какие файлы результата есть у записи: { "<run>": ["mp4", "zip"] } */
   outputs?: Record<string, unknown>;
+  /** только у результата сбоя загрузки (сеть, 5xx, не JSON); у отсутствующего индекса (404, html) — null */
+  error?: string;
 }
 
-/** /replay/index.json; null — недоступен, html-заглушка или не JSON. */
+/** /replay/index.json; null — индекса нет (404, html-заглушка), `{ error }` — не удалось загрузить (сеть, 5xx, не JSON). */
 export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndex | null> =>
   fetch('/replay/index.json')
-    .then((res) => (res.ok ? (res.json() as Promise<ReplayIndex | null>) : null))
-    .catch(() => null);
+    .then(async (res) => {
+      if (res.status === 404 || res.headers.get('content-type')?.includes('text/html')) return null;
+      if (!res.ok) return { error: `/replay/index.json: HTTP ${res.status}` };
+      return (await res.json()) as ReplayIndex | null;
+    })
+    .catch((e: unknown): ReplayIndex => ({ error: e instanceof Error ? e.message : String(e) }));
 
 export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
   // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
