@@ -4,7 +4,7 @@
 
 ## Команда (`buildBlenderArgs`, чистая функция)
 
-`-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <каталог>/f_#### -F PNG -f +<k>`. Настройки (Cycles, CPU, seed, spp, разрешение 100%, denoise и adaptive выключены) стоят до `-f`. Запуск — `spawn` с массивом аргументов, без оболочки. Числа (`k`, seed 0…2³¹−1, spp, разрешение до `MAX_FRAME_PIXELS`) проверяются до сборки строки Python. `-f +k` — кадр относительно начала сцены (`frame_start + k`, как в контракте), поэтому `upload` с любым стартом рендерит нужный кадр; файл вывода — единственный `f_*.png` в каталоге джоба (ноль или больше одного — ошибка). `use_file_extension=True` стоит в выражении: загруженная сцена с выключенной опцией иначе пишет `f_NNNN` без `.png`.
+`-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <каталог>/f_#### -F PNG -f +<k>`. Настройки (Cycles, CPU, seed, spp, разрешение 100%, denoise и adaptive выключены) стоят до `-f`. Выход всегда непрозрачный PNG RGB 8 бит (`file_format='PNG'`, `color_mode='RGB'`, `color_depth='8'`, формат первым): загруженная сцена с `film_transparent` и RGBA иначе дала бы кадр с альфой, который `decodePng` контракта отклоняет (ADR-0009 п. 4), а честный воркер попал бы под Circuit Breaker. Демо-сцены до правки писали RGBA с полной альфой; пиксели после правки те же (проверено), байты PNG другие. Запуск — `spawn` с массивом аргументов, без оболочки. Числа (`k`, seed 0…2³¹−1, spp, разрешение до `MAX_FRAME_PIXELS`) проверяются до сборки строки Python. `-f +k` — кадр относительно начала сцены (`frame_start + k`, как в контракте), поэтому `upload` с любым стартом рендерит нужный кадр; файл вывода — единственный `f_*.png` в каталоге джоба (ноль или больше одного — ошибка). `use_file_extension=True` стоит в выражении: загруженная сцена с выключенной опцией иначе пишет `f_NNNN` без `.png`.
 
 ## Процесс
 
@@ -16,7 +16,7 @@
 
 ## Для эталона и тайла (задача coordinator)
 
-Рендер эталона и тайла должен совпасть с рендером воркера по всему, кроме разрешения, spp и области. Общее выражение: `import bpy;s=bpy.context.scene;c=s.cycles;s.render.engine='CYCLES';c.device='CPU';c.seed=S;c.use_animated_seed=False;c.samples=N;c.use_denoising=False;c.use_adaptive_sampling=False;s.render.resolution_x=W;s.render.resolution_y=H;s.render.resolution_percentage=100;s.render.use_border=False;s.render.use_file_extension=True`; флаги `-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <префикс>_#### -F PNG -f +<k>`. Для кадра `use_border=False` (для тайла — `use_border` и `use_crop_to_border`, см. `scenes.md`). Seed обязан лежать в 0…2^31−1: иначе воркер отвечает `frame_error` (`bad seed`).
+Рендер эталона и тайла должен совпасть с рендером воркера по всему, кроме разрешения, spp и области. Общее выражение: `import bpy;s=bpy.context.scene;c=s.cycles;s.render.engine='CYCLES';c.device='CPU';c.seed=S;c.use_animated_seed=False;c.samples=N;c.use_denoising=False;c.use_adaptive_sampling=False;s.render.resolution_x=W;s.render.resolution_y=H;s.render.resolution_percentage=100;s.render.use_border=False;s.render.use_file_extension=True;i=s.render.image_settings;i.file_format='PNG';i.color_mode='RGB';i.color_depth='8'`; флаги `-b --disable-autoexec <сцена> --python-expr <...> -t 2 -o <префикс>_#### -F PNG -f +<k>`. Для кадра `use_border=False` (для тайла — `use_border` и `use_crop_to_border`, см. `scenes.md`). Seed обязан лежать в 0…2^31−1: иначе воркер отвечает `frame_error` (`bad seed`).
 
 ## Песочница
 
@@ -24,7 +24,7 @@
 
 ## Проверено вживую (Blender 4.5.17, ноутбук разработчика под нагрузкой)
 
-Кадр k=12 в размере и spp из `DEMO_SCENES`, один процесс за раз: neon 3,3 с, loft 4,2 с, rover 4,7 с (процесс целиком). Тот же seed дважды — те же байты у всех трёх. `verifyFrame` против эталона 128×72, 16 spp + denoise: PASS, SSIM 0,88 / 0,92 / 0,94. Тайл взят кропом самого кадра (рендер border-тайла — задача coordinator). Тест `blender.live.test.ts` пропускается без `BLENDER_BIN`.
+Кадр k=12 в размере и spp из `DEMO_SCENES`, один процесс за раз: neon 3,3 с, loft 4,2 с, rover 4,7 с (процесс целиком). Тот же seed дважды — те же байты у всех трёх. `verifyFrame` против эталона 128×72, 16 spp + denoise: PASS, SSIM 0,88 / 0,92 / 0,94. Тайл взят кропом самого кадра (рендер border-тайла — задача coordinator). Тесты `blender.live.test.ts` и `blender.opaque.live.test.ts` (сцена с прозрачной плёнкой, RGBA 8 и 16 бит → RGB 8 бит, только IHDR/IDAT/IEND) пропускаются без `BLENDER_BIN`.
 
 Вход для одного рендера (эталон, тайл) поверх этого раннера: [worker-render-cli.md](worker-render-cli.md).
 
