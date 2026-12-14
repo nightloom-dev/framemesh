@@ -1,0 +1,10 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-14; identity values masked, format preserved",
+  "node": "hub",
+  "request": {
+    "channel_id": "0xa4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+    "tlc_fee_proportional_millionths": "0xc350"
+  },
+  "response": null,
+  "more": []
+}

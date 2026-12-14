@@ -1,13 +1,99 @@
 {
-  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved; stage 2 added 2026-12-14",
   "node": "artist",
   "request": {
-    "invoice": "fibt150000001zpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpz",
-    "max_fee_amount": "0xb71b0"
+    "invoice": "fibt10000000011yryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryry",
+    "max_fee_amount": "0x2faf08a",
+    "max_fee_rate": "0x32",
+    "timeout": "0x1"
   },
-  "error": {
-    "code": -32000,
-    "message": "Send payment error: Failed to build route, Insufficient balance: max outbound liquidity 0 is insufficient, required amount: 15000000"
+  "response": {
+    "payment_hash": "0x6666666666666666666666666666666666666666666666666666666666666666",
+    "payment_preimage": null,
+    "status": "Created",
+    "created_at": "0x1a274bd10af",
+    "last_updated_at": "0x1a274bd10af",
+    "failed_error": null,
+    "fee": "0x2faf081",
+    "custom_records": null
   },
-  "more": []
+  "more": [
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt150000001zpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpz",
+        "max_fee_amount": "0xb71b0"
+      },
+      "error": {
+        "code": -32000,
+        "message": "Send payment error: Failed to build route, Insufficient balance: max outbound liquidity 0 is insufficient, required amount: 15000000"
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt100000000017z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z",
+        "max_fee_amount": "0x2faf080"
+      },
+      "error": {
+        "code": -32000,
+        "message": "Send payment error: Failed to build route, PathFind error: no path found"
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt100000000017z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z",
+        "max_fee_amount": "0x2faf080",
+        "max_fee_rate": "0x32",
+        "timeout": "0x3c"
+      },
+      "response": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606",
+        "payment_preimage": null,
+        "status": "Created",
+        "created_at": "0x1a274bd07ae",
+        "last_updated_at": "0x1a274bd07ae",
+        "failed_error": null,
+        "fee": "0x2faf080",
+        "custom_records": null
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt100000000017z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z",
+        "max_fee_amount": "0x2faf080",
+        "max_fee_rate": "0x32"
+      },
+      "error": {
+        "code": -32000,
+        "message": "InvalidParameter: Payment session already exists: Hash256(0x0606060606060606060606060606060606060606060606060606060606060606) with payment session status: Success"
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt10000000001prprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprp",
+        "max_fee_amount": "0x3b9aca00",
+        "max_fee_rate": "0x31"
+      },
+      "error": {
+        "code": -32000,
+        "message": "Send payment error: Failed to build route, PathFind error: no path found"
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt10000000001prprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprp",
+        "max_fee_amount": "0x2faf07f",
+        "max_fee_rate": "0x32"
+      },
+      "error": {
+        "code": -32000,
+        "message": "Send payment error: Failed to build route, PathFind error: no path found"
+      }
+    }
+  ]
 }

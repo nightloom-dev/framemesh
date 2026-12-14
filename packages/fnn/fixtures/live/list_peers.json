@@ -1,20 +1,32 @@
 {
-  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
-  "node": "artist",
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved; stage 2 added 2026-12-14",
+  "node": "w1",
   "request": {},
   "response": {
     "peers": [
       {
-        "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
-        "address": "/ip4/54.179.226.154/tcp/8228/p2p/QmG1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1"
-      },
-      {
-        "pubkey": "030101010101010101010101010101010101010101010101010101010101010101",
-        "address": "/ip4/16.163.7.105/tcp/8228/p2p/QmJ1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1"
+        "pubkey": "020303030303030303030303030303030303030303030303030303030303030303",
+        "address": "/ip4/127.0.0.1/tcp/57858/p2p/Qmw1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1"
       }
     ]
   },
   "more": [
+    {
+      "node": "artist",
+      "request": {},
+      "response": {
+        "peers": [
+          {
+            "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+            "address": "/ip4/54.179.226.154/tcp/8228/p2p/QmG1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1G1"
+          },
+          {
+            "pubkey": "030101010101010101010101010101010101010101010101010101010101010101",
+            "address": "/ip4/16.163.7.105/tcp/8228/p2p/QmJ1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1J1"
+          }
+        ]
+      }
+    },
     {
       "node": "artist",
       "request": {},
@@ -46,11 +58,11 @@
           },
           {
             "pubkey": "032121212121212121212121212121212121212121212121212121212121212121",
-            "address": "/ip4/89.167.51.39/tcp/8228/p2p/QmL1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1"
+            "address": "/ip4/203.0.113.1/tcp/8228/p2p/QmL1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1L1"
           },
           {
             "pubkey": "024141414141414141414141414141414141414141414141414141414141414141",
-            "address": "/ip4/157.230.15.176/tcp/8238/p2p/QmN1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1"
+            "address": "/ip4/203.0.113.2/tcp/8228/p2p/QmN1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1N1"
           },
           {
             "pubkey": "030000000000000000000000000000000000000000000000000000000000000000",
@@ -74,7 +86,7 @@
         "peers": [
           {
             "pubkey": "027171717171717171717171717171717171717171717171717171717171717171",
-            "address": "/ip4/115.74.120.103/tcp/8228/p2p/QmR1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1"
+            "address": "/ip4/203.0.113.3/tcp/8228/p2p/QmR1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1R1"
           },
           {
             "pubkey": "02e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
@@ -83,6 +95,54 @@
           {
             "pubkey": "028080808080808080808080808080808080808080808080808080808080808080",
             "address": "/ip4/127.0.0.1/tcp/48786/p2p/QmD1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1D1"
+          }
+        ]
+      }
+    },
+    {
+      "node": "artist",
+      "request": {},
+      "response": {
+        "peers": [
+          {
+            "pubkey": "032323232323232323232323232323232323232323232323232323232323232323",
+            "address": "/ip4/203.0.113.4/tcp/8228/p2p/Qmt1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1t1"
+          },
+          {
+            "pubkey": "034343434343434343434343434343434343434343434343434343434343434343",
+            "address": "/ip4/203.0.113.5/tcp/8228/p2p/Qmv1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1v1"
+          },
+          {
+            "pubkey": "020303030303030303030303030303030303030303030303030303030303030303",
+            "address": "/ip4/127.0.0.1/tcp/18328/p2p/Qmw1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1w1"
+          }
+        ]
+      }
+    },
+    {
+      "node": "hub",
+      "request": {},
+      "response": {
+        "peers": [
+          {
+            "pubkey": "02e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+            "address": "/ip4/127.0.0.1/tcp/18428/p2p/Qmx1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1"
+          },
+          {
+            "pubkey": "036262626262626262626262626262626262626262626262626262626262626262",
+            "address": "/ip4/127.0.0.1/tcp/53788/p2p/Qmy1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1"
+          },
+          {
+            "pubkey": "029393939393939393939393939393939393939393939393939393939393939393",
+            "address": "/ip4/127.0.0.1/tcp/18528/p2p/Qm12121212121212121212121212121212121212121212"
+          },
+          {
+            "pubkey": "02b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3",
+            "address": "/ip4/203.0.113.6/tcp/8228/p2p/Qm32323232323232323232323232323232323232323232"
+          },
+          {
+            "pubkey": "03d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+            "address": "/ip4/127.0.0.1/tcp/18628/p2p/Qm52525252525252525252525252525252525252525252"
           }
         ]
       }

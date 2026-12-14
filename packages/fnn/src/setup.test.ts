@@ -181,7 +181,58 @@ describe('setupChannels waits for the peers', () => {
   });
 });
 
+describe('setupChannels opens', () => {
+  it('a peer listed before its Init: "feature not found" once, then one more try opens every channel', async () => {
+    const { fake, cfg, openCount } = stand({ initLag: true });
+    const net = await run(fake, cfg, 8000);
+    expect(net.channels).toHaveLength(4);
+    expect(openCount()).toBe(8); // four failed first tries and four that worked
+  });
+
+  it('an open error names the pair, like a connect error', async () => {
+    const { cfg, nodes, openCount } = stand();
+    vi.spyOn(nodes.hub, 'open_channel').mockRejectedValue(new FnnRpcError(-32000, 'no money'));
+    const p = expect(setupChannels(cfg)).rejects.toThrow(/cannot open hub -> w1: .*no money/);
+    await vi.advanceTimersByTimeAsync(1000);
+    await p;
+    expect(openCount()).toBe(2); // artist -> hub and the failed hub -> w1
+  });
+
+  it('a "feature not found" that stays after the second try is an error naming the pair', async () => {
+    const { cfg, nodes } = stand();
+    vi.spyOn(nodes.artist, 'open_channel').mockRejectedValue(new FnnRpcError(-32000, 'feature not found'));
+    const p = expect(setupChannels(cfg)).rejects.toThrow(/cannot open artist -> hub: .*feature not found/);
+    await vi.advanceTimersByTimeAsync(2000);
+    await p;
+  });
+
+  it('a channel that is still negotiating with another fee is waited for and written as it is', async () => {
+    const { fake, cfg } = stand();
+    const first = setupChannels(cfg);
+    first.catch(() => {});
+    await vi.advanceTimersByTimeAsync(2000);
+    for (const c of fake.channels) if (c.b.node === 'w1') c.a.fee_ppm = 777; // the opener's side fee differs from the config
+    confirm(fake);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect((await first).channels.find((c) => c.to === 'w1')?.fee_ppm).toBe(777);
+  });
+});
+
 describe('setupChannels refuses a wrong setup before any dial', () => {
+  it('a node of another chain than Pudge: nothing is dialled or opened', async () => {
+    const { cfg, nodes, openCount } = stand();
+    const connect = vi.spyOn(nodes.artist, 'connect_peer');
+    const hubConnect = vi.spyOn(nodes.hub, 'connect_peer');
+    for (const role of ROLES) {
+      const real = nodes[role];
+      const other: Fnn = { ...real, node_info: async () => ({ ...(await real.node_info()), chain_hash: `0x${'77'.repeat(32)}` }) };
+      await expect(setupChannels({ ...cfg, nodes: { ...nodes, [role]: other } })).rejects.toThrow(new RegExp(`node ${role} is not on the CKB test network`));
+    }
+    expect(connect).not.toHaveBeenCalled();
+    expect(hubConnect).not.toHaveBeenCalled();
+    expect(openCount()).toBe(0);
+  });
+
   it('two roles that answer with the same node id', async () => {
     const { cfg, nodes, openCount } = stand();
     const connect = vi.spyOn(nodes.artist, 'connect_peer');

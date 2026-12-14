@@ -1,15 +1,18 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { hexToBytes, sha256 } from '@framemesh/protocol';
 import { FNN_METHODS, FnnShapeError } from './index.ts';
 import { checkFixture, loadFixture, type Fixture } from './fixtures.ts';
 
 const root = join(import.meta.dirname, '..', 'fixtures');
+/** The one unmasked file of fixtures/live (a known-answer pair, see fixtures/README.md): not a method answer, not subject to the masking tests. */
+const UNMASKED = 'paid-pair.json';
 
 describe('fixtures parse with the method decoders', () => {
   for (const source of ['reference', 'live']) {
     const dir = join(root, source);
-    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json') && f !== UNMASKED) : [];
     for (const f of files) {
       it(`${source}/${f}`, () => {
         const method = f.replace(/\.json$/, '') as (typeof FNN_METHODS)[number];
@@ -32,8 +35,8 @@ describe('fixtures parse with the method decoders', () => {
     }
   });
 
-  // AC-0.2. Stage 1 of the probe (no coins) recorded these; the rest need channels and are recorded in stage 2.
-  const RECORDED = ['node_info', 'connect_peer', 'list_peers', 'list_channels', 'new_invoice', 'parse_invoice', 'get_payment', 'open_channel'] as const;
+  // AC-0.2. Stage 1 of the probe (no coins) and stage 2 (channels, a paid payment) recorded these: every method of SPEC 2.3.
+  const RECORDED = ['node_info', 'connect_peer', 'list_peers', 'list_channels', 'new_invoice', 'parse_invoice', 'get_payment', 'open_channel', 'send_payment', 'update_channel'] as const;
   it('every method with a recorded answer in fixtures/live is marked as live', () => {
     for (const m of RECORDED) {
       const f = JSON.parse(readFileSync(join(root, 'live', `${m}.json`), 'utf8')) as { _source: string; response?: unknown };
@@ -41,7 +44,29 @@ describe('fixtures parse with the method decoders', () => {
       expect('response' in f).toBe(true);
     }
   });
-  it.todo('stage 2 (needs coins): recorded answers for accept_channel, update_channel and a successful send_payment');
+  it('accept_channel is recorded as the live error (a live node accepts on its own: no pending request to accept)', () => {
+    const f = JSON.parse(readFileSync(join(root, 'live', 'accept_channel.json'), 'utf8')) as { _source: string; error?: { message: string } };
+    expect(f._source).toMatch(/recorded from a live fnn v0\.10\.1 node/);
+    expect(f.error?.message).toMatch(/No channel with temp id/);
+  });
+  it('the paid payments are recorded: Created, Inflight, Success with the preimage, fee = ceil(5 %), the refusals and the repeats', () => {
+    const send = JSON.parse(readFileSync(join(root, 'live', 'send_payment.json'), 'utf8')) as Fixture & { more: Fixture[] };
+    const sends = [send, ...send.more];
+    const fees = sends.flatMap((f) => (f.response === undefined ? [] : [(checkFixture('send_payment', f) as { status: string; fee: number })]));
+    expect(fees.map((p) => p.status)).toEqual(['Created', 'Created']);
+    expect(fees.map((p) => p.fee).sort()).toEqual([50_000_000, 50_000_001]); // 10 CKB, and 1 000 000 001 shannon rounded up
+    const odd = sends.find((f) => (f as { request: { timeout?: string } }).request.timeout === '0x1' && f.response !== undefined);
+    expect(odd).toBeDefined(); // timeout_seconds 1 is accepted
+    const errors = sends.flatMap((f) => (f.error === undefined ? [] : [JSON.stringify(f.error)]));
+    expect(errors.filter((e) => e.includes('PathFind error: no path found'))).toHaveLength(3); // no max_fee_rate, rate 49, one shannon too little
+    expect(errors.some((e) => e.includes('Payment session already exists'))).toBe(true);
+    expect(errors.some((e) => e.includes('Insufficient balance: max outbound liquidity 0'))).toBe(true);
+    const got = JSON.parse(readFileSync(join(root, 'live', 'get_payment.json'), 'utf8')) as Fixture & { more: Fixture[] };
+    const all = [got, ...got.more].flatMap((f) => (f.response === undefined ? [] : [checkFixture('get_payment', f) as { status: string; preimage: string | null; fee: number }]));
+    expect(all.map((p) => p.status)).toEqual(expect.arrayContaining(['Failed', 'Inflight', 'Success']));
+    expect(all.filter((p) => p.status === 'Success').map((p) => p.fee).sort()).toEqual([50_000_000, 50_000_001]);
+    for (const p of all.filter((x) => x.status === 'Success')) expect(p.preimage).toMatch(/^0x[0-9a-f]{64}$/);
+  });
 
   it('a response of the wrong shape is rejected', () => {
     const f = loadFixture(join(root, 'reference', 'get_payment.json'));
@@ -75,7 +100,7 @@ describe('fixtures parse with the method decoders', () => {
   it('no string value of any fixture looks like an unmasked identity value (entropy < 3.0 per character)', () => {
     for (const source of ['reference', 'live', 'live/extra']) {
       const dir = join(root, source);
-      for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith('.json') && x !== UNMASKED)) {
         for (const str of strings(JSON.parse(readFileSync(join(dir, f), 'utf8')))) {
           expect(looksUnmasked(str), `${source}/${f}: ${str.slice(0, 12)}…`).toBe(false);
         }
@@ -90,5 +115,56 @@ describe('fixtures parse with the method decoders', () => {
     expect(looksUnmasked('QmXkTbWnPqRdZvJhLsGyCfAeMuNoKtVxBiDwEpSa')).toBe(true);
     expect(looksUnmasked('NegotiatingFunding')).toBe(false);
     expect(looksUnmasked('CHANNEL_V2_OPTIONAL final_htlc_minimum_expiry_delta')).toBe(false);
+  });
+
+  // One mask means one real value across all files (stage 1 and stage 2 are masked in separate runs: the numbering continues).
+  const liveFiles = () => ['live', 'live/extra'].flatMap((d) => readdirSync(join(root, d)).filter((x) => x.endsWith('.json') && x !== UNMASKED).map((x) => JSON.parse(readFileSync(join(root, d, x), 'utf8')) as unknown));
+  const KEY_KIND: Record<string, string> = {
+    channel_id: 'channel id', temporary_channel_id: 'channel id', payment_hash: 'payment hash', payment_preimage: 'preimage',
+    pubkey: 'node key', node_id: 'node key', channel_outpoint: 'outpoint', funding_tx: 'funding tx',
+  };
+  const tokensOf = (v: unknown, kind: string | undefined, out: [string, string][]): void => {
+    if (typeof v === 'string') {
+      for (const m of v.matchAll(/temp id Hash256\((0x[0-9a-f]+)\)/g)) out.push([m[1]!, 'channel id']);
+      for (const m of v.matchAll(/session[^()]*Hash256\((0x[0-9a-f]+)\)/g)) out.push([m[1]!, 'payment hash']);
+      if (kind && /^(0x)?[0-9a-fA-F]{16,}$/.test(v)) out.push([v.toLowerCase().replace(/^0x/, ''), kind]);
+    } else if (Array.isArray(v)) v.forEach((x) => tokensOf(x, kind, out));
+    else if (typeof v === 'object' && v !== null) for (const [k, x] of Object.entries(v)) tokensOf(x, KEY_KIND[k] ?? undefined, out);
+  };
+  it('no mask is shared by two kinds of value across the live fixtures (a channel id is never a payment hash, a node key never a channel)', () => {
+    const kinds = new Map<string, Set<string>>();
+    const out: [string, string][] = [];
+    for (const f of liveFiles()) tokensOf(f, undefined, out);
+    for (const [tok, kind] of out) kinds.set(tok.replace(/^0x/, ''), (kinds.get(tok.replace(/^0x/, '')) ?? new Set()).add(kind));
+    expect(out.length).toBeGreaterThan(50);
+    for (const [tok, k] of kinds) expect([...k], `mask ${tok.slice(0, 12)}…`).toHaveLength(1);
+  });
+  it('a peer id mask is one peer: never both one of our loopback nodes and an external address', () => {
+    const where = new Map<string, Set<string>>();
+    for (const str of strings(liveFiles())) {
+      for (const m of str.matchAll(/\/ip4\/([\d.]+)\/tcp\/\d+\/p2p\/(Qm\w+)/g)) {
+        const set = where.get(m[2]!) ?? new Set<string>();
+        set.add(m[1]!.startsWith('127.') ? 'ours' : 'external');
+        where.set(m[2]!, set);
+      }
+    }
+    expect(where.size).toBeGreaterThan(5);
+    for (const [id, s] of where) expect([...s], `peer ${id.slice(0, 8)}…`).toHaveLength(1);
+  });
+  it('no live fixture holds a non-loopback IP except the public Pudge bootnodes and documentation addresses', () => {
+    const allowed = /^(127\.|203\.0\.113\.|54\.179\.226\.154$|16\.163\.7\.105$)/;
+    const ips = strings(liveFiles()).flatMap((str) => [...str.matchAll(/\/ip4\/([\d.]+)\//g)].map((m) => m[1]!));
+    expect(ips.length).toBeGreaterThan(5);
+    for (const ip of ips) expect(allowed.test(ip), ip).toBe(true);
+    expect(strings(liveFiles()).some((str) => /\/ip6\/|\/dns/.test(str) && !/\/ip6\/(::1|2001:db8)|\/dns\d?\/host\d+\.invalid/.test(str))).toBe(false);
+  });
+
+  it('paid-pair.json: one real paid invoice, SHA-256(payment_preimage) = payment_hash, and nothing else in the file', async () => {
+    const f = JSON.parse(readFileSync(join(root, 'live', UNMASKED), 'utf8')) as Record<string, string>;
+    expect(Object.keys(f).sort()).toEqual(['_source', 'hash_algorithm', 'payment_hash', 'payment_preimage']);
+    expect(f.hash_algorithm).toBe('sha256');
+    expect(f._source).toMatch(/real paid invoice.*Pudge.*2026-12-14.*NOT masked.*AC-1/s);
+    expect(f.payment_preimage).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(await sha256(hexToBytes(f.payment_preimage!))).toBe(f.payment_hash);
   });
 });

@@ -1,20 +1,36 @@
 {
-  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved; stage 2 added 2026-12-14",
   "node": "artist",
   "request": {
-    "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242"
+    "payment_hash": "0x6666666666666666666666666666666666666666666666666666666666666666"
   },
   "response": {
-    "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
-    "payment_preimage": null,
-    "status": "Failed",
-    "created_at": "0x1a27188558e",
-    "last_updated_at": "0x1a27188558e",
-    "failed_error": "Send payment error: Failed to build route, Insufficient balance: max outbound liquidity 0 is insufficient, required amount: 15000000",
-    "fee": "0x0",
+    "payment_hash": "0x6666666666666666666666666666666666666666666666666666666666666666",
+    "payment_preimage": "0x7676767676767676767676767676767676767676767676767676767676767676",
+    "status": "Success",
+    "created_at": "0x1a274bd10af",
+    "last_updated_at": "0x1a274bd11cc",
+    "failed_error": null,
+    "fee": "0x2faf081",
     "custom_records": null
   },
   "more": [
+    {
+      "node": "artist",
+      "request": {
+        "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242"
+      },
+      "response": {
+        "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
+        "payment_preimage": null,
+        "status": "Failed",
+        "created_at": "0x1a27188558e",
+        "last_updated_at": "0x1a27188558e",
+        "failed_error": "Send payment error: Failed to build route, Insufficient balance: max outbound liquidity 0 is insufficient, required amount: 15000000",
+        "fee": "0x0",
+        "custom_records": null
+      }
+    },
     {
       "node": "artist",
       "request": {
@@ -23,6 +39,70 @@
       "error": {
         "code": -32000,
         "message": "InvalidParameter: Payment session not found: Hash256(0x5252525252525252525252525252525252525252525252525252525252525252)"
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606"
+      },
+      "response": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606",
+        "payment_preimage": null,
+        "status": "Failed",
+        "created_at": "0x1a274bd0670",
+        "last_updated_at": "0x1a274bd0672",
+        "failed_error": "Send payment error: Failed to build route, PathFind error: no path found",
+        "fee": "0x0",
+        "custom_records": null
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606"
+      },
+      "response": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606",
+        "payment_preimage": null,
+        "status": "Inflight",
+        "created_at": "0x1a274bd07ae",
+        "last_updated_at": "0x1a274bd07ae",
+        "failed_error": null,
+        "fee": "0x2faf080",
+        "custom_records": null
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606"
+      },
+      "response": {
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606",
+        "payment_preimage": "0xd5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5",
+        "status": "Success",
+        "created_at": "0x1a274bd07ae",
+        "last_updated_at": "0x1a274bd0897",
+        "failed_error": null,
+        "fee": "0x2faf080",
+        "custom_records": null
+      }
+    },
+    {
+      "node": "artist",
+      "request": {
+        "payment_hash": "0x6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      "response": {
+        "payment_hash": "0x6666666666666666666666666666666666666666666666666666666666666666",
+        "payment_preimage": null,
+        "status": "Inflight",
+        "created_at": "0x1a274bd10af",
+        "last_updated_at": "0x1a274bd10af",
+        "failed_error": null,
+        "fee": "0x2faf081",
+        "custom_records": null
       }
     }
   ]
