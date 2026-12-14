@@ -44,6 +44,11 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, ARTIST_MIN_BALANCE_SHANNONS: '7', HUB_WORKER_MIN_BALANCE_SHANNONS: '9' }, read)).toMatchObject({ artistMinBalance: 7, hubWorkerMinBalance: 9 });
     expect(loadConfig({ ...env, COORDINATOR_PORT: '0', SSIM_MIN: '0.8' }, read)).toMatchObject({ port: 0, thresholds: { ssim_min: 0.8 } });
   });
+  it('rebalance timer variables: off and 50000 ppm by default, values, errors that name the variable', () => {
+    expect(loadConfig(env, read)).toMatchObject({ rebalanceIntervalMs: 0, hubFeePpm: 50_000 });
+    expect(loadConfig({ ...env, REBALANCE_INTERVAL_MS: '60000', HUB_FEE_PPM: '1000' }, read)).toMatchObject({ rebalanceIntervalMs: 60_000, hubFeePpm: 1000 });
+    expect(() => loadConfig({ ...env, REBALANCE_INTERVAL_MS: 'soon' }, read)).toThrow(/REBALANCE_INTERVAL_MS/);
+  });
   it('upload and limit variables: defaults, values, and errors that name the variable', () => {
     expect(loadConfig(env, read)).toMatchObject({ jobRatePerMin: 10, maxQueuedJobs: 16, trustProxy: false, rogueRoute: true });
     expect(loadConfig(env, read).uploadDir).toBeUndefined();
