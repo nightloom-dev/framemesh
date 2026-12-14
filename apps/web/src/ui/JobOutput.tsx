@@ -25,8 +25,7 @@ function JobOutputBody() {
   const [status, setStatus] = useState<'pending' | 'committed' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
-  const jobRef = useRef(jobId);
-  jobRef.current = jobId;
+  const alive = useRef(false); // false после размонтирования (в т.ч. смены джоба): поздний ответ POST не стартует опрос
   const stopPoll = useRef<() => void>(() => {});
 
   const startPoll = (id: string) => {
@@ -35,7 +34,13 @@ function JobOutputBody() {
   };
 
   // размонтирование (в том числе смена джоба по key): стоп опроса
-  useEffect(() => () => stopPoll.current(), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      stopPoll.current();
+    };
+  }, []);
 
   // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
   useEffect(() => {
@@ -67,12 +72,12 @@ function JobOutputBody() {
     setErr(null);
     try {
       const { tx_hash } = await postJson<AnchorResponse>(`/api/jobs/${encodeURIComponent(jobId)}/anchor`);
-      if (jobRef.current !== jobId) return;
+      if (!alive.current) return;
       setTx(tx_hash);
       setStatus('pending');
       startPoll(jobId);
     } catch (e) {
-      if (jobRef.current === jobId) setErr(msg(e));
+      if (alive.current) setErr(msg(e));
     }
   };
 
