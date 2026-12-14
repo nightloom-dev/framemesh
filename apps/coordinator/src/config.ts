@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { assertNetworkInfo } from '@framemesh/fnn';
 import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
 import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
@@ -26,6 +27,8 @@ export interface Config {
   tokens: Record<WorkerId, string>;
   workerNodes: Record<WorkerId, Hex>;
   thresholds: Thresholds;
+  /** absolute directory of the Replay recordings; undefined = recording is off */
+  replayDir?: string;
 }
 
 type Env = Record<string, string | undefined>;
@@ -93,7 +96,11 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     return raw === undefined ? dflt : int(name, raw, 1, Number.MAX_SAFE_INTEGER);
   };
 
+  const replayDir = get('REPLAY_DIR');
+  if (replayDir !== undefined && !isAbsolute(replayDir)) fail('REPLAY_DIR', 'must be an absolute path');
+
   return {
+    replayDir,
     host: get('COORDINATOR_HOST') ?? '0.0.0.0',
     port: int('COORDINATOR_PORT', get('COORDINATOR_PORT') ?? '8080', 0, 65535),
     rpc,
