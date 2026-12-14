@@ -38,12 +38,22 @@
   `E2E_BASE_URL=<coordinator> npm run test:e2e` (AC-7…AC-12, AC-15, AC-21; AC-17 — с
   `E2E_REPLAY_DIR=<каталог записей coordinator>`) и `E2E_BASE_URL=<Studio> npx playwright test
   e2e/ac-23.spec.ts e2e/ac-24.spec.ts --workers=1`.
+- Демо на живом стенде (половина unwinned): стенд — `infra/docker-compose.yml` на одном сервере: пять нод
+  `fnn v0.10.1` на Pudge, coordinator, три воркера с Blender 4.5 и Studio за Caddy; наружу открыт только 443.
+  Запуск с нуля — `docs/modules/infra.md` («Запуск на сервере»), каналы — `docs/modules/infra-channels.md`.
+  Адрес стенда — в bd (framemesh-wisp-upj), в README появится к сдаче. Демо M1: открыть адрес стенда, сцена
+  `neon-fiber-crystal`, 10 кадров, Start — таймлайн из 10 расшифрованных кадров, каждый оплачен через Hub
+  (комиссия 5 %). Приёмка против стенда: `E2E_BASE_URL=https://<адрес стенда> CKB_RPC_URL=https://testnet.ckb.dev/
+  npm run test:e2e` (AC-7…AC-13, AC-15, AC-16, AC-21). Состояние на 14.12 22:45Z: стенд на `c3efd3e`, L1 включён;
+  AC-7 и AC-8 против публичного адреса зелёные (джоб из 10 кадров — 46 с), запись джоба в каталоге Replay —
+  с `output.zip` и `output.mp4`.
 - Новые допущения: A-6…A-9 (эталон 16 spp + OIDN и пороги; upscale ×3 и сцена `neon` для AC-11;
   сцены 384×216; `max_fee_rate`)
 - Отчёт арх-аудита (naezo, 14.12): границы на main соблюдены (`npm run arch` зелёный; в worktree без своего
   `node_modules` правила импортов `@framemesh/*` слепы — framemesh-920.63), публичный API protocol совпадает
   с контрактом. Расхождения: coordinator не сверяет `aad` (framemesh-920.59), нет `contracts/fnn-rpc.md`
   (framemesh-920.61), `node:http` вместо Fastify без ADR (framemesh-920.62). Документы обновлены (PR #88).
+  Закрыто 14.12: контракт `contracts/fnn-rpc.md` (#130), ADR-0016 (#131).
 
 ## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: active (код в main; L1 на стенде Pudge включает unwinned)
 
