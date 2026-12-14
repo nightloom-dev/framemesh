@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { summarizeMetrics } from '@framemesh/protocol';
+import { loadDefaultMetrics, parseMetricsJsonl, parseSteps, toggleStep } from './guide.ts';
+
+const row = '{"k":0,"worker":"w1","render_ms":2626,"encrypt_ms":7,"payment_ms":107,"verify_ms":12,"blob_bytes":1,"fee":750000,"verdict":"PASS"}';
+
+describe('parseMetricsJsonl', () => {
+  it('skips blank lines and feeds summarizeMetrics', () => {
+    const rows = parseMetricsJsonl(`${row}\n\n${row.replace('PASS', 'TILE_FAIL')}\n`)!;
+    const s = summarizeMetrics(rows);
+    expect(s.frames).toBe(2);
+    expect(s.success_rate).toBe(0.5);
+    expect(s.render_ms.p50).toBe(2626);
+  });
+  it('html fallback and empty text mean no run', () => {
+    expect(parseMetricsJsonl('<!doctype html><html>')).toBeNull();
+    expect(parseMetricsJsonl('\n\n')).toBeNull();
+  });
+  it('broken line throws', () => {
+    expect(() => parseMetricsJsonl('{oops')).toThrow();
+  });
+});
+
+describe('steps', () => {
+  it('garbage gives all unchecked, toggle round-trips through JSON', () => {
+    expect(parseSteps('nope')).toEqual([false, false, false, false, false]);
+    expect(parseSteps(null)).toHaveLength(5);
+    const on = toggleStep(parseSteps(null), 2);
+    expect(parseSteps(JSON.stringify(on))).toEqual([false, false, true, false, false]);
+    expect(toggleStep(on, 2)).toEqual(parseSteps(null));
+  });
+});
+
+describe('loadDefaultMetrics', () => {
+  const resp = (body: string, type: string, status = 200) => new Response(body, { status, headers: { 'content-type': type } });
+  it('reads default run', async () => {
+    const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : u === '/replay/r1/metrics.jsonl' ? resp(row, 'text/plain') : resp('', 'text/plain', 404))) as typeof fetch;
+    expect((await loadDefaultMetrics(f))?.length).toBe(1);
+  });
+  it('html 200 for missing metrics means no run', async () => {
+    const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : resp('<!doctype html>', 'text/html'))) as typeof fetch;
+    expect(await loadDefaultMetrics(f)).toBeNull();
+  });
+});
