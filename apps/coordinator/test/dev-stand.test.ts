@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { assertPudgeNodes, freePort, realRpcFromEnv, RESERVED_PORTS, startStand } from '../scripts/dev-stand.ts';
 import { FakeFnn, serveFnn } from '@framemesh/fnn/fixtures';
 import type { NodeRole } from '@framemesh/protocol';
@@ -19,7 +19,12 @@ const alive = (pid: number) => {
   }
 };
 
-const leftovers = (dir = tmpdir()) => readdirSync(dir).filter((n) => n.startsWith('framemesh-stand-'));
+// The stand makes its directory in the system temporary directory and the tests count `framemesh-stand-*` there. Another run
+// of this file (a second verify, another checkout) adds and removes such directories at the same time, so the count moves for
+// no fault of the stand. This file gives every stand its own temporary directory.
+const ownTmp = mkdtempSync(join(tmpdir(), 'dev-stand-test-'));
+afterAll(() => rmSync(ownTmp, { recursive: true, force: true }));
+const leftovers = (dir = ownTmp) => readdirSync(dir).filter((n) => n.startsWith('framemesh-stand-'));
 const env = { BLENDER_BIN: process.execPath };
 const STAND_IN = fileURLToPath(new URL('./stand-in.ts', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../scripts/dev-stand.ts', import.meta.url));
@@ -39,7 +44,7 @@ const starts: { abort: () => void; done: Promise<Stand | undefined> }[] = [];
 const start = (o: StandOptions): Promise<Stand> => {
   const ctl = new AbortController();
   const signal = o.signal ? AbortSignal.any([o.signal, ctl.signal]) : ctl.signal;
-  const p = startStand({ log: () => undefined, ...o, signal });
+  const p = startStand({ log: () => undefined, tmpDir: ownTmp, ...o, signal });
   starts.push({ abort: () => ctl.abort(), done: p.then((s) => s, () => undefined) });
   return p;
 };
@@ -239,7 +244,8 @@ describe('dev stand: real coordinator', () => {
         expect(health.checks[`balance_${c}`]?.ok).toBe(true);
       }
       expect(health.checks.worker_w1?.ok).toBe(false);
-      const net = (await (await fetch(`${stand.coordinatorUrl}/api/network`)).json()) as { channels: { ready: boolean; local_balance: number }[] };
+      const net = (await (await fetch(`${stand.coordinatorUrl}/api/network`)).json()) as { channels: { ready: boolean; local_balance: number }[]; simulated?: boolean };
+      expect(net.simulated).toBe(true); // the fake network says so
       expect(net.channels.map((c) => c.ready)).toEqual([true, true, true, true]);
     } finally {
       await stand.stop();

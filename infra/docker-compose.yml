@@ -264,6 +264,13 @@ services:
       RENDER_CLI: ${RENDER_CLI:-/app/apps/worker/src/render-cli.ts}
       REPLAY_DIR: /var/lib/framemesh/replays
       UPLOAD_DIR: /var/lib/framemesh/uploads
+      # CKB L1 (anchor of a job in the Reputation Cell). Off unless COORDINATOR_CKB_KEY_FILE_HOST names the key file on the
+      # host: the file is mounted read-only below and only its path in the container is passed on. Never the key itself.
+      COORDINATOR_CKB_KEY_FILE: ${COORDINATOR_CKB_KEY_FILE_HOST:+/run/secrets/ckb-coordinator.key}
+      L1_STATE_DIR: /var/lib/framemesh/l1
+      CKB_RPC_URL: ${CKB_RPC_URL:-https://testnet.ckb.dev/}
+      STAKE_CKB: ${STAKE_CKB:-200}
+      L1_POLL_LIMIT_MS: ${L1_POLL_LIMIT_MS:-300000}
       # Only reachable through Caddy, which sets X-Forwarded-For: the client address comes from it.
       TRUST_PROXY: "1"
       # Variables of coordinator branches not merged yet; the defaults are the coordinator's own.
@@ -282,6 +289,15 @@ services:
           create_host_path: false
       - replays:/var/lib/framemesh/replays
       - uploads:/var/lib/framemesh/uploads
+      # Saved hash of the last anchor and the Type ID of the Reputation Cell: must survive a restart (root fs is read-only).
+      - l1:/var/lib/framemesh/l1
+      # The key file, read-only. Unset = /dev/null and L1 stays off. The host file must be readable by uid 10001.
+      - type: bind
+        source: ${COORDINATOR_CKB_KEY_FILE_HOST:-/dev/null}
+        target: /run/secrets/ckb-coordinator.key
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.status===200||r.status===503?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -483,3 +499,5 @@ volumes:
   # Replay recordings (REPLAY_DIR) and uploaded scenes (UPLOAD_DIR) of the coordinator.
   replays:
   uploads:
+  # Saved L1 state of the coordinator (L1_STATE_DIR).
+  l1:

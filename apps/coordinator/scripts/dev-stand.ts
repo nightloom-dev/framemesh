@@ -66,6 +66,8 @@ export interface StandOptions {
   pickPort?: () => Promise<number>;
   /** scripts that run in place of the real coordinator, worker and Studio (tests use stand-in children) */
   entries?: { coordinator?: string; worker?: string; web?: string };
+  /** where the stand makes its temporary directory (default: the system one; tests use a private one) */
+  tmpDir?: string;
   /** a child exited on its own after the start (already logged with its status); the caller decides, the CLI stops with exit 1 */
   onChildExit?: (name: string, status: string) => void;
 }
@@ -137,7 +139,7 @@ function launch(name: string, args: string[], env: Record<string, string | undef
 export async function startStand(o: StandOptions = {}): Promise<Stand> {
   const log = o.log ?? ((l: string) => console.log(l));
   const nWorkers = o.workers ?? WORKERS.length;
-  const dir = mkdtempSync(join(tmpdir(), 'framemesh-stand-'));
+  const dir = mkdtempSync(join(o.tmpDir ?? tmpdir(), 'framemesh-stand-'));
   const replayDir = join(dir, 'replay');
   const servers: { close(): Promise<void> }[] = [];
   const procs: ReturnType<typeof launch>[] = [];

@@ -82,10 +82,10 @@ async function boot(opts: { replay?: boolean; fs?: ReplayFs; holdPay?: Promise<v
     };
     return { ws, assign };
   };
-  const frame = async (w: Awaited<ReturnType<typeof connect>>, job: string, a: Record<string, unknown>, who: WorkerId = 'w1') => {
+  const frame = async (w: Awaited<ReturnType<typeof connect>>, job: string, a: Record<string, unknown>, who: WorkerId = 'w1', ms: { render_ms: number; encrypt_ms: number } | object = {}) => {
     const k = a.k as number;
     await fetch(`${base}/api/frames/${job}/${k}`, { method: 'PUT', headers: { Authorization: `Bearer ${TOKENS[who]}` }, body: SECRET_BLOB(k) as BodyInit });
-    w.ws.send(JSON.stringify({ type: 'frame_ready', job_id: job, k, nonce: NONCE, aad: encodeAad(job, k, NODES[who]), invoice: `inv-${job}-${k}-${Math.random()}` }));
+    w.ws.send(JSON.stringify({ type: 'frame_ready', job_id: job, k, nonce: NONCE, aad: encodeAad(job, k, NODES[who]), invoice: `inv-${job}-${k}-${Math.random()}`, ...ms }));
   };
   const hist = (job: string) => api.coordinator.history(job);
   const done = (job: string) => vi.waitFor(() => expect(hist(job).some((e) => e.type === 'job_state' && e.status !== 'running')).toBe(true));
@@ -96,6 +96,20 @@ const lines = (path: string) => readFileSync(path, 'utf8').split('\n').filter(Bo
 const allFiles = (root: string): string[] => readdirSync(root, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allFiles(join(root, e.name)) : [join(root, e.name)]));
 
 describe('Replay recording of a job', () => {
+  it('metrics rows carry the worker timings of frame_ready; a worker that sends none gives 0', async () => {
+    const h = await boot();
+    const job = await h.submit(2);
+    const w = await h.connect();
+    await h.frame(w, job, await w.assign(), 'w1', { render_ms: 1234, encrypt_ms: 17 });
+    await h.frame(w, job, await w.assign()); // an old worker: no fields
+    await h.done(job);
+    await vi.waitFor(() => expect(h.recorder.open).toBe(0)); // writes flushed
+    const rows = lines(join(h.dir, job, 'metrics.jsonl')) as FrameMetrics[];
+    const by = (k: number) => rows.find((r) => r.k === k)!;
+    expect([by(0).render_ms, by(0).encrypt_ms]).toEqual([1234, 17]);
+    expect([by(1).render_ms, by(1).encrypt_ms]).toEqual([0, 0]);
+  });
+
   it('records manifest, events, metrics, blobs and refs in the contract layout, readable line by line', async () => {
     const h = await boot();
     const job = await h.submit(3);
@@ -207,6 +221,22 @@ describe('Replay recording of a job', () => {
     expect(readdirSync(join(run, 'blobs')).sort()).toEqual(hashes.map((x) => `${x}.bin`).sort());
     expect(readdirSync(join(run, 'refs')).sort()).toEqual(hashes.map((x) => `${x}.json`).sort());
     expect((lines(join(run, 'metrics.jsonl')) as FrameMetrics[]).map((r) => r.verdict)).toEqual(['SSIM_FAIL', 'PASS']);
+  });
+
+  it('a re-issued frame: the second worker sends no timings and its row has 0, not the first worker\'s numbers', async () => {
+    const h = await boot({ verdicts: ['SSIM_FAIL'] });
+    const job = await h.submit(1);
+    const w1 = await h.connect('w1');
+    const w2 = await h.connect('w2');
+    const first = await Promise.race([w1.assign().then((a) => ['w1', a] as const), w2.assign().then((a) => ['w2', a] as const)]);
+    await h.frame(first[0] === 'w1' ? w1 : w2, job, first[1], first[0], { render_ms: 999, encrypt_ms: 9 });
+    const other = first[0] === 'w1' ? 'w2' : 'w1';
+    const second = await (other === 'w1' ? w1 : w2).assign();
+    await h.frame(other === 'w1' ? w1 : w2, job, second, other);
+    await h.done(job);
+    await vi.waitFor(() => expect(h.recorder.open).toBe(0));
+    const rows = lines(join(h.dir, job, 'metrics.jsonl')) as FrameMetrics[];
+    expect(rows.map((r) => [r.verdict, r.render_ms, r.encrypt_ms])).toEqual([['SSIM_FAIL', 999, 9], ['PASS', 0, 0]]);
   });
 
   it('a recording failure is logged once and never fails or delays the job', async () => {

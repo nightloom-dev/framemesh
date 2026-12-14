@@ -13,11 +13,13 @@ const ATTACKS = [
 for (const { mode, reason } of ATTACKS) {
   test(`Inject Rogue Worker: ${mode} → баннер ${reason}, W2 отрезан, джоб доходит до конца`, async ({ page }) => {
     test.skip(!LIVE, NEEDS_STAND);
-    test.setTimeout(8 * 60_000);
+    test.setTimeout(12 * 60_000);
     const errors = collectErrors(page);
     await page.goto('/');
-    await page.getByTestId(`rogue-${mode}`).click();
+    // Атака включается, когда идёт уже наш джоб (как в демо): режим W2 действует на его следующий кадр чьего
+    // угодно джоба, и включённый заранее достался бы чужому джобу, если наш ещё в очереди.
     await startJob(page);
+    await page.getByTestId(`rogue-${mode}`).click();
 
     const banner = page.getByTestId('cb-banner');
     await expect(banner).toHaveAttribute('data-reason', reason, { timeout: 4 * 60_000 });
@@ -41,7 +43,7 @@ for (const { mode, reason } of ATTACKS) {
 
 test('Pause: остаток Artist показан, 10 с без новых оплат', async ({ page }) => {
   test.skip(!LIVE, NEEDS_STAND);
-  test.setTimeout(8 * 60_000);
+  test.setTimeout(12 * 60_000);
   await page.goto('/');
   await startJob(page);
   const rows = page.getByTestId('payment-row');

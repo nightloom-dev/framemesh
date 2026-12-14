@@ -16,10 +16,10 @@ const req = (scene: string, extra: Partial<RenderRequest> = {}): RenderRequest =
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'fm-adapter-'));
-  png = await encodePng({ width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200) });
+  png = await encodePng({ width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200).map((v, i) => (i % 4 === 3 ? 255 : v)) });
   writeFileSync(join(dir, 'ok.png'), png);
-  writeFileSync(join(dir, 'ref.png'), await encodePng({ width: 128, height: 72, data: Uint8ClampedArray.from({ length: 128 * 72 * 4 }, (_, i) => (i * 7919) % 251) }));
-  writeFileSync(join(dir, 'tile.png'), await encodePng({ width: 64, height: 64, data: new Uint8ClampedArray(64 * 64 * 4).fill(90) }));
+  writeFileSync(join(dir, 'ref.png'), await encodePng({ width: 128, height: 72, data: Uint8ClampedArray.from({ length: 128 * 72 * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 7919) % 251)) }));
+  writeFileSync(join(dir, 'tile.png'), await encodePng({ width: 64, height: 64, data: new Uint8ClampedArray(64 * 64 * 4).fill(90).map((v, i) => (i % 4 === 3 ? 255 : v)) }));
   entry = join(dir, 'entry.ts');
   writeFileSync(
     entry,

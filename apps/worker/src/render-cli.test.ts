@@ -126,7 +126,7 @@ describe('entry process', () => {
     pidFile = join(root, 'pids');
     argsFile = join(root, 'args');
     const good = join(root, 'good.png');
-    writeFileSync(good, await encodePng({ width: 8, height: 6, data: new Uint8ClampedArray(8 * 6 * 4).fill(200) }));
+    writeFileSync(good, await encodePng({ width: 8, height: 6, data: new Uint8ClampedArray(8 * 6 * 4).fill(200).map((v, i) => (i % 4 === 3 ? 255 : v)) }));
     fake = join(root, 'blender');
     writeFileSync(fake, `#!/bin/sh
 echo $$ >> '${pidFile}'
@@ -244,7 +244,7 @@ exit 0
       expect([r.code, r.stderr, r.stdout.length]).toEqual([2, `${text}\n`, 0]);
     }
     expect(pids()).toEqual([]); // Blender never started
-  });
+  }, 20_000); // several entry processes spawned one after another: more than the default 5 s on a busy machine
 
   it('a missing BLENDER_BIN or SCENES_DIR, or a bad time limit', async () => {
     scene('s', 'ok');

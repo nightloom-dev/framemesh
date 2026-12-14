@@ -12,7 +12,7 @@ let dir: string;
 let entry: string;
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'fm-adapter-up-'));
-  writeFileSync(join(dir, 'ok.png'), await encodePng({ width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200) }));
+  writeFileSync(join(dir, 'ok.png'), await encodePng({ width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200).map((v, i) => (i % 4 === 3 ? 255 : v)) }));
   entry = join(dir, 'entry.ts');
   writeFileSync(entry, `import { readFileSync, writeFileSync } from 'node:fs';
 writeFileSync(${JSON.stringify(dir)} + '/seen.json', JSON.stringify({ dir: process.env.SCENES_DIR, input: JSON.parse(readFileSync(0, 'utf8')) }));
