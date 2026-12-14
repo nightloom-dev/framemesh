@@ -50,7 +50,7 @@ export function ScenePicker() {
       </div>
       <label className="upload">
         Upload custom .blend (max 25 MB){' '}
-        <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy || mode === 'replay' || networkDown} title={off} onChange={(e) => upload(e.target.files?.[0])} />
+        <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy || mode === 'replay' || networkDown} title={mode === 'replay' ? 'Not available in Replay' : off} onChange={(e) => upload(e.target.files?.[0])} />
       </label>
       {queued && (
         <p data-testid="queue-info">

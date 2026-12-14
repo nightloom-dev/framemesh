@@ -5,7 +5,7 @@ import { createLiveSource, type SocketLike } from './source/live.ts';
 import { createReplaySource } from './source/replay.ts';
 import type { JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { metaFor, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -23,7 +23,7 @@ export interface JobSession {
   anchor: AnchorInfo | null;
   selectedK: number | null;
   error: string | null;
-  /** Live: /api/network недоступен (повтор каждые 5 с, пока не ответит) */
+  /** Live: /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит) */
   networkDown: boolean;
   startLive(jobId: string): void;
   startReplay(): void;
@@ -55,10 +55,13 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     if (mode !== 'live') return;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    let attempt = 0;
+    // молчащий coordinator не должен вешать страницу: по таймауту — тот же путь networkDown
+    const timed = (url: string) => fetch(url, { signal: AbortSignal.timeout(8000) });
     const load = () =>
-      createLiveSource({ jobId: '', createSocket, fetch: realFetch }).network().then(
-        (n) => !stopped && (setNetwork(n), setNetworkDown(false)),
-        () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, 5000))),
+      createLiveSource({ jobId: '', createSocket, fetch: timed }).network().then(
+        (n) => !stopped && (setNetwork(n), setNetworkDown(false), (attempt = 0)),
+        () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, networkRetryMs(attempt++)))),
       );
     void load();
     return () => {

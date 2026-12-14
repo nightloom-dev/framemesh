@@ -62,4 +62,4 @@ a { color: var(--accent); text-decoration: none; }
 /* одна кнопка на всю Studio; областные css уточняют (Timeline .frame, Inspector .attempts) */
 button, input[type='file']::file-selector-button { padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font: inherit; cursor: pointer; }
 button:disabled, input[type='file']:disabled::file-selector-button { opacity: 0.45; cursor: not-allowed; }
-input[type='file']:disabled { opacity: 0.7; }
+input[type='file'] { font: inherit; }

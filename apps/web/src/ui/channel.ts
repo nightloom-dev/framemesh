@@ -10,9 +10,9 @@ export function channelBalance(c: NetworkChannel, b: Balances | null): { owner: 
 }
 
 /** Бейдж шапки (SPEC §9.1): Replay; Live — «● Live» до загрузки сети, «● Live · offline» — coordinator недоступен, «● Live Pudge Testnet» или «● Live · Simulated network» (локальный стенд). */
-export function networkBadge(mode: 'live' | 'replay', network: Pick<NetworkInfo, 'simulated'> | null, down = false): { text: string; simulated: boolean } {
-  if (mode === 'replay') return { text: 'Replay', simulated: false };
-  if (down && !network) return { text: '● Live · offline', simulated: true }; // стиль «не зелёный» — как у simulated
-  if (!network) return { text: '● Live', simulated: false };
-  return network.simulated ? { text: '● Live · Simulated network', simulated: true } : { text: '● Live Pudge Testnet', simulated: false };
+export function networkBadge(mode: 'live' | 'replay', network: Pick<NetworkInfo, 'simulated'> | null, down = false): { text: string; simulated: boolean; muted: boolean } {
+  if (mode === 'replay') return { text: 'Replay', simulated: false, muted: false };
+  if (down && !network) return { text: '● Live · offline', simulated: false, muted: true }; // не «зелёный», но и не подмена сети
+  if (!network) return { text: '● Live', simulated: false, muted: false };
+  return network.simulated ? { text: '● Live · Simulated network', simulated: true, muted: true } : { text: '● Live Pudge Testnet', simulated: false, muted: false };
 }
