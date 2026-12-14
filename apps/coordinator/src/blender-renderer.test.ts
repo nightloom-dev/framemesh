@@ -166,6 +166,32 @@ describe('createBlenderRenderer', () => {
     expect(events().filter((l) => l.startsWith('start '))).toEqual(['start slow args=2', 'start ok args=2']); // the aborted one never started
   });
 
+  it('a queued render aborted settles while the running render is still running', async () => {
+    fresh();
+    const r = make();
+    let runningDone = false;
+    const running = r.render(req('slow')).then(() => (runningDone = true));
+    const ac = new AbortController();
+    const queued = r.render(req('ok'), ac.signal).catch((e: Error) => e);
+    ac.abort();
+    expect(((await queued) as Error).message).toBe('render cancelled');
+    expect(runningDone).toBe(false); // it did not wait for its turn
+    await running;
+  });
+
+  it('after an abort in the queue the next request still waits for the running render (never two children at once)', async () => {
+    fresh();
+    const r = make();
+    const running = r.render(req('slow'));
+    const ac = new AbortController();
+    const aborted = r.render(req('slow'), ac.signal).catch((e: Error) => e);
+    const next = r.render(req('ok'));
+    ac.abort();
+    await aborted;
+    await Promise.all([running, next]);
+    expect(events().filter((l) => /^(start|end)/.test(l))).toEqual(['start slow args=2', 'end slow', 'start ok args=2']);
+  });
+
   it('create and cancel 100 jobs: their queued renders are gone and an honest job still prepares', async () => {
     fresh();
     const r = make({ maxQueued: 4 });
@@ -199,6 +225,20 @@ describe('createBlenderRenderer', () => {
     await expect(refs.get('j', 0)).rejects.toThrow();
     await refs.prepare('j', 0); // a later request for the ended job renders nothing
     expect(renders).toBe(1);
+  });
+
+  it('an abort that lands after the reference render finished and before the tile render starts: no tile render', async () => {
+    fresh();
+    let renders = 0;
+    const refs: ReturnType<typeof createReferences> = createReferences({
+      jobs: () => ({ scene: 'neon-fiber-crystal', spp: 4, res: { width: 128, height: 72 }, seed: 1 }),
+      renderer: { render: async (rq) => (++renders, rq.border ? png : new Uint8Array(readFileSync(join(dir, 'ref.png')))) },
+      // called after the reference was rendered and decoded, right before the tile render is requested
+      randomInt: () => (refs.abort('j'), 0),
+    });
+    await refs.prepare('j', 0);
+    expect(renders).toBe(1);
+    await expect(refs.get('j', 0)).rejects.toThrow();
   });
 
   it('a failed render does not block the queue', async () => {
