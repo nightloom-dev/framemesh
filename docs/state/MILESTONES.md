@@ -45,18 +45,39 @@
   с контрактом. Расхождения: coordinator не сверяет `aad` (framemesh-920.59), нет `contracts/fnn-rpc.md`
   (framemesh-920.61), `node:http` вместо Fastify без ADR (framemesh-920.62). Документы обновлены (PR #88).
 
-## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: planned
+## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: active (код в main; L1 на стенде Pudge включает unwinned)
 
 - Эпик: framemesh-hez (срок 2026-12-16 18:00Z)
 - Сценарии: AC-5, AC-6, AC-9…AC-15, AC-19…AC-22, AC-24, AC-25.
 - Критерии демо: три атаки на W2 ловятся CB и видны в UI; Pause/Resume/Cancel; anchor на L1; загрузка
   `.blend` в песочнице.
-- Как запустить демо: —
+- Как запустить демо (половина naezo; песочница, L1 и стенд — `docs/modules/coordinator*.md`, `infra/README.md`):
+  руками в Studio (стенд Pudge или `node apps/coordinator/scripts/dev-stand.ts`): Start → после первого кадра
+  кнопка Inject Rogue Worker (`wrong_key`, `garbage`, `upscale`) → баннер Circuit Breaker с причиной, W2
+  отрезан, кадр переназначен, джоб доходит до конца; Pause — 10 с без оплат, Resume, Cancel; после `done` —
+  Anchor → ссылка на Pudge Explorer (нужен L1: без ключа coordinator маршрут отвечает 503); Upload — свой `.blend`.
+  Автоматом: `E2E_BASE_URL=<Studio> npx playwright test e2e/ac-24.spec.ts --workers=1` (AC-24);
+  `E2E_BASE_URL=<coordinator> CKB_RPC_URL=<RPC Pudge> npm run test:e2e` (AC-9…AC-13, AC-15, AC-21; AC-13
+  без L1 на стенде помечается пропущенным); без стенда — `npx playwright test e2e/ac-22.spec.ts
+  e2e/ac-25.spec.ts` (до оплаты только шифротекст; расхождение вердиктов видно) и `npx vitest run`
+  (AC-5, AC-6, AC-19, AC-20 — тесты coordinator и worker). AC-14 (Stake Cells) — свидетельство со стенда в
+  framemesh-920.25: адреса воркеров наружу не публикуются.
+- Новые допущения: A-10 (ключ coordinator файлом)
 
-## M3: Replay, /guide, add-on, метрики, ребаланс, вёрстка — status: planned (код-фриз)
+## M3: Replay, /guide, add-on, метрики, ребаланс, вёрстка — status: active (код-фриз 17.12 20:00Z)
 
 - Эпик: framemesh-ykp (срок 2026-12-17 20:00Z, код-фриз)
 - Сценарии: AC-16…AC-18, AC-23, AC-26…AC-30.
 - Критерии демо: Replay без backend с настоящей криптой; `/guide`; add-on; метрики на 30 кадрах;
   ребаланс; прогон на чистом clone.
-- Как запустить демо: —
+- Как запустить демо (половина naezo; ребаланс и стенд к судейству — framemesh-ykp.4, unwinned):
+  Replay — `npm ci && npm run dev -w @framemesh/web`, `/?mode=replay` (расшифровка и проверка идут в
+  браузере, запросов к API нет); `/guide` — путь судьи и таблица метрик записи; add-on —
+  `addon/framemesh_addon.py` (Blender 4.5: Install from Disk, адрес coordinator, Render on FrameMesh;
+  `docs/modules/addon.md`); живой флоу —
+  `E2E_BASE_URL=<Studio> npx playwright test e2e/ac-23.spec.ts --workers=1` (AC-23: первый кадр ≤ 5 с,
+  мозаика → кадр, Inspector, MP4 и ZIP, Anchor); метрики на 30 кадрах —
+  `E2E_BASE_URL=<coordinator> E2E_REPLAY_DIR=<каталог записей> npm run test:e2e` (AC-17) и
+  `npm run metrics`; запись для Replay из прогона — `npm run export-replay -- <run>`; без стенда —
+  `npx playwright test` (AC-26…AC-29) и `scripts/verify` на чистом clone (AC-31).
+- Новые допущения: —
