@@ -15,3 +15,6 @@ export function shortHex(hex: string, head = 6, tail = 4): string {
 
 /** Метрика (SSIM, tile score…) с тремя знаками; нет значения — "-". */
 export const formatMetric = (v: number | null | undefined): string => (v == null ? '-' : v.toFixed(3));
+
+/** Миллисекунды целыми: 11.734918000000022 → "12". */
+export const formatMs = (ms: number): string => String(Math.round(ms));
