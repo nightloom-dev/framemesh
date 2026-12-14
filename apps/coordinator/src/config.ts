@@ -36,6 +36,14 @@ export interface Config {
   thresholds: Thresholds;
   /** absolute directory of the Replay recordings; undefined = recording is off */
   replayDir?: string;
+  /** absolute directory of the uploaded scenes (UPLOAD_DIR); undefined = a folder of the system's temporary directory */
+  uploadDir?: string;
+  /** job creations per minute and client address (JOB_RATE_PER_MIN) */
+  jobRatePerMin: number;
+  /** jobs allowed to wait in the queue (MAX_QUEUED_JOBS) */
+  maxQueuedJobs: number;
+  /** the client address is the last X-Forwarded-For entry (TRUST_PROXY=1): only when a proxy sets it */
+  trustProxy: boolean;
   /** memory for decrypted frames of all jobs (OUTPUT_MAX_BYTES) */
   outputMaxBytes: number;
   /** absolute path of ffmpeg (FFMPEG_BIN); undefined = output.mp4 answers 503 */
@@ -117,10 +125,20 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   const replayDir = get('REPLAY_DIR');
   if (replayDir !== undefined && !isAbsolute(replayDir)) fail('REPLAY_DIR', 'must be an absolute path');
 
+  const uploadDir = get('UPLOAD_DIR');
+  if (uploadDir !== undefined) abs('UPLOAD_DIR', uploadDir);
+  const trust = get('TRUST_PROXY');
+  if (trust !== undefined && trust !== '0' && trust !== '1') fail('TRUST_PROXY', 'must be 0 or 1');
+
   const ffmpegBin = get('FFMPEG_BIN');
   if (ffmpegBin !== undefined) abs('FFMPEG_BIN', ffmpegBin);
+
   return {
     replayDir,
+    ...(uploadDir ? { uploadDir } : {}),
+    jobRatePerMin: int('JOB_RATE_PER_MIN', get('JOB_RATE_PER_MIN') ?? '10', 1, 100000),
+    maxQueuedJobs: int('MAX_QUEUED_JOBS', get('MAX_QUEUED_JOBS') ?? '16', 1, 1000),
+    trustProxy: trust === '1',
     outputMaxBytes: int('OUTPUT_MAX_BYTES', get('OUTPUT_MAX_BYTES') ?? String(DEFAULT_OUTPUT_MAX_BYTES), 1, MAX_OUTPUT_MAX_BYTES),
     ...(ffmpegBin ? { ffmpegBin } : {}),
     ffmpegTimeoutMs: int('FFMPEG_TIMEOUT_MS', get('FFMPEG_TIMEOUT_MS') ?? String(DEFAULT_FFMPEG_TIMEOUT_MS), 1000, 1_800_000),

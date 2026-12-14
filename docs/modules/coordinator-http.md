@@ -8,7 +8,7 @@
 
 ## Маршруты
 
-`POST /api/jobs` (JSON ≤ 4 КиБ, точный набор полей `scene_id, frames?, price?`; `frames` 1…кадров сцены, по умолчанию 24; `price` 1…`MAX_PRICE_SHANNONS` = 1e9, иначе `PRICE_PER_FRAME_SHANNONS`; цена, которую не оплатить при `MAX_FEE_SHANNONS` (`canPayPrice`) — 400; multipart — 415, загрузка .blend — другая задача). `GET /api/jobs/:id`, `POST /api/jobs/:id/{pause,resume,cancel}` (404, 409 `bad_state`), `PUT|GET /api/frames/:job/:k`, `GET /api/jobs/:id/refs/:k`, `GET /api/jobs/:id/scene`. Остальное — 404 (health, network, anchor, rogue, output — не здесь), чужой метод — 405 с `Allow`, часть пути не по шаблону контракта (`job_id`, `k` без ведущих нулей ≤ 6 цифр, `h` = 0x + 64 hex нижнего регистра), лишний параметр запроса, плохой JSON — 400. Ответы — `{error}` (`ApiError`) без стека и путей; сбой внутри — 500 `internal error`, подробности в `log`. Ответы 200 проверены `satisfies` типов контракта и сверены с фикстурами.
+`POST /api/jobs` (JSON ≤ 4 КиБ, точный набор полей `scene_id, frames?, price?`; `frames` 1…кадров сцены, по умолчанию 24; `price` 1…`MAX_PRICE_SHANNONS` = 1e9, иначе `PRICE_PER_FRAME_SHANNONS`; цена, которую не оплатить при `MAX_FEE_SHANNONS` (`canPayPrice`) — 400; multipart без `uploads` — 415). `GET /api/jobs/:id`, `POST /api/jobs/:id/{pause,resume,cancel}` (404, 409 `bad_state`), `PUT|GET /api/frames/:job/:k`, `GET /api/jobs/:id/refs/:k`, `GET /api/jobs/:id/scene`. Остальное — 404 (health, network, anchor, rogue, output — не здесь), чужой метод — 405 с `Allow`, часть пути не по шаблону контракта (`job_id`, `k` без ведущих нулей ≤ 6 цифр, `h` = 0x + 64 hex нижнего регистра), лишний параметр запроса, плохой JSON — 400. Ответы — `{error}` (`ApiError`) без стека и путей; сбой внутри — 500 `internal error`, подробности в `log`. Ответы 200 проверены `satisfies` типов контракта и сверены с фикстурами.
 
 `job_id` = `j` + 15 случайных байт base64url (120 бит): не угадывается и не повторяется после перезапуска. Seed задаёт сервер из `[0, 2^31 − frames)`, поэтому `seed + k` ≤ 2^31 − 1 (Cycles берёт знаковые 32 бита); поле `seed` от клиента — 400.
 
@@ -33,3 +33,5 @@ PUT: токен воркера `Authorization: Bearer` (нет или невер
 `/api/network`, `/api/health` и события `balances` — в [coordinator-network.md](coordinator-network.md).
 
 Rate limit по IP (§6.4), `/api/demo/rogue`, anchor, output, загрузка сцены, replay, метрики.
+
+Загрузка .blend, лимиты запросов и песочница рендера — в [coordinator-upload.md](coordinator-upload.md).

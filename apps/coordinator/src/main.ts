@@ -12,6 +12,10 @@ import { createReferences } from './refs.ts';
 import type { RefsJob } from './refs.ts';
 import { createOutput } from './output.ts';
 import { createReplayRecorder } from './replay.ts';
+import { createRateLimiter } from './limits.ts';
+import { createUploadStore } from './upload.ts';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { createApiServer } from './server.ts';
 
 const isDirectory = (p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -33,10 +37,13 @@ export async function start(env: Record<string, string | undefined> = process.en
   const entry = cfg.renderCli ?? fileURLToPath(new URL('../../worker/src/render-cli.ts', import.meta.url));
   if (!isFile(entry)) throw new Error('environment variable RENDER_CLI must name the render entry file (the worker\'s render-cli.ts)');
   const blobs = createFrameBlobs();
+  const uploads = createUploadStore(cfg.uploadDir ?? join(tmpdir(), 'framemesh-uploads'));
+  uploads.sweep(); // leftovers of jobs of a previous run
   const renderer = createBlenderRenderer({
     entry,
     blenderBin: cfg.blenderBin,
     scenesDir: cfg.scenesDir,
+    uploadDir: (id) => uploads.dirOf(id),
     renderTimeoutMs: cfg.renderTimeoutMs,
     log: (m) => log(m),
   });
@@ -79,6 +86,11 @@ export async function start(env: Record<string, string | undefined> = process.en
     jobCreated: (id, spec) => jobSpecs.set(id, spec),
     jobEnded: (id) => references.abort(id),
     jobForgotten: (id) => (references.forget(id), jobSpecs.delete(id)),
+    uploads,
+    scenes: uploads,
+    rateLimit: createRateLimiter({ max: cfg.jobRatePerMin, windowMs: 60_000 }),
+    trustProxy: cfg.trustProxy,
+    maxQueuedJobs: cfg.maxQueuedJobs,
     blobs,
     tokens: cfg.tokens,
     workerNodes: cfg.workerNodes,

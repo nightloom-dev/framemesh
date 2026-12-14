@@ -25,6 +25,8 @@ export interface RenderRequest {
   denoise: boolean;
   /** render only this rectangle and crop to it (tile only) */
   border?: Border;
+  /** set only for scene 'upload': whose uploaded file to render */
+  job_id?: string;
 }
 
 export interface SceneRenderer {
@@ -161,7 +163,7 @@ export function createReferences(o: ReferencesOptions): References {
         if (signal.aborted) return undefined;
         throw e;
       };
-      const refPng = await renderer.render({ scene: job.scene, k, seed, samples: REF_SPP, width: refSz.width, height: refSz.height, denoise: true }, signal).catch(quiet);
+      const refPng = await renderer.render({ scene: job.scene, ...(job.scene === 'upload' ? { job_id } : {}), k, seed, samples: REF_SPP, width: refSz.width, height: refSz.height, denoise: true }, signal).catch(quiet);
       if (!refPng || signal.aborted) return;
       const ref = await decodeChecked(refPng, refSz, 'reference');
 
@@ -191,6 +193,7 @@ export function createReferences(o: ReferencesOptions): References {
       if (signal.aborted) return;
       const tilePng = await renderer.render({
         scene: job.scene,
+        ...(job.scene === 'upload' ? { job_id } : {}),
         k,
         seed,
         samples: job.spp,

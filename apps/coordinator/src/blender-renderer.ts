@@ -27,6 +27,8 @@ export interface BlenderRendererOptions {
   termWaitMs?: number;
   /** the entry's temporary directory parent; default the system's */
   tmpDir?: string;
+  /** directory of an uploaded scene (`scene.blend`) by job id; scene 'upload' renders from there, undefined = no such file */
+  uploadDir?: (job_id: string) => string | undefined;
   /** renders allowed to wait behind the running one; one more fails at once; default 32 */
   maxQueued?: number;
   /** node binary; default the running one */
@@ -82,8 +84,17 @@ export function createBlenderRenderer(o: BlenderRendererOptions): SceneRenderer 
       const want = expectedSize(req);
       const cap = maxPngBytes(want.width, want.height);
       // only these fields, only as JSON on stdin: nothing of the request reaches the command line
-      const body = JSON.stringify({ scene: req.scene, k: req.k, seed: req.seed, samples: req.samples, width: req.width, height: req.height, denoise: req.denoise, ...(req.border ? { border: req.border } : {}) });
-      const child = spawn(o.node ?? process.execPath, [o.entry], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      let childEnv = env;
+      let scene: string = req.scene;
+      if (req.scene === 'upload') {
+        // the entry reads `<SCENES_DIR>/scene.blend`: for an upload that directory is the job's own, and the entry still runs Blender with --disable-autoexec
+        const dir = req.job_id === undefined ? undefined : o.uploadDir?.(req.job_id);
+        if (!dir) return reject(new Error('render failed'));
+        childEnv = { ...env, SCENES_DIR: dir };
+        scene = 'scene';
+      }
+      const body = JSON.stringify({ scene, k: req.k, seed: req.seed, samples: req.samples, width: req.width, height: req.height, denoise: req.denoise, ...(req.border ? { border: req.border } : {}) });
+      const child = spawn(o.node ?? process.execPath, [o.entry], { env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
       const out: Buffer[] = [];
       let size = 0;
       let err = '';
