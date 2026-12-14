@@ -27,7 +27,14 @@ export interface BlenderArgsInput {
   seed: number;
   spp: number;
   res: { width: number; height: number };
+  /** OpenImageDenoise on (references only); default off, as for worker frames. */
+  denoise?: boolean;
+  /** Render only this rectangle and crop to it, fractions from the bottom-left corner (tiles only). */
+  border?: RenderBorder;
 }
+
+/** Blender border as fractions of the frame; the half-pixel shift is already inside (scenes.md). */
+export interface RenderBorder { min_x: number; max_x: number; min_y: number; max_y: number }
 
 /** Checks the numbers that end up in the Python expression; they are never interpolated unchecked. */
 function checkNumbers({ k, seed, spp, res }: Pick<BlenderArgsInput, 'k' | 'seed' | 'spp' | 'res'>): void {
@@ -37,16 +44,37 @@ function checkNumbers({ k, seed, spp, res }: Pick<BlenderArgsInput, 'k' | 'seed'
   if (!validRes(res)) throw new Error('bad resolution');
 }
 
+/**
+ * Fractions go into the Python expression: finite numbers, per axis `0 <= min < 1` and `min < max <= 1 + 1/size`. A tile inside the
+ * frame has `max = (edge + 0.5)/size` at most (half-pixel shift, `tileBorder`), i.e. at most half a pixel past 1;
+ * one pixel is the bound.
+ */
+export function checkBorder(b: RenderBorder, res: { width: number; height: number }): void {
+  const ok = (lo: unknown, hi: unknown, size: number) =>
+    typeof lo === 'number' && typeof hi === 'number' && Number.isFinite(lo) && Number.isFinite(hi) && lo >= 0 && lo < 1 && lo < hi && hi <= 1 + 1 / size;
+  if (typeof b !== 'object' || b === null || !ok(b.min_x, b.max_x, res.width) || !ok(b.min_y, b.max_y, res.height)) throw new Error('bad border');
+}
+
+/** The size of the PNG a border render gives: the fractions times the resolution (the half-pixel shift makes it exact). */
+export function borderSize(b: RenderBorder, res: { width: number; height: number }): { width: number; height: number } {
+  return { width: Math.round((b.max_x - b.min_x) * res.width), height: Math.round((b.max_y - b.min_y) * res.height) };
+}
+
 /** The Blender command line (SPEC 8.1). Settings go before `-f`: arguments apply in order. Pure; no shell. */
 export function buildBlenderArgs(a: BlenderArgsInput): string[] {
   checkNumbers(a);
+  if (a.border) checkBorder(a.border, a.res);
+  const b = a.border;
   const expr = [
     'import bpy', 's=bpy.context.scene', 'c=s.cycles',
     "s.render.engine='CYCLES'", "c.device='CPU'",
     `c.seed=${a.seed}`, 'c.use_animated_seed=False',
-    `c.samples=${a.spp}`, 'c.use_denoising=False', 'c.use_adaptive_sampling=False',
+    `c.samples=${a.spp}`, a.denoise ? "c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE'" : 'c.use_denoising=False', 'c.use_adaptive_sampling=False',
     `s.render.resolution_x=${a.res.width}`, `s.render.resolution_y=${a.res.height}`, 's.render.resolution_percentage=100',
-    's.render.use_border=False', 's.render.use_file_extension=True',
+    b
+      ? `s.render.use_border=True;s.render.use_crop_to_border=True;s.render.border_min_x=${b.min_x};s.render.border_max_x=${b.max_x};s.render.border_min_y=${b.min_y};s.render.border_max_y=${b.max_y}`
+      : 's.render.use_border=False',
+    's.render.use_file_extension=True',
   ].join(';');
   return [
     '-b', '--disable-autoexec', a.scenePath,
@@ -89,12 +117,105 @@ export function assertBlender(bin: string): void {
   }
 }
 
+export interface RunOptions {
+  bin: string;
+  timeoutMs: number;
+  spawn?: (cmd: string, args: string[], opts: SpawnOptions) => ChildProcess;
+  /** Kills a whole process group; default `process.kill(-pid, 'SIGKILL')`. */
+  killGroup?: (pid: number) => void;
+}
+
+/** What the caller needs to clean up after a run: set as soon as Blender is started. */
+export interface RunState {
+  exited: Promise<void> | null;
+  wasKilled: () => boolean;
+}
+
+/** Runs Blender in its own process group. `exited` settles when the process is really gone. */
+function run(o: RunOptions, args: string[], dir: string, signal: AbortSignal) {
+  const doSpawn = o.spawn ?? nodeSpawn;
+  const killGroup = o.killGroup ?? ((pid: number) => process.kill(-pid, 'SIGKILL'));
+  const timeoutMs = o.timeoutMs;
+  let killed = false;
+  let child: ChildProcess;
+  let settle!: () => void;
+  const exited = new Promise<void>((r) => (settle = r));
+  const done = new Promise<void>((resolve, reject) => {
+    const stop = (why: Error): void => {
+      if (killed) return;
+      killed = true;
+      try { if (child.pid) killGroup(child.pid); } catch { /* already gone */ }
+      reject(why);
+    };
+    try {
+      child = doSpawn(o.bin, args, { cwd: dir, env: childEnv(dir), detached: true, stdio: 'ignore' });
+    } catch {
+      settle();
+      return reject(new Error('blender failed to start'));
+    }
+    const timer = setTimeout(() => stop(new Error(`render timed out after ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
+    const onAbort = (): void => stop(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    child.once('error', () => { clearTimeout(timer); settle(); stop(new Error('blender failed to start')); });
+    child.once('close', (code, sig) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      settle();
+      if (code === 0) resolve();
+      else reject(new Error(sig ? `blender killed by ${sig}` : `blender exited with code ${code}`));
+    });
+  });
+  return { done, exited, wasKilled: () => killed };
+}
+
+export interface RenderFileInput {
+  scenePath: string;
+  /** Existing empty directory; Blender writes `f_NNNN.png` here and runs with it as HOME and cwd. */
+  dir: string;
+  k: number;
+  seed: number;
+  spp: number;
+  res: { width: number; height: number };
+  denoise?: boolean;
+  border?: RenderBorder;
+}
+
+/**
+ * The render step shared by the worker and the single-render entry: one Blender run on a local scene file, then the
+ * output must be exactly one PNG of the expected size. Success is decided by that file, not by the exit code (a Python
+ * error in the expression leaves it 0). Returns the PNG without metadata. The caller owns `dir` and removes it after
+ * `state.exited` settles.
+ */
+export async function renderFile(o: RunOptions, r: RenderFileInput, signal: AbortSignal, state: RunState): Promise<Uint8Array> {
+  signal.throwIfAborted(); // a listener added to a signal that already fired would never run
+  const proc = run(o, buildBlenderArgs({ ...r, outPrefix: join(r.dir, 'f') }), r.dir, signal);
+  state.exited = proc.exited;
+  state.wasKilled = proc.wasKilled;
+  await proc.done;
+  let raw: Buffer;
+  try {
+    const found = (await readdir(r.dir)).filter((f) => /^f_\d+\.png$/.test(f));
+    if (found.length !== 1) throw new Error('unexpected output');
+    raw = await readFile(join(r.dir, found[0]!));
+  } catch {
+    throw new Error('blender wrote no single output frame');
+  }
+  let png;
+  try {
+    png = stripPng(raw);
+  } catch {
+    throw new Error('output is not a valid PNG');
+  }
+  const want = r.border ? borderSize(r.border, r.res) : r.res;
+  if (png.width !== want.width || png.height !== want.height) throw new Error('output PNG has the wrong size');
+  return png.stripped;
+}
+
 export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
   const jobsRoot = o.jobsRoot ?? '/tmp/job';
   const timeoutMs = o.timeoutMs ?? TIMEOUT_MS;
   const doFetch = o.fetch ?? fetch;
-  const doSpawn = o.spawn ?? nodeSpawn;
-  const killGroup = o.killGroup ?? ((pid: number) => process.kill(-pid, 'SIGKILL'));
+  const runOpts: RunOptions = { bin: o.bin, timeoutMs, spawn: o.spawn, killGroup: o.killGroup };
   const base = o.coordinatorUrl.replace(/\/+$/, '');
 
   async function fetchScene(job: string, dest: string, signal: AbortSignal): Promise<void> {
@@ -119,40 +240,6 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
       },
     });
     await pipeline(Readable.fromWeb(res.body as never), limit, createWriteStream(dest, { mode: 0o600 }), { signal });
-  }
-
-  /** Runs Blender in its own process group. `exited` settles when the process is really gone. */
-  function run(args: string[], dir: string, signal: AbortSignal) {
-    let killed = false;
-    let child: ChildProcess;
-    let settle!: () => void;
-    const exited = new Promise<void>((r) => (settle = r));
-    const done = new Promise<void>((resolve, reject) => {
-      const stop = (why: Error): void => {
-        if (killed) return;
-        killed = true;
-        try { if (child.pid) killGroup(child.pid); } catch { /* already gone */ }
-        reject(why);
-      };
-      try {
-        child = doSpawn(o.bin, args, { cwd: dir, env: childEnv(dir), detached: true, stdio: 'ignore' });
-      } catch {
-        settle();
-        return reject(new Error('blender failed to start'));
-      }
-      const timer = setTimeout(() => stop(new Error(`render timed out after ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
-      const onAbort = (): void => stop(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
-      signal.addEventListener('abort', onAbort, { once: true });
-      child.once('error', () => { clearTimeout(timer); settle(); stop(new Error('blender failed to start')); });
-      child.once('close', (code, sig) => {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', onAbort);
-        settle();
-        if (code === 0) resolve();
-        else reject(new Error(sig ? `blender killed by ${sig}` : `blender exited with code ${code}`));
-      });
-    });
-    return { done, exited, wasKilled: () => killed };
   }
 
   /** The jobs root must be a real directory of this user (no symlink, no foreign owner); its mode is forced to 0700. */
@@ -180,8 +267,7 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
       } catch {
         throw new Error('cannot create the job directory');
       }
-      let exited: Promise<void> | null = null;
-      let wasKilled = (): boolean => false;
+      const state: RunState = { exited: null, wasKilled: () => false };
       try {
         let scenePath: string;
         if (demo) scenePath = join(o.scenesDir, `${demo.scene_id}.blend`);
@@ -190,37 +276,13 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
           await fetchScene(req.job_id, scenePath, signal);
         }
         signal.throwIfAborted();
-        const prefix = join(dir, 'f');
-        const proc = run(
-          buildBlenderArgs({ scenePath, outPrefix: prefix, k: req.k, seed: req.seed_k, spp: req.spp, res: req.res }),
-          dir,
-          signal,
-        );
-        exited = proc.exited;
-        wasKilled = proc.wasKilled;
-        await proc.done;
-        let raw: Buffer;
-        try {
-          const found = (await readdir(dir)).filter((f) => /^f_\d+\.png$/.test(f));
-          if (found.length !== 1) throw new Error('unexpected output');
-          raw = await readFile(join(dir, found[0]!));
-        } catch {
-          throw new Error('blender wrote no single output frame');
-        }
-        let png;
-        try {
-          png = stripPng(raw);
-        } catch {
-          throw new Error('output is not a valid PNG');
-        }
-        if (png.width !== req.res.width || png.height !== req.res.height) throw new Error('output PNG has the wrong size');
-        return png.stripped;
+        return await renderFile(runOpts, { scenePath, dir, k: req.k, seed: req.seed_k, spp: req.spp, res: req.res }, signal, state);
       } finally {
         // After a kill the process may still be dying: remove the directory when it is gone, do not make the caller wait.
-        const cleanup = (exited ?? Promise.resolve()).then(async () => {
+        const cleanup = (state.exited ?? Promise.resolve()).then(async () => {
           await rm(dir, { recursive: true, force: true });
         });
-        if (wasKilled()) void cleanup.catch(() => {});
+        if (state.wasKilled()) void cleanup.catch(() => {});
         else await cleanup;
       }
     },
