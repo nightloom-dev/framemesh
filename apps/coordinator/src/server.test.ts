@@ -653,10 +653,11 @@ describe('balances events of a job', () => {
     const h = await boot({ fiber });
     const job = await h.submit(1);
     const seen = await collect(h, job);
-    const w1 = await worker(h, 'w1');
-    for (let i = 0; i < 3; i++) {
-      const a = await w1.until('assign');
-      w1.send({ type: 'frame_error', job_id: job, k: a.k, error: 'boom' });
+    // every worker faults 3 times and is excluded in turn (w1, w2 alternate while both are eligible, then w3): the job ends failed
+    const ws = [await worker(h, 'w1'), await worker(h, 'w2'), await worker(h, 'w3')];
+    for (const i of [0, 1, 0, 1, 0, 1, 2, 2, 2]) {
+      const a = await ws[i]!.until('assign');
+      ws[i]!.send({ type: 'frame_error', job_id: job, k: a.k, error: 'boom' });
     }
     await vi.waitFor(() => expect(seen.some((e) => e.type === 'job_state' && e.status === 'failed')).toBe(true));
     await vi.waitFor(() => expect(count(seen)).toBe(2));
