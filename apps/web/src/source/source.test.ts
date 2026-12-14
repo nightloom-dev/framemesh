@@ -171,6 +171,21 @@ describe('replay', () => {
     expect(indexOf(r)?.default).toBe('r1');
   });
 
+  it('fetchReplayIndex: default не строка -> пустая строка (приведение отдельно от resolveRun)', async () => {
+    const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":7}') }));
+    expect(r).toEqual({ index: { default: '' } });
+  });
+
+  it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
+    const fetch = fakeFetch({});
+    const s = createReplaySource({ base, fetch });
+    for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}/..`, '']) {
+      await expect(s.blob(3, bad), bad).rejects.toThrow('bad payment_hash');
+      await expect(s.refs(3, bad), bad).rejects.toThrow('bad payment_hash');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('blob, refs (404 → null) и network из manifest', async () => {
     const fetch = fakeFetch({
       [`${base}/blobs/${hash}.bin`]: () => new Response(new Uint8Array([1, 2, 3])),
@@ -180,7 +195,7 @@ describe('replay', () => {
     const s = createReplaySource({ base, fetch });
     expect([...(await s.blob(3, hash))]).toEqual([1, 2, 3]);
     expect(await s.refs(3, hash)).toEqual(fixtures.frameRefs);
-    expect(await s.refs(3, '0xdead')).toBeNull();
+    expect(await s.refs(3, '0x' + 'ab'.repeat(32))).toBeNull();
     expect(await s.network()).toEqual(fixtures.networkInfo);
   });
 });
@@ -234,6 +249,16 @@ describe('live', () => {
     src.subscribe(() => { throw new Error('consumer'); }, onError);
     expect(() => socks[0]!.onmessage!({ data: JSON.stringify(ev.job_state) })).toThrow('consumer');
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
+    const fetch = fakeFetch({});
+    const src = createLiveSource({ jobId: 'j1', createSocket: () => { throw new Error('no socket'); }, fetch });
+    for (const bad of ['../../x', '0xdead', `${hash}&x=1`]) {
+      await expect(src.blob(3, bad), bad).rejects.toThrow('bad payment_hash');
+      await expect(src.refs(3, bad), bad).rejects.toThrow('bad payment_hash');
+    }
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('HTTP: blob, refs 404 → null, network', async () => {

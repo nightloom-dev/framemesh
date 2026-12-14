@@ -5,7 +5,7 @@ import { createLiveSource, type SocketLike } from './source/live.ts';
 import { createReplaySource, fetchReplayIndex, indexOf } from './source/replay.ts';
 import type { JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { badRunMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -101,7 +101,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
         const loaded = queryRun ? null : await index;
         if (loaded && 'error' in loaded) throw new Error(`Replay index failed to load: ${loaded.error}`);
         const name = resolveRun(queryRun, indexOf(loaded));
-        if (!name) throw new Error('No recording selected: add ?run=<name> (letters, digits, - and _, up to 64) or publish /replay/index.json');
+        if (!name) throw new Error(queryRun ? badRunMessage(queryRun) : 'No recording selected: add ?run=<name> (letters, digits, - and _, up to 64 characters) or publish /replay/index.json');
         if (cancelled) return;
         setRun(name);
         const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed, index });

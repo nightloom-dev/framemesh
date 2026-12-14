@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
+import { badRunMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
 
 describe('session-logic', () => {
   it('повтор /api/network: 5, 10, 20 с, потолок 30 с', () => {
@@ -25,6 +25,13 @@ describe('session-logic', () => {
   it('job восстанавливается из ?job', () => {
     expect(parseSessionQuery('?job=abc').jobId).toBe('abc');
     expect(parseSessionQuery('?job=').jobId).toBeNull();
+  });
+  it('?job= не по JOB_ID_RE -> джоб не выбран (иначе `..` уводит запросы из /api/jobs/)', () => {
+    for (const bad of ['..', 'a%2Fb', 'a/b', 'a b', 'x'.repeat(65)]) expect(parseSessionQuery(`?job=${bad}`).jobId, bad).toBeNull();
+    expect(parseSessionQuery('?job=job-fake_1').jobId).toBe('job-fake_1');
+  });
+  it('текст для негодного ?run=: имя в кавычках, правило и предел', () => {
+    expect(badRunMessage('..')).toBe('Invalid recording name "..": use letters, digits, - and _ (up to 64 characters)');
   });
   it('run: ?run важнее default из index.json', () => {
     expect(resolveRun('mine', { default: 'synthetic' })).toBe('mine');
