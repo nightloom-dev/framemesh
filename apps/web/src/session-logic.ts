@@ -10,6 +10,9 @@ export interface SessionQuery {
   speed: number;
 }
 
+/** Пауза перед повтором /api/network после попытки n (с 0): 5, 10, 20 с, потолок 30 с. */
+export const networkRetryMs = (attempt: number) => Math.min(5000 * 2 ** attempt, 30000);
+
 export function parseSessionQuery(search: string): SessionQuery {
   const q = new URLSearchParams(search);
   const n = Number(q.get('speed') || 1);
