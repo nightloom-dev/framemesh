@@ -44,9 +44,9 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
   return out;
 }
 
-// ADR-0009: только то, что оставляет честный воркер (stripPng); остальное (eXIf, pHYs, APNG, gAMA...) браузер
-// или ffmpeg показал бы иначе, чем проверка
-const CHUNKS = new Set('IHDR PLTE tRNS IDAT IEND'.split(' '));
+// ADR-0009: только IHDR IDAT IEND — их пишет Blender и оставляет stripPng. Всё прочее (eXIf, pHYs, APNG, gAMA...)
+// браузер или ffmpeg показал бы иначе, чем проверка; PLTE не читаем, tRNS Chromium применяет и к цвету 0/2.
+const CHUNKS = new Set('IHDR IDAT IEND'.split(' '));
 
 export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
@@ -89,6 +89,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   const ch = CHANNELS[color!];
   if (!ch) throw new Error(`png: цвет ${color} не поддержан`);
   if (depth !== 8 && depth !== 16) throw new Error(`png: глубина ${depth} не поддержана`);
+  if (ihdr[10] !== 0 || ihdr[11] !== 0) throw new Error('png: метод сжатия/фильтра не 0');
   if (interlace !== 0) throw new Error('png: interlace не поддержан');
   if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: размер ${width}x${height}`);
   if (width * height > maxPixels) throw new Error(`png: ${width}x${height} больше лимита ${maxPixels} пикселей`);
@@ -136,6 +137,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     const s = n * bpp;
     const o = n * 4;
     const r = rows[s]!;
+    if ((ch === 2 || ch === 4) && !Array.from({ length: step }, (_, j) => rows[s + (ch - 1) * step + j]).every((v) => v === 255)) throw new Error('png: прозрачность не принимается');
     const gy = ch < 3; // серый (0/4): G и B = первый канал
     data[o] = r;
     data[o + 1] = gy ? r : rows[s + step]!;

@@ -29,7 +29,7 @@ describe('векторы AC-2 на кадрах демо-сцен', () => {
       });
       console.log(`${v.name}: ${r.verdict} ssim=${r.ssim?.toFixed(4) ?? '—'} tile_score=${r.tile_score?.toFixed(4) ?? '—'} laplace_ratio=${r.laplace_ratio?.toFixed(4) ?? '—'}`);
       expect(r.verdict).toBe(v.expect);
-      // метрики до правки 920.55 (альфа в яркости не должна сдвинуть их ни на разряд)
+      // метрики до правки 920.55 (правка 920.55 не должна сдвинуть их ни на разряд)
       if (v.name === 'neon-fiber-crystal honest') expect([r.ssim, r.tile_score, r.laplace_ratio]).toEqual([0.8804351176874577, 0.9989146250460142, 0.9982736725923143]);
       if (v.expect === 'TILE_FAIL' && v.name.includes('upscale-x3')) expect(r.ssim).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.ssim_min); // апскейл ×3 проходит уровень 1 и падает на тайле
     });
