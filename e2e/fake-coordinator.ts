@@ -3,7 +3,7 @@
 // стенда идут с E2E_BASE_URL.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { Hex, JobEvent, ReplayManifest } from '@framemesh/protocol';
 
 export const RUN_DIR = join(import.meta.dirname, '../apps/web/public/replay/synthetic');
@@ -75,4 +75,11 @@ export async function fakeCoordinator(page: Page, opts: FakeOptions = {}): Promi
     tick();
   });
   return { manifest, sent, refsRequests };
+}
+
+/** Ждёт конца джоба (job_state done) и того, что все кадры проверены. */
+export async function waitJobDone(page: Page, timeout = 90_000) {
+  await expect(page.getByTestId('job-status')).toHaveText('done', { timeout });
+  const progress = page.getByTestId('job-progress');
+  await expect(progress).toHaveAttribute('data-done', (await progress.getAttribute('data-total'))!, { timeout: 30_000 });
 }

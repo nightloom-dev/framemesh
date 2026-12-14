@@ -1,6 +1,6 @@
 // AC-28: ноль ошибок в Console (SPEC §9.3). Часть Replay; живой флоу AC-23 проверяется против стенда.
 import { test, expect } from '@playwright/test';
-import { HAS_RECORDING } from './fake-coordinator.ts';
+import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
 
 test('Replay, Inspector и /guide — без ошибок в Console', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
@@ -11,9 +11,7 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
   });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('/?mode=replay&speed=20');
-  const progress = page.getByTestId('job-progress');
-  await expect(progress).toHaveAttribute('data-total', /^[1-9]\d*$/, { timeout: 30_000 });
-  await expect(progress).toHaveAttribute('data-done', (await progress.getAttribute('data-total'))!, { timeout: 90_000 });
+  await waitJobDone(page);
   await page.getByTestId('frame-0').click();
   await expect(page.getByTestId('inspector-sha-match')).toBeVisible();
   await page.goto('/guide');
