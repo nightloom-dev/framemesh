@@ -4,9 +4,10 @@ import { assertNetworkInfo } from '@framemesh/fnn';
 import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
 import { DEFAULT_FFMPEG_TIMEOUT_MS, DEFAULT_MP4_MAX_BYTES, DEFAULT_OUTPUT_MAX_BYTES, MAX_OUTPUT_MAX_BYTES } from './output.ts';
 import { DEFAULT_CKB_RPC_URL, SHANNONS_PER_CKB } from './l1/client.ts';
+import { WORKER_IDS } from '@framemesh/protocol';
 import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 
-export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
+export { WORKER_IDS };
 /** A shorter token is a start error: tokens are the only thing between the internet and the payment path. */
 export const MIN_TOKEN_CHARS = 16;
 

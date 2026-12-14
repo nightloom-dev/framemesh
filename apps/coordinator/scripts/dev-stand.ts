@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { createFnn, EXPLORER_TX_URL, PUDGE_CHAIN_HASH } from '@framemesh/fnn';
 import { FakeFnn, serveFnn } from '@framemesh/fnn/fixtures';
 import type { Fnn } from '@framemesh/fnn';
-import type { Hex, NetworkInfo, NodeRole, WorkerId } from '@framemesh/protocol';
+import { WORKER_IDS } from '@framemesh/protocol';
+import type { Hex, NetworkInfo, NodeRole } from '@framemesh/protocol';
 
 // Local stand on 127.0.0.1, no docker: a fake Fiber network served as five JSON-RPC nodes (default, no coins), the real
 // coordinator (src/main.ts), real worker processes (apps/worker/src/main.ts, real Blender) and, optionally, the
@@ -17,7 +18,7 @@ import type { Hex, NetworkInfo, NodeRole, WorkerId } from '@framemesh/protocol';
 // and needs NETWORK_JSON (written by `npm run setup-channels`); every node must be on Pudge before anything starts.
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
-const WORKERS: WorkerId[] = ['w1', 'w2', 'w3'];
+const WORKERS = WORKER_IDS;
 const ROLES: NodeRole[] = ['artist', 'hub', ...WORKERS];
 /** ports this machine uses for other things: never handed out */
 export const RESERVED_PORTS = new Set([80, 443, 3000, 3306, 5432, 5678, 5679, 8080, 8443, 8787, 9090, 9093, 18227, 18327, 18427, 18527, 18627, 55432, 56379]);

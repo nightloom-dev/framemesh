@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { DEMO_SCENES, bytesToHex, encodeAad, invoiceDescription } from '@framemesh/protocol';
+import { DEMO_SCENES, JOB_ID_RE, ROGUE_MODES, bytesToHex, encodeAad, invoiceDescription } from '@framemesh/protocol';
 import type { AssignMessage, Hex, RogueMode, Shannons, WorkerId, WorkerMessage } from '@framemesh/protocol';
 import * as fnnPackage from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
@@ -34,13 +34,12 @@ export interface Worker {
 
 interface Run { job_id: string; k: number; ac: AbortController }
 
-const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const ROGUE: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
+const ROGUE: readonly unknown[] = [...ROGUE_MODES, null];
 
 /** `null`: not even answerable (no usable job id and frame index). `error`: answer with frame_error, render nothing. */
 function parseAssign(m: Record<string, unknown>): { a: AssignMessage; price?: Shannons; error?: string } | null {
   const { job_id, k, seed_k, spp, res, scene, price } = m;
-  if (typeof job_id !== 'string' || !JOB_ID.test(job_id) || !inRange(k, 0, Number.MAX_SAFE_INTEGER)) return null;
+  if (typeof job_id !== 'string' || !JOB_ID_RE.test(job_id) || !inRange(k, 0, Number.MAX_SAFE_INTEGER)) return null;
   const a = m as unknown as AssignMessage;
   const bad = (what: string) => ({ a, error: `bad assign: ${what}` });
   if (typeof scene !== 'string' || (scene !== 'upload' && !DEMO_SCENES.some((s) => s.scene_id === scene))) return bad('scene');
