@@ -44,6 +44,15 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, ARTIST_MIN_BALANCE_SHANNONS: '7', HUB_WORKER_MIN_BALANCE_SHANNONS: '9' }, read)).toMatchObject({ artistMinBalance: 7, hubWorkerMinBalance: 9 });
     expect(loadConfig({ ...env, COORDINATOR_PORT: '0', SSIM_MIN: '0.8' }, read)).toMatchObject({ port: 0, thresholds: { ssim_min: 0.8 } });
   });
+  it('upload and limit variables: defaults, values, and errors that name the variable', () => {
+    expect(loadConfig(env, read)).toMatchObject({ jobRatePerMin: 10, maxQueuedJobs: 16, trustProxy: false });
+    expect(loadConfig(env, read).uploadDir).toBeUndefined();
+    expect(loadConfig({ ...env, UPLOAD_DIR: '/up', JOB_RATE_PER_MIN: '3', MAX_QUEUED_JOBS: '5', TRUST_PROXY: '1' }, read)).toMatchObject({ uploadDir: '/up', jobRatePerMin: 3, maxQueuedJobs: 5, trustProxy: true });
+    for (const bad of [{ UPLOAD_DIR: 'up' }, { JOB_RATE_PER_MIN: '0' }, { MAX_QUEUED_JOBS: 'x' }, { TRUST_PROXY: 'yes' }]) {
+      expect(() => loadConfig({ ...env, ...bad }, read)).toThrow(new RegExp(Object.keys(bad)[0]!));
+    }
+  });
+
   it('REPLAY_DIR: unset or empty = recording off, an absolute path is kept', () => {
     expect(loadConfig(env, read).replayDir).toBeUndefined();
     expect(loadConfig({ ...env, REPLAY_DIR: '  ' }, read).replayDir).toBeUndefined();
