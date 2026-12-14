@@ -50,12 +50,18 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   let ihdr: Uint8Array | null = null;
   let iend = false;
   const idat: Uint8Array[] = [];
-  for (let p = 8; p + 8 <= png.length && !iend; ) {
+  for (let p = 8, first = true; p < png.length; first = false) {
+    if (iend) throw new Error('png: данные после IEND');
+    if (p + 8 > png.length) throw new Error('png: чанк обрезан');
     const len = dv.getUint32(p);
     const type = String.fromCharCode(png[p + 4]!, png[p + 5]!, png[p + 6]!, png[p + 7]!);
     if (p + 12 + len > png.length) throw new Error(`png: чанк ${type} обрезан`);
     const body = png.subarray(p + 8, p + 8 + len);
-    if (type === 'IHDR') ihdr = body;
+    if (first && type !== 'IHDR') throw new Error(`png: первый чанк ${type}, а не IHDR`);
+    if (type === 'IHDR') {
+      if (ihdr) throw new Error('png: второй IHDR');
+      ihdr = body;
+    }
     else if (type === 'IDAT') idat.push(body);
     else if (type === 'IEND') iend = true;
     p += 12 + len;
