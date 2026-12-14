@@ -5,7 +5,8 @@ import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/pro
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DEMO_SCENES, MAX_FRAME_PIXELS } from '@framemesh/protocol';
+import { DEMO_SCENES } from '@framemesh/protocol';
+import { MAX_SEED, inRange, validRes } from './limits.ts';
 import { stripPng } from './png.ts';
 import type { Renderer, RenderRequest } from './renderer.ts';
 
@@ -16,7 +17,6 @@ const THREADS = 2;
 const TIMEOUT_MS = 60_000;
 /** SPEC 8.3: an uploaded .blend is at most 25 MB. */
 export const MAX_SCENE_BYTES = 25 * 1024 * 1024;
-const MAX_SEED = 0x7fffffff; // Cycles seed is a signed 32-bit int
 const MAX_SPP = 65536;
 
 export interface BlenderArgsInput {
@@ -29,17 +29,12 @@ export interface BlenderArgsInput {
   res: { width: number; height: number };
 }
 
-const isInt = (n: unknown, min: number, max: number): n is number =>
-  typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
-
 /** Checks the numbers that end up in the Python expression; they are never interpolated unchecked. */
 function checkNumbers({ k, seed, spp, res }: Pick<BlenderArgsInput, 'k' | 'seed' | 'spp' | 'res'>): void {
-  if (!isInt(k, 0, 1_000_000)) throw new Error('bad frame number');
-  if (!isInt(seed, 0, MAX_SEED)) throw new Error('bad seed');
-  if (!isInt(spp, 1, MAX_SPP)) throw new Error('bad sample count');
-  if (!isInt(res.width, 1, MAX_FRAME_PIXELS) || !isInt(res.height, 1, MAX_FRAME_PIXELS) || res.width * res.height > MAX_FRAME_PIXELS) {
-    throw new Error('bad resolution');
-  }
+  if (!inRange(k, 0, 1_000_000)) throw new Error('bad frame number');
+  if (!inRange(seed, 0, MAX_SEED)) throw new Error('bad seed');
+  if (!inRange(spp, 1, MAX_SPP)) throw new Error('bad sample count');
+  if (!validRes(res)) throw new Error('bad resolution');
 }
 
 /** The Blender command line (SPEC 8.1). Settings go before `-f`: arguments apply in order. Pure; no shell. */
