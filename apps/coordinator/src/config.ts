@@ -1,15 +1,26 @@
 import { readFileSync } from 'node:fs';
-import { DEFAULT_THRESHOLDS } from '@framemesh/protocol';
-import type { Hex, NetworkInfo, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
+import { assertNetworkInfo } from '@framemesh/fnn';
+import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
+import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 
 export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
 /** A shorter token is a start error: tokens are the only thing between the internet and the payment path. */
 export const MIN_TOKEN_CHARS = 16;
 
+/** every node the coordinator reads (health, network, balances); the payment agent uses the artist's */
+export const NODE_ROLES: readonly NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
+
 export interface Config {
   host: string;
   port: number;
-  artistRpc: string;
+  rpc: Record<NodeRole, string>;
+  /** the parsed network file (a setup-time snapshot: only ids, roles, funding and fees are current) */
+  network: NetworkInfo;
+  /** spendable balance of the artist in artist-to-hub below which health fails */
+  artistMinBalance: Shannons;
+  /** the hub's balance in each hub-to-worker channel below which health fails */
+  hubWorkerMinBalance: Shannons;
+  blenderBin: string;
   price: Shannons;
   maxFeeShannons: Shannons;
   tokens: Record<WorkerId, string>;
@@ -40,8 +51,14 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     return n > 0 && n <= 1 ? n : fail(name, 'must be a number above 0 and at most 1');
   };
 
-  const url = need('FNN_ARTIST_RPC');
-  if (!/^https?:\/\/[^\s/]+/.test(url)) fail('FNN_ARTIST_RPC', 'must be an http(s) URL');
+  const rpc = Object.fromEntries(
+    NODE_ROLES.map((r) => {
+      const name = `FNN_${r.toUpperCase()}_RPC`;
+      const url = need(name);
+      if (!/^https?:\/\/[^\s/]+/.test(url)) fail(name, 'must be an http(s) URL');
+      return [r, url];
+    }),
+  ) as Record<NodeRole, string>;
 
   const list = need('WORKER_TOKENS').split(',').map((t) => t.trim());
   if (list.length !== WORKER_IDS.length) fail('WORKER_TOKENS', 'must hold exactly three tokens (w1, w2, w3, in this order)');
@@ -58,6 +75,11 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   } catch {
     return fail('NETWORK_JSON', 'must name a readable JSON file');
   }
+  try {
+    assertNetworkInfo(network);
+  } catch {
+    fail('NETWORK_JSON', 'must hold a valid network description');
+  }
   const workerNodes = Object.fromEntries(
     WORKER_IDS.map((w) => {
       const id = network?.nodes?.find((n) => n?.role === w)?.node_id;
@@ -65,11 +87,22 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     }),
   ) as Record<WorkerId, Hex>;
 
+  const price = int('PRICE_PER_FRAME_SHANNONS', need('PRICE_PER_FRAME_SHANNONS'), 1, Number.MAX_SAFE_INTEGER);
+  const minBalance = (name: string, dflt: number) => {
+    const raw = get(name);
+    return raw === undefined ? dflt : int(name, raw, 1, Number.MAX_SAFE_INTEGER);
+  };
+
   return {
     host: get('COORDINATOR_HOST') ?? '0.0.0.0',
     port: int('COORDINATOR_PORT', get('COORDINATOR_PORT') ?? '8080', 0, 65535),
-    artistRpc: url,
-    price: int('PRICE_PER_FRAME_SHANNONS', need('PRICE_PER_FRAME_SHANNONS'), 1, Number.MAX_SAFE_INTEGER),
+    rpc,
+    network,
+    // defaults: the artist can pay a whole default job, the hub can pay a worker's next frame
+    artistMinBalance: minBalance('ARTIST_MIN_BALANCE_SHANNONS', price * DEFAULT_JOB_FRAMES),
+    hubWorkerMinBalance: minBalance('HUB_WORKER_MIN_BALANCE_SHANNONS', price),
+    blenderBin: get('BLENDER_BIN') ?? '/opt/blender/blender',
+    price,
     maxFeeShannons: int('MAX_FEE_SHANNONS', need('MAX_FEE_SHANNONS'), 1, Number.MAX_SAFE_INTEGER),
     tokens,
     workerNodes,

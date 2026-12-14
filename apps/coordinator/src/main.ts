@@ -1,7 +1,10 @@
 import { createFnn } from '@framemesh/fnn';
+import type { Fnn } from '@framemesh/fnn';
+import type { NodeRole } from '@framemesh/protocol';
 import type { FrameRefs } from '@framemesh/protocol';
 import { createFrameBlobs } from './blobs.ts';
-import { loadConfig } from './config.ts';
+import { loadConfig, NODE_ROLES } from './config.ts';
+import { isExecutable, NODE_TIMEOUT_MS } from './network.ts';
 import { createPaymentAgent } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
 import { createApiServer } from './server.ts';
@@ -33,7 +36,7 @@ export async function start(env: Record<string, string | undefined> = process.en
   log('WARNING: references are not configured: no frame will be assigned or paid until the references task lands');
   const blobs = createFrameBlobs();
   const agent = createPaymentAgent({
-    fnn: createFnn(cfg.artistRpc),
+    fnn: createFnn(cfg.rpc.artist),
     workerNodes: cfg.workerNodes,
     blobs,
     refs: placeholderReferences,
@@ -42,7 +45,16 @@ export async function start(env: Record<string, string | undefined> = process.en
     thresholds: cfg.thresholds,
     log: (m) => log(m),
   });
+  // separate clients with a short timeout: a slow node must not hold a health or network answer for the default 10 s
+  const nodes = Object.fromEntries(NODE_ROLES.map((r) => [r, createFnn(cfg.rpc[r], { timeout_ms: NODE_TIMEOUT_MS })])) as Record<NodeRole, Fnn>;
   const server = createApiServer({
+    fiber: {
+      nodes,
+      network: cfg.network,
+      artistMinBalance: cfg.artistMinBalance,
+      hubWorkerMinBalance: cfg.hubWorkerMinBalance,
+      blenderOk: () => isExecutable(cfg.blenderBin),
+    },
     payments: agent,
     references: placeholderReferences,
     refs: placeholderReferences,

@@ -26,8 +26,10 @@ PUT: токен воркера `Authorization: Bearer` (нет или невер
 
 ## Окружение
 
-`FNN_ARTIST_RPC`, `WORKER_TOKENS` (ровно три, по порядку w1..w3, ≥ 16 печатных знаков, разные), `NETWORK_JSON`, `PRICE_PER_FRAME_SHANNONS`, `MAX_FEE_SHANNONS`, `COORDINATOR_HOST` (0.0.0.0), `COORDINATOR_PORT` (8080), `SSIM_MIN`, `TILE_SSIM_MIN`, `LAPLACE_RATIO_MIN`. Ошибка называет переменную, но не значение.
+`FNN_*_RPC` (все пять нод), `WORKER_TOKENS` (ровно три, по порядку w1..w3, ≥ 16 печатных знаков, разные), `NETWORK_JSON`, `PRICE_PER_FRAME_SHANNONS`, `MAX_FEE_SHANNONS`, `COORDINATOR_HOST` (0.0.0.0), `COORDINATOR_PORT` (8080), `SSIM_MIN`, `TILE_SSIM_MIN`, `LAPLACE_RATIO_MIN`. Ошибка называет переменную, но не значение.
 
 ## Не сделано
 
-Rate limit по IP (§6.4), `/api/demo/rogue`, health, network, anchor, output, загрузка сцены, replay, метрики.
+`/api/network`, `/api/health` и события `balances` — в [coordinator-network.md](coordinator-network.md).
+
+Rate limit по IP (§6.4), `/api/demo/rogue`, anchor, output, загрузка сцены, replay, метрики.
