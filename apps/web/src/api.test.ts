@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createJob, explorerTxUrl, MAX_BLEND_BYTES, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
+import { createJob, getJson, HttpError, explorerTxUrl, MAX_BLEND_BYTES, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
 
 const ok = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const stub = (f: unknown) => vi.stubGlobal('fetch', f);
@@ -50,5 +50,20 @@ describe('explorerTxUrl', () => {
   it('non-hex tx (incl. $&) -> null', () => {
     expect(explorerTxUrl('https://e/{tx}', '0x$&')).toBeNull();
     expect(explorerTxUrl('https://e/{tx}', 'zz')).toBeNull();
+  });
+});
+
+describe('getJson / HttpError', () => {
+  it('GET без тела, 4xx -> ApiError.error со статусом, 429 и сеть — читаемый текст', async () => {
+    const f = vi.fn().mockResolvedValue(ok({ job_id: 'j' }));
+    stub(f);
+    expect(await getJson('/api/jobs/j')).toEqual({ job_id: 'j' });
+    expect(f).toHaveBeenCalledWith('/api/jobs/j', { method: 'GET' });
+    stub(vi.fn().mockResolvedValue(ok({ error: 'job not found' }, 404)));
+    await expect(getJson('/x')).rejects.toMatchObject({ message: 'job not found', status: 404 });
+    stub(vi.fn().mockResolvedValue(ok({}, 429)));
+    await expect(getJson('/x')).rejects.toBeInstanceOf(HttpError);
+    stub(vi.fn().mockRejectedValue(new TypeError('x')));
+    await expect(getJson('/x')).rejects.toThrow(/Cannot reach/);
   });
 });

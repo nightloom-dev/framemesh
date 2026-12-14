@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, formatMetric, formatMs, shortHex } from './format.ts';
+import { formatCkb, formatMetric, formatMs, formatPaid, shortHex, workerLabel } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -23,3 +23,11 @@ test('formatMs: дробные мс округляются', () => {
   expect(formatMs(11.734918000000022)).toBe('12');
   expect(formatMs(2335)).toBe('2335');
 });
+
+test('formatPaid: цена + комиссия; нет цены — прочерк', () => {
+  expect(formatPaid(15_000_000, 250_000)).toBe('0.1525');
+  expect(formatPaid(15_000_000, undefined)).toBe('0.15');
+  expect(formatPaid(null, 250_000)).toBe('-');
+});
+
+test('workerLabel', () => expect(workerLabel('w2')).toBe('W2'));
