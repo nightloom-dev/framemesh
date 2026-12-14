@@ -37,6 +37,7 @@ import type { NetworkReaderOptions } from './network.ts';
 import { canPayPrice, MAX_INVOICE_CHARS } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
 import type { RefsJob } from './refs.ts';
+import { RESPONSE_IDLE_MS } from './output.ts';
 import { MAX_UPLOAD_FRAMES, parseUpload, UploadError } from './upload.ts';
 import type { ParsedUpload, UploadStore } from './upload.ts';
 import type { Output } from './output.ts';
@@ -481,6 +482,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
           const a = attemptOf(id, k, hashParam(query));
           const blob = a && o.blobs.read(id, k, a.payment_hash);
           if (!blob) return refuse(404, 'not found');
+          res.setTimeout(RESPONSE_IDLE_MS, () => res.destroy());
           send(res, 200, blob, 'application/octet-stream');
         },
       },

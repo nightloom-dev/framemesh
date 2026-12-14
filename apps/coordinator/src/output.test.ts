@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,14 +32,18 @@ const png = (k: number, n = 50) => {
   out.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], n - 12);
   return out;
 };
-const tmpEntries = () => readdirSync(tmpdir()).filter((f) => f.startsWith('framemesh-mp4-'));
+/** each setup() gets its own temp root: leftovers are looked for only there, never in the shared temp directory */
+let tmpRoot = '';
+const tmpEntries = () => readdirSync(tmpRoot);
 
 const jobs = new Map<string, { status: JobStatus; frames: number }>();
 afterEach(() => jobs.clear());
 
 function setup(status: JobStatus = 'done', frames = 3, o: Partial<OutputOptions> = {}) {
   jobs.set('jobA', { status, frames });
-  const out = createOutput({ job: (id) => jobs.get(id), ...o });
+  tmpRoot = mkdtempSync(join(tmpdir(), 'output-root-'));
+  dirs.push(tmpRoot);
+  const out = createOutput({ job: (id) => jobs.get(id), tmpDir: tmpRoot, ...o });
   const server = createServer((req, res) => {
     const m = /^\/(\w+)\.(zip|mp4)$/.exec(req.url ?? '') as RegExpExecArray;
     void out.serve(m[1]!, m[2] as 'zip' | 'mp4', req, res);
@@ -215,7 +220,6 @@ describe('output.mp4', () => {
   });
 
   it('runs the binary without a shell, feeds it the frames in order, serves its output, caches it and leaves nothing in the temp dir', async () => {
-    const before = tmpEntries();
     const log = mkdtempSync(join(tmpdir(), 'fake-ffmpeg-'));
     dirs.push(log);
     const bin = fakeBin(`echo "$@" > ${log}/args; for a; do last="$a"; done; cat > ${log}/in; printf FAKEMP4 > "$last"; echo run >> ${log}/runs`);
@@ -227,21 +231,19 @@ describe('output.mp4', () => {
     expect(await r.text()).toBe('FAKEMP4');
     expect(readFileSync(`${log}/in`).equals(Buffer.concat([Buffer.from(png(0)), Buffer.from(png(1))]))).toBe(true);
     expect(readFileSync(`${log}/args`, 'utf8')).toContain('-nostdin');
-    expect(tmpEntries()).toEqual(before);
+    expect(tmpEntries()).toEqual([]);
     expect(await (await fetch(`${url}/jobA.mp4`)).text()).toBe('FAKEMP4');
     expect(readFileSync(`${log}/runs`, 'utf8')).toBe('run\n'); // second answer from the cache
   });
 
   it('a failing binary is 502 and leaves nothing behind', async () => {
-    const before = tmpEntries();
     const { out, url } = await setup('done', 1, { ffmpegBin: fakeBin('cat > /dev/null; echo boom >&2; exit 3') });
     await fill(out, [0]);
     expect((await fetch(`${url}/jobA.mp4`)).status).toBe(502);
-    expect(tmpEntries()).toEqual(before);
+    expect(tmpEntries()).toEqual([]);
   });
 
   it('the time limit kills a child that does not finish (fake timers)', async () => {
-    const before = tmpEntries();
     const marker = mkdtempSync(join(tmpdir(), 'fake-ffmpeg-'));
     dirs.push(marker);
     const { out, url } = await setup('done', 1, { ffmpegBin: fakeBin(`touch ${marker}/started; cat > /dev/null; exec sleep 30`), ffmpegTimeoutMs: 5000 });
@@ -249,11 +251,11 @@ describe('output.mp4', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const p = fetch(`${url}/jobA.mp4`);
     // the child has started, so the limit timer exists: only now the clock moves
-    for (let i = 0; i < 2000 && !existsSync(`${marker}/started`); i++) await new Promise((r) => setImmediate(r));
+    for (const end = Date.now() + 10_000; Date.now() < end && !existsSync(`${marker}/started`); ) await new Promise((r) => setImmediate(r));
     expect(existsSync(`${marker}/started`)).toBe(true);
     await vi.advanceTimersByTimeAsync(5001);
     expect((await p).status).toBe(504);
-    expect(tmpEntries()).toEqual(before);
+    expect(tmpEntries()).toEqual([]);
   });
 
   it('the size limit: a result over the cap is refused (413)', async () => {
@@ -330,10 +332,85 @@ describe('output.mp4', () => {
   });
 });
 
+describe('output.mp4 and changing frames, memory and readers', () => {
+  const fresh = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-ffmpeg-'));
+    dirs.push(dir);
+    return dir;
+  };
+  /** the "mp4" is the number of input bytes: it shows how many frames the run was fed */
+  const counting = (dir: string, nap = '') => fakeBin(`echo run >> ${dir}/runs; for a; do last="$a"; done; cat > ${dir}/in; ${nap} wc -c < ${dir}/in > "$last"; touch ${dir}/started`);
+  const runs = (dir: string) => readFileSync(`${dir}/runs`, 'utf8').split('\n').filter(Boolean).length;
+
+  it('a frame stored after the mp4 was cached drops the cache: the next mp4 has all frames', async () => {
+    const dir = fresh();
+    const { out, url } = await setup('cancelled', 2, { ffmpegBin: counting(dir) });
+    await fill(out, [0], 40);
+    expect(Number((await (await fetch(`${url}/jobA.mp4`)).text()).trim())).toBe(40);
+    await fill(out, [1], 40); // a PASS that arrives after cancel
+    expect(Number((await (await fetch(`${url}/jobA.mp4`)).text()).trim())).toBe(80);
+    expect(Number((await (await fetch(`${url}/jobA.mp4`)).text()).trim())).toBe(80);
+    expect(runs(dir)).toBe(2);
+  });
+
+  it('an assembly that was running when a frame arrived is not cached as current', async () => {
+    const dir = fresh();
+    const { out, url } = await setup('cancelled', 2, { ffmpegBin: counting(dir, 'sleep 0.3;') });
+    await fill(out, [0], 40);
+    const first = fetch(`${url}/jobA.mp4`);
+    for (const end = Date.now() + 5000; Date.now() < end && !existsSync(`${dir}/runs`); ) await new Promise((r) => setTimeout(r, 10));
+    await fill(out, [1], 40);
+    const second = fetch(`${url}/jobA.mp4`); // does not join the run made for one frame
+    expect(Number((await (await first).text()).trim())).toBe(40); // built from one frame, answered to its own request
+    expect(Number((await (await second).text()).trim())).toBe(80);
+    expect(Number((await (await fetch(`${url}/jobA.mp4`)).text()).trim())).toBe(80);
+    expect(runs(dir)).toBe(2);
+  });
+
+  it('an mp4 that cannot fit the cap is refused with 413 and ffmpeg is not run again', async () => {
+    const dir = fresh();
+    const { out, url } = await setup('done', 1, { ffmpegBin: counting(dir), maxBytes: 51 });
+    await fill(out, [0], 50);
+    for (let i = 0; i < 5; i++) expect((await fetch(`${url}/jobA.mp4`)).status).toBe(413);
+    expect(runs(dir)).toBe(1);
+    expect((await fetch(`${url}/jobA.zip`)).status).toBe(200);
+  });
+
+  it('forget during an assembly answers the waiting request 404', async () => {
+    const dir = fresh();
+    const { out, url } = await setup('done', 1, { ffmpegBin: fakeBin(`touch ${dir}/started; cat > /dev/null; exec sleep 30`) });
+    await fill(out, [0]);
+    const p = fetch(`${url}/jobA.mp4`);
+    for (const end = Date.now() + 5000; Date.now() < end && !existsSync(`${dir}/started`); ) await new Promise((r) => setTimeout(r, 10));
+    out.forget('jobA');
+    expect((await p).status).toBe(404);
+  });
+
+  it('a reader that stops reading is cut after the idle time, for the zip and the mp4', async () => {
+    for (const kind of ['zip', 'mp4'] as const) {
+      const { out } = await setup('done', 4, { maxBytes: 100_000_000, idleMs: 200, ffmpegBin: fakeBin(`for a; do last="$a"; done; cat > /dev/null; head -c 30000000 /dev/zero > "$last"`), mp4MaxBytes: 40_000_000 });
+      await fill(out, [0, 1, 2, 3], 10_000_000);
+      let closed = false;
+      const server = createServer((req, res) => {
+        res.on('close', () => (closed = true));
+        void out.serve('jobA', kind, req, res);
+      });
+      servers.push(server);
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+      const sock = connect((server.address() as { port: number }).port, '127.0.0.1', () => {
+        sock.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+        sock.pause();
+      });
+      sock.on('error', () => {});
+      await vi.waitFor(() => expect(closed).toBe(true), { timeout: 8000, interval: 50 });
+      sock.destroy();
+    }
+  });
+});
+
 describe.skipIf(!process.env.FFMPEG_BIN)('live ffmpeg', () => {
   it('assembles a real mp4 from small PNG frames', async () => {
     const mk = mkPng;
-    const before = tmpEntries();
     const { out, url } = await setup('done', 3, { ffmpegBin: process.env.FFMPEG_BIN });
     const inner: Payments = { check: async () => ({ ok: false }), pay: async () => ({ ok: false, reason: 'x' }), verify: async (a) => ({ verdict: 'PASS', ssim: 1, tile_score: 1, laplace_ratio: 1, verify_ms: 1, png: new Uint8Array(Buffer.concat([mk(63, 41, 60 * a.k + 40), mk(63, 41, 250)])) }) };
     for (let k = 0; k < 3; k++) await out.wrap(inner).verify({ job_id: 'jobA', k } as never, '0x00' as never);
@@ -348,6 +425,6 @@ describe.skipIf(!process.env.FFMPEG_BIN)('live ffmpeg', () => {
     const probe = join(process.env.FFMPEG_BIN!, '..', 'ffprobe');
     const info = execFileSync(probe, ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'csv=p=0', f]).toString().trim();
     expect(info).toBe('64,42,3');
-    expect(tmpEntries()).toEqual(before);
+    expect(tmpEntries()).toEqual([]);
   });
 });
