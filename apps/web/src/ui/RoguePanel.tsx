@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RogueMode } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
-import { activeMode, arm, postRogue, ROGUE_MODES, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
+import { activeMode, arm, isRogueUnavailable, postRogue, ROGUE_MODES, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
 export function RoguePanel() {
@@ -25,9 +25,8 @@ export function RoguePanel() {
       setArmed(arm(m, view.breakers));
       setErr(null);
     } catch (e) {
-      const text = e instanceof Error ? e.message : String(e);
-      setErr(text);
-      if (text === ROGUE_UNAVAILABLE) setUnavailable(true);
+      setErr(e instanceof Error ? e.message : String(e));
+      if (isRogueUnavailable(e)) setUnavailable(true);
     }
   }
 
@@ -42,7 +41,7 @@ export function RoguePanel() {
             data-testid={`rogue-${mode}`}
             aria-pressed={active === mode}
             disabled={replay || unavailable}
-            title={replay ? 'Unavailable in Replay: the recording is fixed' : `Make W2 misbehave: ${label}`}
+            title={replay ? 'Unavailable in Replay: the recording is fixed' : unavailable ? 'Not available on this stand' : `Make W2 misbehave: ${label}`}
             onClick={() => void pick(mode)}
           >
             {label}

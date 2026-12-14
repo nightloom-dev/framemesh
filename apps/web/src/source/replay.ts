@@ -55,7 +55,9 @@ export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): J
       };
     },
     async blob(_k, payment_hash) {
-      const res = await ok(await fetch(`${base}/blobs/${payment_hash}.bin`));
+      const res = await fetch(`${base}/blobs/${payment_hash}.bin`);
+      if (isHtml(res)) throw notFound();
+      await ok(res);
       return new Uint8Array(await res.arrayBuffer());
     },
     async refs(_k, payment_hash) {

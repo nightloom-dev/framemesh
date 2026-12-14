@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Verdict } from '@framemesh/protocol';
+import { workerLabel } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import type { Attempt } from '../state/job.ts';
 import { checkStore } from '../verify/store.ts';
@@ -55,7 +56,7 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
       <canvas ref={canvas} width={MOSAIC_W} height={MOSAIC_H} />
       <span className="label">
         <span>#{k}</span>
-        <span>{attempt.worker}</span>
+        <span>{workerLabel(attempt.worker)}</span>
       </span>
       {verdictMismatch(browser, attempt.verdict) && (
         <div className="verdict-mismatch" data-testid="verdict-mismatch">
@@ -67,7 +68,7 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
         const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
         return (
           <div key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
-            {p.worker}: {reason}
+            {workerLabel(p.worker)}: {reason}
           </div>
         );
       })}
@@ -83,14 +84,14 @@ export function Timeline() {
   const { view, totalFrames } = useJobSession();
   useFrameVerification();
   useCheckVersion(); // прогресс зависит от браузерных вердиктов
-  const { done, total: seen } = progress(view.frames, (h) => checkStore.get(h)?.result?.verdict);
+  const { done, failed, total: seen } = progress(view.frames, (h) => checkStore.get(h));
   const total = totalFrames ?? seen;
   const ks = Object.keys(view.frames).map(Number).sort((a, b) => a - b);
   return (
     <section className="panel area-timeline timeline" data-testid="timeline" data-status={view.status ?? ''}>
       <h2>Timeline</h2>
-      <p className="progress num" data-testid="job-progress" data-done={done} data-total={total}>
-        {done} / {total} frames verified
+      <p className="progress num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
+        {done} / {total} frames verified{failed > 0 && ` · ${failed} could not be verified`}
       </p>
       <div className="grid">
         {ks.map((k) => (

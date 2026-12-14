@@ -1,6 +1,6 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchAnchor, mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
+import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.anchorResponse.tx_hash, status } });
@@ -62,14 +62,5 @@ describe('anchor', () => {
     const f = vi.fn(async (url: string) => new Response('', { status: url.endsWith('.mp4') ? 200 : 404 }));
     vi.stubGlobal('fetch', f);
     expect(await replayOutputs('/replay/r')).toEqual({ mp4: true, zip: false });
-  });
-
-  it('fetchAnchor: anchor из JobInfo; нет anchor или ошибка — null', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(job('pending'))));
-    expect(await fetchAnchor('j1')).toEqual(job('pending').anchor);
-    vi.stubGlobal('fetch', vi.fn(async () => json({ job_id: 'j1' })));
-    expect(await fetchAnchor('j1')).toBeNull();
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"job not found"}', { status: 404 })));
-    expect(await fetchAnchor('j1')).toBeNull();
   });
 });

@@ -3,13 +3,12 @@ import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { paymentRows } from '../verify/logic.ts';
 import './payment-log.css';
-import { formatMetric as n, formatMs, formatPaid } from '../format.ts';
+import { formatMetric as n, formatMs, formatPaid, workerLabel } from '../format.ts';
 
 export function PaymentLog() {
   const { view, price } = useJobSession();
   useCheckVersion();
   const rows = paymentRows(view.frames, (h) => checkStore.get(h)?.result);
-  const fee = (r: (typeof rows)[number]) => view.frames[r.k]?.find((a) => r.key === `${r.k}:${a.payment_hash}`)?.fee;
   return (
     <section className="panel area-payment-log payment-log" data-testid="payment-log" data-status={view.status ?? ''}>
       <h2>Payments</h2>
@@ -21,9 +20,9 @@ export function PaymentLog() {
           {rows.map((r) => (
             <tr key={r.key} data-testid="payment-row" data-k={r.k} data-verdict={r.verdict ?? ''}>
               <td>{r.k}</td>
-              <td>{r.worker}</td>
+              <td>{workerLabel(r.worker)}</td>
               <td>{r.ckb}</td>
-              <td data-testid="paid">{formatPaid(price, fee(r))}</td>
+              <td data-testid="paid">{formatPaid(price, r.fee)}</td>
               <td>{r.payment_ms == null ? '-' : formatMs(r.payment_ms)}</td>
               <td className={r.verdict && r.verdict !== 'PASS' ? 'bad' : r.hashOk ? 'ok' : ''}>
                 {r.verdict && r.verdict !== 'PASS' ? r.verdict : r.hashOk ? 'SHA-256 OK' : '...'}

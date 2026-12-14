@@ -6,13 +6,13 @@ import { explorerTxUrl, postJson } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { progress } from '../verify/logic.ts';
-import { fetchAnchor, mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
+import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function JobOutput() {
-  const { mode, view, network, jobId, run } = useJobSession();
+  const { mode, view, network, jobId, run, anchor: savedAnchor } = useJobSession();
   const replay = mode === 'replay';
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
   const [files, setFiles] = useState({ mp4: !replay, zip: !replay });
@@ -29,22 +29,22 @@ export function JobOutput() {
     stopPoll.current = pollAnchor(id, (a) => setStatus(a.status), (e) => setErr(msg(e)));
   };
 
-  // смена джоба и размонтирование: стоп опроса, сброс anchor; после перезагрузки вкладки anchor берём с сервера
+  // смена джоба и размонтирование: стоп опроса, сброс anchor
   useEffect(() => {
     setTx(null);
     setStatus(null);
     setErr(null);
     setVideoFailed(false);
-    if (!replay && jobId) {
-      void fetchAnchor(jobId).then((a) => {
-        if (jobRef.current !== jobId || !a) return;
-        setTx(a.tx_hash);
-        setStatus(a.status);
-        if (a.status === 'pending') startPoll(jobId);
-      });
-    }
     return () => stopPoll.current();
   }, [jobId, replay]);
+
+  // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
+  useEffect(() => {
+    if (replay || !jobId || !savedAnchor) return;
+    setTx(savedAnchor.tx_hash);
+    setStatus(savedAnchor.status);
+    if (savedAnchor.status === 'pending') startPoll(jobId);
+  }, [savedAnchor, jobId, replay]);
 
   useEffect(() => {
     if (!replay) return setBase(jobId && `/api/jobs/${encodeURIComponent(jobId)}`);
@@ -58,7 +58,7 @@ export function JobOutput() {
   }, [replay, jobId, run]);
 
   useCheckVersion();
-  const passCount = progress(view.frames, (h) => checkStore.get(h)?.result?.verdict).done;
+  const passCount = progress(view.frames, (h) => checkStore.get(h)).done;
   const plan = replay ? (files.mp4 ? 'player' : 'unavailable') : mp4Plan(passCount, videoFailed);
   const showMp4 = plan === 'player' && (!replay || files.mp4);
   const noFrames = !replay && plan === 'none';

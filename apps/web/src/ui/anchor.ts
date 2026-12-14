@@ -8,10 +8,6 @@ export function mp4Plan(passCount: number, videoFailed: boolean): OutputPlan {
   return passCount === 0 ? 'none' : videoFailed ? 'unavailable' : 'player';
 }
 
-/** Anchor джоба с сервера (восстановление после перезагрузки вкладки); нет anchor или JobInfo — null. */
-export const fetchAnchor = (jobId: string): Promise<AnchorInfo | null> =>
-  getJson<JobInfo | null>(`/api/jobs/${encodeURIComponent(jobId)}`).then((i) => i?.anchor ?? null, () => null);
-
 /** Опрашивает GET /api/jobs/:id каждые intervalMs до anchor.status === 'committed'. Возвращает stop. */
 export function pollAnchor(
   jobId: string,

@@ -78,6 +78,12 @@ describe('replay', () => {
     await expect(s.network()).rejects.toThrow('Replay recording not found');
   });
 
+  it('blob с text/html (SPA-фолбэк) -> «Replay recording not found», не шифротекст', async () => {
+    const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    const s = createReplaySource({ base, fetch: fakeFetch({ [`${base}/blobs/${hash}.bin`]: html }) });
+    await expect(s.blob(3, hash)).rejects.toThrow('Replay recording not found');
+  });
+
   it('onError не вызывается после отписки', async () => {
     const onError = vi.fn();
     const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);

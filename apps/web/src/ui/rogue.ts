@@ -17,14 +17,10 @@ export const CB_REASON_TEXT: Record<CbReason, string> = {
   INVOICE_FAIL: 'Invalid Invoice',
 };
 
-/** POST /api/demo/rogue. 404 — coordinator выключил маршрут (ROGUE_ROUTE=0): ROGUE_UNAVAILABLE. */
-export async function postRogue(mode: RogueMode): Promise<void> {
-  try {
-    await postJson('/api/demo/rogue', { worker: ROGUE_WORKER, mode } satisfies RogueRequest);
-  } catch (e) {
-    throw e instanceof HttpError && e.status === 404 ? new Error(ROGUE_UNAVAILABLE) : e;
-  }
-}
+/** POST /api/demo/rogue. 404 (HttpError) — coordinator выключил маршрут (ROGUE_ROUTE=0): см. isRogueUnavailable. */
+export const postRogue = (mode: RogueMode) => postJson('/api/demo/rogue', { worker: ROGUE_WORKER, mode } satisfies RogueRequest);
+
+export const isRogueUnavailable = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 export interface Armed {
   mode: RogueMode;
