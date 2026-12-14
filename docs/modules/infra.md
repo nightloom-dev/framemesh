@@ -1,6 +1,6 @@
 # infra: compose-стенд
 
-Стенд целиком на одном сервере под Docker Compose: `infra/docker-compose.yml`. Здесь пять нод fnn, Caddy, coordinator, `worker-1..3` (образы `apps/*/Dockerfile`, контекст — корень репо) и одноразовый `channels`. Заглушка осталась одна: web. Порядок первого запуска — `infra/README.md`.
+Стенд целиком на одном сервере под Docker Compose: `infra/docker-compose.yml`. Здесь пять нод fnn, Caddy, coordinator, `worker-1..3`, web (образы `apps/*/Dockerfile`, контекст — корень репо) и одноразовый `channels`. Порядок первого запуска и замеры первой установки (14.12) — `infra/README.md`.
 
 ## Что лежит в infra/
 
@@ -63,9 +63,11 @@ cp .env.example .env && chmod 600 .env        # заполнить домен, �
 sudo install -d -m 0700 -o 10001 -g 10001 /srv/framemesh /srv/framemesh/fnn /srv/framemesh/fnn/{artist,hub,w1,w2,w3} /srv/framemesh/fnn/{artist,hub,w1,w2,w3}/ckb
 # положить ckb/key каждой ноды (см. выше), chown 10001:10001, chmod 600
 docker compose -f infra/docker-compose.yml --env-file .env config -q
-docker compose -f infra/docker-compose.yml --env-file .env up -d --build          # ноды и Caddy
+docker compose -f infra/docker-compose.yml --env-file .env build fnn-artist   # один сервис на образ
+docker compose -f infra/docker-compose.yml --env-file .env up -d   # ноды и Caddy
 docker compose -f infra/docker-compose.yml --env-file .env --profile setup run --rm channels  # каналы, пишет infra/net/network.json (ноды пополнены; адреса — `packages/fnn/scripts/funding-address.ts`, см. README)
-docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d --build   # coordinator, воркеры, web
+docker compose -f infra/docker-compose.yml --env-file .env --profile app build worker-1 web
+docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d   # coordinator, воркеры, web
 ```
 
 `install -d` создаёт недостающие родители владельцем root, поэтому каждый уровень назван явно; `/srv` должен существовать; для другого каталога данных перечислить все уровни ниже существующего.
@@ -84,9 +86,9 @@ docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d -
 
 Риск: эталонные рендеры загруженных сцен идут внутри контейнера coordinator, у которого есть выход в интернет и доступ к платёжному RPC ноды Artist; скрипты в `.blend` выключены `--disable-autoexec`, отдельный контейнер-песочница для рендеров - задача на потом.
 
-## Не проверено без запуска
+## Что проверено запуском
 
-Сборка образов, запуск Blender и Node при read-only корне, `FIBER_LISTENING_ADDR`, адрес из `funding-address.ts` на живой ноде, имена файлов в архиве fnn, `fnn-cli` при недоступной ноде, uid 10001 с бинарём `portable`; теги без digest. См. `infra/README.md`.
+Первая установка на сервере 14.12 (образы, read-only корень, адреса `funding-address.ts`, каналы, джобы 8 и 24 кадра): замеры и непроверенное — `infra/README.md`.
 
 ## Каналы
 

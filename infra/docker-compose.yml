@@ -42,20 +42,6 @@ x-fnn: &fnn
     retries: 3
     start_period: 60s
 
-# PLACEHOLDER service: only `web` is left (the web task replaces image, healthcheck and port 80).
-x-placeholder: &placeholder
-  image: alpine:3.21
-  command: ["sleep", "infinity"]
-  profiles: ["app"]
-  init: true
-  restart: unless-stopped
-  logging: *logging
-  healthcheck:
-    test: ["CMD", "true"]
-    interval: 30s
-    timeout: 5s
-    retries: 3
-
 # RPC URLs of the nodes, defined once: used by the coordinator and (own node only) by the workers.
 x-rpc-url:
   artist: &rpc_artist ${FNN_ARTIST_RPC:-http://10.77.1.2:8227}
@@ -314,9 +300,20 @@ services:
       rpc_w2: {ipv4_address: 10.77.4.3}
       rpc_w3: {ipv4_address: 10.77.5.3}
 
-  # PLACEHOLDER (replace in the web task): image, healthcheck, listening on port 80 (the Caddyfile proxies web:80).
+  # Studio (apps/web): static files behind a file server on port 80 (the Caddyfile proxies web:80). No route out.
   web:
-    <<: *placeholder
+    <<: *sandbox
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: framemesh-web:dev
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks: [edge]
 
   worker-1:

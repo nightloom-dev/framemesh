@@ -244,9 +244,22 @@ describe.skipIf(!hasDocker)('docker compose config', () => {
       expect(s.build?.context, n).toBe(ROOT);
       expect(s.build?.dockerfile, n).toBe(n === 'coordinator' ? 'apps/coordinator/Dockerfile' : 'apps/worker/Dockerfile');
     }
-    // only the web service is still a placeholder
-    expect(Object.entries(cfg.services).filter(([, s]) => s.image?.startsWith('alpine')).map(([n]) => n)).toEqual(['web']);
-    expect(read('infra', 'docker-compose.yml').match(/PLACEHOLDER/g)?.length).toBeLessThanOrEqual(2);
+    // no placeholder left
+    expect(Object.entries(cfg.services).filter(([, s]) => s.image?.startsWith('alpine')).map(([n]) => n)).toEqual([]);
+    expect(read('infra', 'docker-compose.yml')).not.toMatch(/PLACEHOLDER/);
+  });
+
+  test('web: Studio image from apps/web/Dockerfile, sandboxed, memory limit, healthcheck on port 80, edge network only', () => {
+    const w = cfg.services.web!;
+    expect(w.build).toMatchObject({ context: ROOT, dockerfile: 'apps/web/Dockerfile' });
+    expect(w.profiles).toEqual(['app']);
+    expect(w.read_only).toBe(true);
+    expect(w.cap_drop).toEqual(['ALL']);
+    expect(w.security_opt).toContain('no-new-privileges:true');
+    expect(Number(w.mem_limit)).toBeGreaterThan(0);
+    expect(w.healthcheck?.test.join(' ')).toContain('127.0.0.1:80/');
+    expect(w.ports ?? []).toEqual([]);
+    expect(Object.keys(w.networks ?? {})).toEqual(['edge']);
   });
 
   test('sandbox (SPEC 8.2): read-only root, tmpfs /tmp, memory and CPU limits, no capabilities, restart policy', () => {
