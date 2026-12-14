@@ -1,7 +1,8 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveSource, type SocketLike } from './live.ts';
-import { createReplaySource, eventLines, fetchReplayIndex, indexOf } from './replay.ts';
+import { createReplaySource, eventLines, fetchReplayIndex, indexOf, type ReplayIndexResult } from './replay.ts';
+import { resolveRun } from '../session-logic.ts';
 import type { SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
@@ -113,6 +114,7 @@ describe('replay', () => {
       [{ [idx]: json({ default: 'r1' }) }, []],
       [{ [idx]: json({ outputs: { other: ['zip'] } }) }, []],
       [{ [idx]: json({ outputs: { r1: 'zip' } }) }, []],
+      [{ [idx]: json({ outputs: { r1: ['mp4', 'exe', 7] } }) }, ['mp4']],
       [{}, []],
       [{ [idx]: () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }) }, []],
       [{ [idx]: () => new Response('nope') }, []],
@@ -126,6 +128,11 @@ describe('replay', () => {
     }
   });
 
+  it('default не строка -> resolveRun даёт null', async () => {
+    const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ default: 7 })) });
+    expect(resolveRun(null, indexOf(await fetchReplayIndex(fetch)))).toBeNull();
+  });
+
   it('outputs(): при явном ?run= index.json читается тем же источником, а имя записи декодируется', async () => {
     const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ outputs: { 'a b': ['mp4'] } })) });
     expect(await createReplaySource({ base: '/replay/a%20b', fetch }).outputs()).toEqual(['mp4']);
@@ -133,7 +140,7 @@ describe('replay', () => {
 
   it('outputs(): переданный index (его уже загрузила сессия) — второго запроса index.json нет', async () => {
     const fetch = fakeFetch({});
-    const index = Promise.resolve({ index: { default: 'r1', outputs: { r1: ['zip'] } } });
+    const index = Promise.resolve<ReplayIndexResult>({ index: { default: 'r1', outputs: { r1: ['zip'] } } });
     expect(await createReplaySource({ base, fetch, index }).outputs()).toEqual(['zip']);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -164,6 +171,21 @@ describe('replay', () => {
     expect(indexOf(r)?.default).toBe('r1');
   });
 
+  it('fetchReplayIndex: default не строка -> пустая строка (приведение отдельно от resolveRun)', async () => {
+    const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":7}') }));
+    expect(r).toEqual({ index: { default: '' } });
+  });
+
+  it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
+    const fetch = fakeFetch({});
+    const s = createReplaySource({ base, fetch });
+    for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}/..`, `../${hash}`, hash.slice(0, -2), '']) {
+      await expect(s.blob(3, bad), bad).rejects.toThrow('bad payment_hash');
+      await expect(s.refs(3, bad), bad).rejects.toThrow('bad payment_hash');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('blob, refs (404 → null) и network из manifest', async () => {
     const fetch = fakeFetch({
       [`${base}/blobs/${hash}.bin`]: () => new Response(new Uint8Array([1, 2, 3])),
@@ -173,7 +195,7 @@ describe('replay', () => {
     const s = createReplaySource({ base, fetch });
     expect([...(await s.blob(3, hash))]).toEqual([1, 2, 3]);
     expect(await s.refs(3, hash)).toEqual(fixtures.frameRefs);
-    expect(await s.refs(3, '0xdead')).toBeNull();
+    expect(await s.refs(3, '0x' + 'ab'.repeat(32))).toBeNull();
     expect(await s.network()).toEqual(fixtures.networkInfo);
   });
 });
@@ -227,6 +249,28 @@ describe('live', () => {
     src.subscribe(() => { throw new Error('consumer'); }, onError);
     expect(() => socks[0]!.onmessage!({ data: JSON.stringify(ev.job_state) })).toThrow('consumer');
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
+    const fetch = fakeFetch({});
+    const src = createLiveSource({ jobId: 'j1', createSocket: () => { throw new Error('no socket'); }, fetch });
+    for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}&x=1`, `../${hash}`, hash.slice(0, -2)]) {
+      await expect(src.blob(3, bad), bad).rejects.toThrow('bad payment_hash');
+      await expect(src.refs(3, bad), bad).rejects.toThrow('bad payment_hash');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('jobId в путях кодируется (в сокете и HTTP)', async () => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (u: string) => (urls.push(u), new Response('{}')));
+    const paths: string[] = [];
+    const src = createLiveSource({ jobId: 'a/b', createSocket: (p) => (paths.push(p), { onopen: null, onmessage: null, onclose: null, close() {} }), fetch });
+    src.subscribe(() => {})();
+    await src.blob(1, hash);
+    await src.refs(1, hash);
+    expect(paths).toEqual(['/ws/jobs/a%2Fb']);
+    expect(urls).toEqual([`/api/frames/a%2Fb/1?h=${hash}`, `/api/jobs/a%2Fb/refs/1?h=${hash}`]);
   });
 
   it('HTTP: blob, refs 404 → null, network', async () => {

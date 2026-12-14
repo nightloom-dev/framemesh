@@ -1,4 +1,5 @@
 // Фикстуры всех DTO, событий и сообщений (ADR-0005). Значения согласованы: один job_id, k, worker, payment_hash.
+import { WORKER_IDS } from './constants.ts';
 import type {
   AnchorResponse,
   ApiError,
@@ -47,7 +48,7 @@ const network = {
       fee_ppm: 1000,
       ready: true,
     },
-    ...(['w1', 'w2', 'w3'] as const).map((to, i) => ({
+    ...WORKER_IDS.map((to, i) => ({
       channel_id: `0x${`6${i + 1}`.repeat(32)}` as const,
       from: 'hub' as const,
       to,

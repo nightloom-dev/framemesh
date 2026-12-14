@@ -5,14 +5,12 @@ import { join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { createGunzip, createZstdDecompress } from 'node:zlib';
 import { GENERATED_JOB_ID, JOB_ID } from './ids.ts';
-import { MAX_FRAME_PIXELS, REF_WIDTH, TILE_SIZE } from '@framemesh/protocol';
+import { MAX_BLEND_BYTES, MAX_FRAME_PIXELS, MAX_FRAME_SIDE, REF_WIDTH, TILE_SIZE } from '@framemesh/protocol';
 import type { Resolution } from '@framemesh/protocol';
 
-export const MAX_BLEND_BYTES = 25 * 1024 * 1024;
+export { MAX_BLEND_BYTES };
 /** multipart framing and the small fields on top of the file */
 const FORM_OVERHEAD = 64 * 1024;
-/** the largest side the reference code accepts (refs.ts) */
-const MAX_SIDE = 8192;
 export const MAX_UPLOAD_FRAMES = 48;
 export const DEFAULT_UPLOAD_RES: Resolution = { width: 384, height: 216 };
 export const DEFAULT_UPLOAD_SPP = 16;
@@ -47,7 +45,7 @@ export function checkResolution(width: unknown, height: unknown): Resolution {
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
   if (!ok(width) || !ok(height)) throw new UploadError(400, 'width and height must be integers');
   if (width < REF_WIDTH || height < TILE_SIZE) throw new UploadError(400, `resolution must be at least ${REF_WIDTH}x${TILE_SIZE}`);
-  if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_FRAME_PIXELS) throw new UploadError(400, `resolution is above the maximum (${MAX_FRAME_PIXELS} pixels)`);
+  if (width > MAX_FRAME_SIDE || height > MAX_FRAME_SIDE || width * height > MAX_FRAME_PIXELS) throw new UploadError(400, `resolution is above the maximum (${MAX_FRAME_PIXELS} pixels)`);
   return { width, height };
 }
 

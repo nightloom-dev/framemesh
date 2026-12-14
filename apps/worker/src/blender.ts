@@ -5,18 +5,17 @@ import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/pro
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DEMO_SCENES } from '@framemesh/protocol';
+import { DEMO_SCENES, JOB_ID_RE, MAX_BLEND_BYTES } from '@framemesh/protocol';
 import { MAX_SEED, inRange, validRes } from './limits.ts';
 import { stripPng } from './png.ts';
 import type { Renderer, RenderRequest } from './renderer.ts';
 
-const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** SPEC 8.1: `-t 2`. */
 const THREADS = 2;
 /** SPEC 8.2: `timeout 60s`. */
 const TIMEOUT_MS = 60_000;
 /** SPEC 8.3: an uploaded .blend is at most 25 MB. */
-export const MAX_SCENE_BYTES = 25 * 1024 * 1024;
+export const MAX_SCENE_BYTES = MAX_BLEND_BYTES; // the coordinator serves the uploaded file unchanged: one limit
 const MAX_SPP = 65536;
 
 export interface BlenderArgsInput {
@@ -67,6 +66,16 @@ export function buildBlenderArgs(a: BlenderArgsInput): string[] {
   const b = a.border;
   const expr = [
     'import bpy', 's=bpy.context.scene', 'c=s.cycles',
+    // Scene animation would put the forced values back at render time (keyframes, NLA strips, drivers: simple-expression drivers run
+    // even with --disable-autoexec). A deny-list of data paths cannot be complete (`view_layers[..].depsgraph.scene.render.x` and
+    // `["cycles"]["seed"]` reach the same settings), so every F-curve of the scene goes, except colour management, and every driver
+    // with no exception: a driver variable can read a setting that differs between the frame, the reference and the tile.
+    // Actions: the scene's own, every NLA strip's (meta strips nest, hence W), all slots (layered actions: strips -> channelbags).
+    "d=s.animation_data;p=lambda x:not x.data_path.startswith(('view_settings.','display_settings.'))",
+    "[d.drivers.remove(x) for x in list(d.drivers)] if d else 0",
+    "W=lambda n:[n.action]+[a for u in n.strips for a in W(u)]",
+    "A=([d.action]+[a for k in d.nla_tracks for u in k.strips for a in W(u)]) if d else []",
+    "[[g.fcurves.remove(x) for x in list(g.fcurves) if p(x)] for a in A if a for l in a.layers for t in l.strips for g in t.channelbags]",
     "s.render.engine='CYCLES'", "c.device='CPU'",
     `c.seed=${a.seed}`, 'c.use_animated_seed=False',
     `c.samples=${a.spp}`, a.denoise ? "c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE'" : 'c.use_denoising=False', 'c.use_adaptive_sampling=False',
@@ -80,12 +89,15 @@ export function buildBlenderArgs(a: BlenderArgsInput): string[] {
     // sequencer work in pixels, so they differ at 128 px, full frame and tile). Guarded: not every build has every attribute.
     "f=lambda o,n,v:hasattr(o,n) and setattr(o,n,v)", "f(s.render,'use_stamp',False)", "f(c,'time_limit',0)",
     "f(s.render,'use_compositing',False)", "f(s.render,'use_sequencer',False)",
+    "f(s.render,'use_freestyle',False)", "f(s.render,'use_multiview',False)", "f(c,'use_layer_samples','IGNORE')",
     // An honest frame is an opaque 8-bit RGB PNG whatever the uploaded scene says (film_transparent, RGBA, 16 bit, EXR):
     // the format goes first, because 8 bit is not valid for every format. Reference and tile take the same path.
     "i=s.render.image_settings;i.file_format='PNG';i.color_mode='RGB';i.color_depth='8'",
   ].join(';');
   return [
     '-b', '--disable-autoexec', a.scenePath,
+    // A failing expression must fail the render, not render with half of the settings applied (the exit code stays 0 otherwise).
+    '--python-exit-code', '1',
     '--python-expr', expr,
     '-t', String(THREADS),
     '-o', `${a.outPrefix}_####`, '-F', 'PNG',
@@ -261,7 +273,7 @@ export function createBlenderRenderer(o: BlenderRendererOptions): Renderer {
   return {
     async render(req: RenderRequest, signal: AbortSignal): Promise<Uint8Array> {
       // Everything that reaches a path or the command line is checked first.
-      if (typeof req.job_id !== 'string' || !JOB_ID.test(req.job_id)) throw new Error('bad job id');
+      if (typeof req.job_id !== 'string' || !JOB_ID_RE.test(req.job_id)) throw new Error('bad job id');
       const demo = DEMO_SCENES.find((s) => s.scene_id === req.scene);
       if (!demo && req.scene !== 'upload') throw new Error('unknown scene');
       checkNumbers({ k: req.k, seed: req.seed_k, spp: req.spp, res: req.res });

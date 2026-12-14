@@ -6,6 +6,7 @@ import { DEMO_SCENES, REF_SPP, REF_WIDTH, TILE_SIZE, decodePng, encodePng, encry
 import type { Hex } from '@framemesh/protocol';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildBlenderArgs, createBlenderRenderer } from './blender.ts';
+import { stripPng } from './png.ts';
 import { produceFrame, sealFrame } from './rogue.ts';
 
 // Live check with a real Blender: skipped unless BLENDER_BIN is set (CI has none).
@@ -13,14 +14,14 @@ const bin = process.env.BLENDER_BIN;
 const scenesDir = new URL('../../../scenes', import.meta.url).pathname;
 
 /** Reference as SPEC 4.1 describes it: 128 wide, 16 spp, denoiser on (coordinator-side work, done here only to check). */
-function renderRef(s: (typeof DEMO_SCENES)[number], k: number): Buffer {
+function renderRef(s: (typeof DEMO_SCENES)[number], k: number): Uint8Array {
   const refDir = mkdtempSync(join(tmpdir(), 'fm-live-ref-'));
   try {
     const refRes = { width: REF_WIDTH, height: Math.round((REF_WIDTH * s.res.height) / s.res.width) };
     const args = buildBlenderArgs({ scenePath: join(scenesDir, `${s.scene_id}.blend`), outPrefix: join(refDir, 'r'), k, seed: 7, spp: REF_SPP, res: refRes })
       .map((x) => x.replace('c.use_denoising=False', 'c.use_denoising=True'));
     expect(spawnSync(bin!, args, { cwd: refDir, stdio: 'ignore', timeout: 60_000 }).status).toBe(0);
-    return readFileSync(join(refDir, `r_${String(1 + k).padStart(4, '0')}.png`));
+    return stripPng(readFileSync(join(refDir, `r_${String(1 + k).padStart(4, '0')}.png`))).stripped; // as the product does: raw Blender PNGs carry chunks decodePng refuses
   } finally {
     rmSync(refDir, { recursive: true, force: true });
   }

@@ -360,3 +360,9 @@ export interface ReplayManifest {
   started_at: string;
   network: NetworkInfo;
 }
+
+/** Файл /replay/index.json (ADR-0009 п. 7): запись по умолчанию и какие файлы результата есть у каждой записи. */
+export interface ReplayIndex {
+  default: string;
+  outputs?: Record<string, ('mp4' | 'zip')[]>;
+}

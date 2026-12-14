@@ -66,9 +66,19 @@ describe('buildBlenderArgs', () => {
   });
   it('forces off the stamp, the Cycles time limit, the compositor and the sequencer, each guarded by hasattr', () => {
     const expr = a[a.indexOf('--python-expr') + 1]!;
-    for (const part of ["f(s.render,'use_stamp',False)", "f(c,'time_limit',0)", "f(s.render,'use_compositing',False)", "f(s.render,'use_sequencer',False)", 'hasattr(o,n)']) {
+    for (const part of ["f(s.render,'use_stamp',False)", "f(c,'time_limit',0)", "f(s.render,'use_compositing',False)", "f(s.render,'use_sequencer',False)", "f(s.render,'use_freestyle',False)", "f(s.render,'use_multiview',False)", "f(c,'use_layer_samples','IGNORE')", 'hasattr(o,n)']) {
       expect(expr).toContain(part);
     }
+  });
+  it('removes every scene driver and F-curve except colour management before it sets anything', () => {
+    const expr = a[a.indexOf('--python-expr') + 1]!;
+    for (const part of ['[d.drivers.remove(x) for x in list(d.drivers)] if d else 0', 'g.fcurves.remove(x)', 'd.nla_tracks', 'W(u)', 'channelbags', "not x.data_path.startswith(('view_settings.','display_settings.'))"]) expect(expr).toContain(part);
+    expect(expr.indexOf('d.drivers.remove')).toBeLessThan(expr.indexOf('c.seed='));
+  });
+  it('makes a failing expression fail the render: --python-exit-code before --python-expr', () => {
+    const i = a.indexOf('--python-exit-code');
+    expect(a.slice(i, i + 2)).toEqual(['--python-exit-code', '1']);
+    expect(i).toBeLessThan(a.indexOf('--python-expr'));
   });
   it('forces an opaque 8-bit RGB PNG, format first', () => {
     const expr = a[a.indexOf('--python-expr') + 1]!;

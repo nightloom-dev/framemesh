@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex, Readable } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
-import { DEFAULT_JOB_FRAMES, DEMO_SCENES, isWorkerMessage } from '@framemesh/protocol';
+import { DEFAULT_JOB_FRAMES, DEMO_SCENES, ROGUE_MODES, WORKER_IDS, isWorkerMessage } from '@framemesh/protocol';
 import type {
   AnchorInfo,
   AnchorResponse,
@@ -140,12 +140,12 @@ const MAX_UNAUTHENTICATED_SOCKETS = 16;
 const MAX_UNAUTHENTICATED_PER_ADDRESS = 2;
 /** an armed rogue mode that no job has used is cleared after this long (10 min), counted from the arming: a job still queued after that has lost it */
 export const ROGUE_IDLE_MS = 600_000;
-const MODES: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
+const MODES: readonly unknown[] = [...ROGUE_MODES, null];
 
 export { JOB_ID };
 const FRAME_K = /^(?:0|[1-9]\d{0,5})$/;
 export const PAYMENT_HASH = /^0x[0-9a-f]{64}$/;
-const WORKERS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
+const WORKERS = WORKER_IDS;
 
 class HttpError extends Error {
   status: number;

@@ -4,7 +4,7 @@
 // Сгенерировано на Node v24.15.0: сжатие zlib в encodePng зависит от версии Node, на другой записи побайтно не совпадут.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import {
-  REF_WIDTH, bytesToHex, encodeAad, hexToBytes, encodePng, encryptFrame, invoiceDescription, sha256, toBase64, fromBase64, verifyFrame,
+  REF_WIDTH, WORKER_IDS, bytesToHex, encodeAad, hexToBytes, encodePng, encryptFrame, invoiceDescription, sha256, toBase64, fromBase64, verifyFrame,
 } from '@framemesh/protocol';
 import type {
   FrameMetrics, JobEvent, NetworkInfo, ReplayManifest, RgbaImage, Shannons, Verdict, WorkerId,
@@ -78,7 +78,7 @@ const crop = (img: RgbaImage, x: number, y: number, size: number): RgbaImage => 
   return { width: size, height: size, data };
 };
 
-const workers: WorkerId[] = ['w1', 'w2', 'w3'];
+const workers = WORKER_IDS;
 const nodeId = (w: WorkerId) => fixtures.networkInfo.nodes.find((n) => n.role === w)!.node_id;
 const T0 = Date.parse('2026-12-13T10:42:00Z');
 const job_id = 'job-synthetic-1';

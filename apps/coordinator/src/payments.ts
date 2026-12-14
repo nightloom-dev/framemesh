@@ -2,7 +2,7 @@
 // (SPEC 4.4 and 4.5, docs/modules/coordinator-payments.md). It talks only through the typed `Fnn` client.
 import { FnnDuplicateAttrError, FnnRangeError, FnnRpcError, paidPreimage, readNodeId } from '@framemesh/fnn';
 import type { Fnn, Payment } from '@framemesh/fnn';
-import { encodeAad, fromBase64, invoiceDescription, verifyFrame } from '@framemesh/protocol';
+import { WORKER_IDS, encodeAad, fromBase64, invoiceDescription, verifyFrame } from '@framemesh/protocol';
 import type { FrameRefs, Hex, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 import type { Attempt, AttemptDraft, PayOutcome, Payments } from './core.ts';
 
@@ -54,7 +54,7 @@ export const MAX_INVOICE_FUTURE_S = 300;
 export const SEND_GRACE_MS = 30_000;
 /** At most one "node cannot be asked" line per payment per this many ms. */
 const WARN_EVERY_MS = 60_000;
-const WORKERS: WorkerId[] = ['w1', 'w2', 'w3'];
+const WORKERS = WORKER_IDS;
 
 /** Can a frame of this price (errs on the safe side only within 19 of 2^53, where price + 19 loses precision)  be paid through the 5 % hub under the fee maximum? (max >= ceil(price / 20)) */
 export const canPayPrice = (price: Shannons, maxFeeShannons: Shannons): boolean =>

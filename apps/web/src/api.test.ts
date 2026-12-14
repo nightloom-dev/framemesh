@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createJob, getJson, HttpError, explorerTxUrl, MAX_BLEND_BYTES, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
+import { MAX_BLEND_BYTES } from '@framemesh/protocol';
+import { createJob, getJson, HttpError, explorerTxUrl, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
 
 const ok = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const stub = (f: unknown) => vi.stubGlobal('fetch', f);

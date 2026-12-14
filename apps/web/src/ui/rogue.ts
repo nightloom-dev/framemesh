@@ -4,7 +4,8 @@ import type { CbReason, CircuitBreakerEvent, RogueMode, RogueRequest } from '@fr
 export const ROGUE_UNAVAILABLE = 'Rogue injection is not available on this stand';
 export const ROGUE_WORKER = 'w2' as const;
 
-export const ROGUE_MODES: { mode: RogueMode; label: string }[] = [
+/** Кнопки RoguePanel в порядке показа (порядок не совпадает с ROGUE_MODES protocol). */
+export const ROGUE_OPTIONS: { mode: RogueMode; label: string }[] = [
   { mode: 'garbage', label: 'Corrupted / Garbage Frame' },
   { mode: 'upscale', label: 'Low-Sample / Upscale Cheat' },
   { mode: 'wrong_key', label: 'Wrong AES Key' },

@@ -1,5 +1,5 @@
-import type { FrameRefs, JobEvent, ReplayManifest } from '@framemesh/protocol';
-import { ok, type FetchFn, type JobSource } from './types.ts';
+import type { FrameRefs, JobEvent, ReplayIndex, ReplayManifest } from '@framemesh/protocol';
+import { checkHash, ok, type FetchFn, type JobSource } from './types.ts';
 
 export const MAX_PAUSE_MS = 1500;
 
@@ -13,22 +13,30 @@ export interface ReplayOptions {
   index?: Promise<ReplayIndexResult>;
 }
 
-/** Файл /replay/index.json (контракт protocol.md). */
-export interface ReplayIndex {
-  default?: unknown;
-  /** какие файлы результата есть у записи: { "<run>": ["mp4", "zip"] } */
-  outputs?: Record<string, unknown>;
-}
-
 /** Исход загрузки индекса: `{ index }`, `{ error }` (сеть, не-ok кроме 404, не JSON) или null — индекса нет (404, html-заглушка при 200). */
 export type ReplayIndexResult = { index: ReplayIndex | null } | { error: string } | null;
+
+const FILES = ['mp4', 'zip'];
+
+/** Сырой JSON индекса (недоверенный) -> проверенный ReplayIndex; null — не объект. Нет строки default -> '' (resolveRun читает как «нет записи»); чужие ключи остаются как есть, в outputs — только mp4/zip. */
+const parseIndex = (raw: unknown): ReplayIndex | null => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const { default: def, outputs } = raw as { default?: unknown; outputs?: unknown };
+  const index: ReplayIndex = { ...raw, default: typeof def === 'string' ? def : '' };
+  delete index.outputs;
+  if (typeof outputs === 'object' && outputs !== null && !Array.isArray(outputs))
+    index.outputs = Object.fromEntries(
+      Object.entries(outputs).map(([run, list]) => [run, (Array.isArray(list) ? list : []).filter((f): f is 'mp4' | 'zip' => FILES.includes(f))]),
+    );
+  return index;
+};
 
 export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndexResult> =>
   fetch('/replay/index.json')
     .then(async (res): Promise<ReplayIndexResult> => {
       if (res.status === 404 || (res.ok && res.headers.get('content-type')?.includes('text/html'))) return null;
       if (!res.ok) return { error: `/replay/index.json: HTTP ${res.status}` };
-      return { index: (await res.json()) as ReplayIndex | null };
+      return { index: parseIndex(await res.json()) };
     })
     .catch((e: unknown): ReplayIndexResult => ({ error: e instanceof Error ? e.message : String(e) }));
 
@@ -57,7 +65,7 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
   // какие файлы результата есть у записи: index.outputs[<run>] (HEAD по output.* на настоящем сервере даёт 404 в Console)
   const outputs = async () => {
     const list = indexOf(await (index ??= fetchReplayIndex(fetch)))?.outputs?.[decodeURIComponent(base.slice(base.lastIndexOf('/') + 1))];
-    return Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string') : [];
+    return Array.isArray(list) ? list : [];
   };
   return {
     manifest,
@@ -88,13 +96,13 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
       };
     },
     async blob(_k, payment_hash) {
-      const res = await fetch(`${base}/blobs/${payment_hash}.bin`);
+      const res = await fetch(`${base}/blobs/${checkHash(payment_hash)}.bin`);
       if (isHtml(res)) throw notFound();
       await ok(res);
       return new Uint8Array(await res.arrayBuffer());
     },
     async refs(_k, payment_hash) {
-      const res = await fetch(`${base}/refs/${payment_hash}.json`);
+      const res = await fetch(`${base}/refs/${checkHash(payment_hash)}.json`);
       if (res.status === 404) return null;
       if (isHtml(res)) throw notFound();
       return (await (await ok(res)).json()) as FrameRefs;
