@@ -44,6 +44,19 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, ARTIST_MIN_BALANCE_SHANNONS: '7', HUB_WORKER_MIN_BALANCE_SHANNONS: '9' }, read)).toMatchObject({ artistMinBalance: 7, hubWorkerMinBalance: 9 });
     expect(loadConfig({ ...env, COORDINATOR_PORT: '0', SSIM_MIN: '0.8' }, read)).toMatchObject({ port: 0, thresholds: { ssim_min: 0.8 } });
   });
+  it('upload and limit variables: defaults, values, and errors that name the variable', () => {
+    expect(loadConfig(env, read)).toMatchObject({ jobRatePerMin: 10, maxQueuedJobs: 16, trustProxy: false, rogueRoute: true });
+    expect(loadConfig(env, read).uploadDir).toBeUndefined();
+    expect(loadConfig({ ...env, UPLOAD_DIR: '/up', JOB_RATE_PER_MIN: '3', MAX_QUEUED_JOBS: '5', TRUST_PROXY: '1', ROGUE_ROUTE: '0' }, read)).toMatchObject({ rogueRoute: false, uploadDir: '/up', jobRatePerMin: 3, maxQueuedJobs: 5, trustProxy: true });
+    for (const bad of [{ UPLOAD_DIR: 'up' }, { JOB_RATE_PER_MIN: '0' }, { MAX_QUEUED_JOBS: 'x' }, { TRUST_PROXY: 'yes' }, { ROGUE_ROUTE: 'yes' }, { ROGUE_ROUTE: '2' }]) {
+      expect(() => loadConfig({ ...env, ...bad }, read)).toThrow(new RegExp(Object.keys(bad)[0]!));
+    }
+  });
+
+  it('replay limits default to 64 MB a record, 1024 MB in all and a 5 minute tail, and are configurable', () => {
+    expect(loadConfig(env, read)).toMatchObject({ replayJobMaxBytes: 64 * 1048576, replayMaxBytes: 1024 * 1048576, replayTailMaxMs: 300000 });
+    expect(loadConfig({ ...env, REPLAY_JOB_MAX_MB: '8', REPLAY_MAX_MB: '16', REPLAY_TAIL_MAX_MS: '2000' }, read)).toMatchObject({ replayJobMaxBytes: 8 * 1048576, replayMaxBytes: 16 * 1048576, replayTailMaxMs: 2000 });
+  });
   it('REPLAY_DIR: unset or empty = recording off, an absolute path is kept', () => {
     expect(loadConfig(env, read).replayDir).toBeUndefined();
     expect(loadConfig({ ...env, REPLAY_DIR: '  ' }, read).replayDir).toBeUndefined();
@@ -73,6 +86,9 @@ describe('loadConfig', () => {
     ['SSIM_MIN', { SSIM_MIN: '2' }],
     ['REPLAY_DIR', { REPLAY_DIR: 'replays' }],
     ['REPLAY_DIR', { REPLAY_DIR: './replays' }],
+    ['REPLAY_JOB_MAX_MB', { REPLAY_JOB_MAX_MB: '0' }],
+    ['REPLAY_MAX_MB', { REPLAY_MAX_MB: '100', REPLAY_JOB_MAX_MB: '64' }],
+    ['REPLAY_TAIL_MAX_MS', { REPLAY_TAIL_MAX_MS: '10' }],
   ])('a bad %s is a start error that names it and never prints a value', (name, patch) => {
     const bad = { ...env, ...patch };
     let msg = '';
@@ -143,6 +159,25 @@ describe('entry point', () => {
     expect(lines.join('\n')).not.toContain('aaaaaaaaaaaaaaaa');
     expect(lines.join('\n')).not.toContain('references are not configured');
     await expect(main.start({ ...env, WORKER_TOKENS: 'x' }, () => {})).rejects.toThrow(/WORKER_TOKENS/);
+  });
+
+  it('start() passes ROGUE_ROUTE through: 0 = no route (404), otherwise the route answers (400 for an empty mode)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coord-'));
+    const file = join(dir, 'net.json');
+    writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
+    const p = realPaths();
+    const base = { ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', BLENDER_BIN: p.bin, SCENES_DIR: p.scenes };
+    const status = async (patch: Record<string, string>) => {
+      const run = await main.start({ ...base, ...patch }, () => {});
+      try {
+        return (await fetch(`http://127.0.0.1:${run.address.port}/api/demo/rogue`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status;
+      } finally {
+        await run.stop();
+      }
+    };
+    expect(await status({ ROGUE_ROUTE: '0' })).toBe(404);
+    expect(await status({})).toBe(400);
+    expect(await status({ ROGUE_ROUTE: '1' })).toBe(400);
   });
 
   it('start() gives the node clients a 3 s timeout and reports the Blender file as ok', async () => {

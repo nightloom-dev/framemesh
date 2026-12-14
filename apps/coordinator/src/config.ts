@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { assertNetworkInfo } from '@framemesh/fnn';
 import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
+import { DEFAULT_FFMPEG_TIMEOUT_MS, DEFAULT_MP4_MAX_BYTES, DEFAULT_OUTPUT_MAX_BYTES, MAX_OUTPUT_MAX_BYTES } from './output.ts';
 import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 
 export const WORKER_IDS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
@@ -35,6 +36,28 @@ export interface Config {
   thresholds: Thresholds;
   /** absolute directory of the Replay recordings; undefined = recording is off */
   replayDir?: string;
+  /** one record stops growing at this many bytes (REPLAY_JOB_MAX_MB) */
+  replayJobMaxBytes: number;
+  /** the records directory is pruned to this many bytes, oldest record first (REPLAY_MAX_MB) */
+  replayMaxBytes: number;
+  /** an ended job's record is closed at the latest this long after its end (REPLAY_TAIL_MAX_MS) */
+  replayTailMaxMs: number;
+  /** absolute directory of the uploaded scenes (UPLOAD_DIR); undefined = a folder of the system's temporary directory */
+  uploadDir?: string;
+  /** job creations per minute and client address (JOB_RATE_PER_MIN) */
+  jobRatePerMin: number;
+  /** jobs allowed to wait in the queue (MAX_QUEUED_JOBS) */
+  maxQueuedJobs: number;
+  /** the client address is the last X-Forwarded-For entry (TRUST_PROXY=1): only when a proxy sets it */
+  trustProxy: boolean;
+  /** false = the demo route POST /api/demo/rogue is off (ROGUE_ROUTE=0); default on */
+  rogueRoute: boolean;
+  /** memory for decrypted frames of all jobs (OUTPUT_MAX_BYTES) */
+  outputMaxBytes: number;
+  /** absolute path of ffmpeg (FFMPEG_BIN); undefined = output.mp4 answers 503 */
+  ffmpegBin?: string;
+  ffmpegTimeoutMs: number;
+  mp4MaxBytes: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -109,9 +132,35 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
   const renderTimeoutMs = int('RENDER_TIMEOUT_MS', get('RENDER_TIMEOUT_MS') ?? '60000', 1000, 300000);
   const replayDir = get('REPLAY_DIR');
   if (replayDir !== undefined && !isAbsolute(replayDir)) fail('REPLAY_DIR', 'must be an absolute path');
+  const replayJobMaxMb = int('REPLAY_JOB_MAX_MB', get('REPLAY_JOB_MAX_MB') ?? '64', 1, 100000);
+  const replayMaxMb = int('REPLAY_MAX_MB', get('REPLAY_MAX_MB') ?? '1024', 1, 10000000);
+  if (replayMaxMb < replayJobMaxMb * 2) fail('REPLAY_MAX_MB', 'must be at least twice REPLAY_JOB_MAX_MB');
+
+  const uploadDir = get('UPLOAD_DIR');
+  if (uploadDir !== undefined) abs('UPLOAD_DIR', uploadDir);
+  const trust = get('TRUST_PROXY');
+  if (trust !== undefined && trust !== '0' && trust !== '1') fail('TRUST_PROXY', 'must be 0 or 1');
+
+  const rogue = get('ROGUE_ROUTE');
+  if (rogue !== undefined && rogue !== '0' && rogue !== '1') fail('ROGUE_ROUTE', 'must be 0 or 1');
+
+  const ffmpegBin = get('FFMPEG_BIN');
+  if (ffmpegBin !== undefined) abs('FFMPEG_BIN', ffmpegBin);
 
   return {
     replayDir,
+    replayJobMaxBytes: replayJobMaxMb * 1024 * 1024,
+    replayMaxBytes: replayMaxMb * 1024 * 1024,
+    replayTailMaxMs: int('REPLAY_TAIL_MAX_MS', get('REPLAY_TAIL_MAX_MS') ?? '300000', 1000, 3600000),
+    ...(uploadDir ? { uploadDir } : {}),
+    jobRatePerMin: int('JOB_RATE_PER_MIN', get('JOB_RATE_PER_MIN') ?? '10', 1, 100000),
+    maxQueuedJobs: int('MAX_QUEUED_JOBS', get('MAX_QUEUED_JOBS') ?? '16', 1, 1000),
+    trustProxy: trust === '1',
+    rogueRoute: rogue !== '0',
+    outputMaxBytes: int('OUTPUT_MAX_BYTES', get('OUTPUT_MAX_BYTES') ?? String(DEFAULT_OUTPUT_MAX_BYTES), 1, MAX_OUTPUT_MAX_BYTES),
+    ...(ffmpegBin ? { ffmpegBin } : {}),
+    ffmpegTimeoutMs: int('FFMPEG_TIMEOUT_MS', get('FFMPEG_TIMEOUT_MS') ?? String(DEFAULT_FFMPEG_TIMEOUT_MS), 1000, 1_800_000),
+    mp4MaxBytes: int('MP4_MAX_BYTES', get('MP4_MAX_BYTES') ?? String(DEFAULT_MP4_MAX_BYTES), 1, MAX_OUTPUT_MAX_BYTES),
     host: get('COORDINATOR_HOST') ?? '0.0.0.0',
     port: int('COORDINATOR_PORT', get('COORDINATOR_PORT') ?? '8080', 0, 65535),
     rpc,

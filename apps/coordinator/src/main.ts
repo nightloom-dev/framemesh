@@ -10,7 +10,12 @@ import { createPaymentAgent } from './payments.ts';
 import { createBlenderRenderer } from './blender-renderer.ts';
 import { createReferences } from './refs.ts';
 import type { RefsJob } from './refs.ts';
+import { createOutput } from './output.ts';
 import { createReplayRecorder } from './replay.ts';
+import { createRateLimiter } from './limits.ts';
+import { createUploadStore } from './upload.ts';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { createApiServer } from './server.ts';
 
 const isDirectory = (p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -32,10 +37,13 @@ export async function start(env: Record<string, string | undefined> = process.en
   const entry = cfg.renderCli ?? fileURLToPath(new URL('../../worker/src/render-cli.ts', import.meta.url));
   if (!isFile(entry)) throw new Error('environment variable RENDER_CLI must name the render entry file (the worker\'s render-cli.ts)');
   const blobs = createFrameBlobs();
+  const uploads = createUploadStore(cfg.uploadDir ?? join(tmpdir(), 'framemesh-uploads'));
+  uploads.sweep(); // leftovers of jobs of a previous run
   const renderer = createBlenderRenderer({
     entry,
     blenderBin: cfg.blenderBin,
     scenesDir: cfg.scenesDir,
+    uploadDir: (id) => uploads.dirOf(id),
     renderTimeoutMs: cfg.renderTimeoutMs,
     log: (m) => log(m),
   });
@@ -51,10 +59,20 @@ export async function start(env: Record<string, string | undefined> = process.en
     thresholds: cfg.thresholds,
     log: (m) => log(m),
   });
-  const replay = cfg.replayDir ? createReplayRecorder({ dir: cfg.replayDir, network: cfg.network, log }) : undefined;
+  const replay = cfg.replayDir ? createReplayRecorder({ dir: cfg.replayDir, network: cfg.network, log, jobMaxBytes: cfg.replayJobMaxBytes, totalMaxBytes: cfg.replayMaxBytes, tailMaxMs: cfg.replayTailMaxMs }) : undefined;
   // separate clients with a short timeout: a slow node must not hold a health or network answer for the default 10 s
   const nodes = Object.fromEntries(NODE_ROLES.map((r) => [r, createFnn(cfg.rpc[r], { timeout_ms: NODE_TIMEOUT_MS })])) as Record<NodeRole, Fnn>;
+  if (cfg.ffmpegBin && !isExecutable(cfg.ffmpegBin)) log('FFMPEG_BIN is not an executable file: output.mp4 will answer 503');
+  const output = createOutput({
+    maxBytes: cfg.outputMaxBytes,
+    ffmpegBin: cfg.ffmpegBin,
+    ffmpegTimeoutMs: cfg.ffmpegTimeoutMs,
+    mp4MaxBytes: cfg.mp4MaxBytes,
+    job: (id) => server.coordinator.info(id),
+    log: (m) => log(m),
+  });
   const server = createApiServer({
+    output,
     fiber: {
       nodes,
       network: cfg.network,
@@ -68,6 +86,12 @@ export async function start(env: Record<string, string | undefined> = process.en
     jobCreated: (id, spec) => jobSpecs.set(id, spec),
     jobEnded: (id) => references.abort(id),
     jobForgotten: (id) => (references.forget(id), jobSpecs.delete(id)),
+    uploads,
+    scenes: uploads,
+    rateLimit: createRateLimiter({ max: cfg.jobRatePerMin, windowMs: 60_000 }),
+    trustProxy: cfg.trustProxy,
+    rogueRoute: cfg.rogueRoute,
+    maxQueuedJobs: cfg.maxQueuedJobs,
     blobs,
     tokens: cfg.tokens,
     workerNodes: cfg.workerNodes,

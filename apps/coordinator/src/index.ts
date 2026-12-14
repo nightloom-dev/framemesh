@@ -21,3 +21,5 @@ export { createFrameBlobs, MAX_BLOB_BYTES, MAX_STORE_BYTES } from './blobs.ts';
 export type { FrameBlobs } from './blobs.ts';
 export { loadConfig } from './config.ts';
 export type { Config } from './config.ts';
+export { createOutput } from './output.ts';
+export type { Output, OutputOptions } from './output.ts';

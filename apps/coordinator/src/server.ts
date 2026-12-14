@@ -22,6 +22,7 @@ import type {
   NetworkInfo,
   RogueMode,
   Shannons,
+  RogueRequest,
   WorkerId,
 } from '@framemesh/protocol';
 import { bindBlobs, MAX_BLOB_BYTES } from './blobs.ts';
@@ -29,11 +30,18 @@ import type { FrameBlobs } from './blobs.ts';
 import { createCoordinator } from './core.ts';
 import type { Coordinator, Payments, Ports } from './core.ts';
 import { createBalancesPublisher } from './balances.ts';
+import { JOB_ID } from './ids.ts';
+import { clientKey } from './limits.ts';
+import type { RateLimiter } from './limits.ts';
 import { createNetworkReader } from './network.ts';
 import type { NetworkReaderOptions } from './network.ts';
 import { canPayPrice, MAX_INVOICE_CHARS } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
 import type { RefsJob } from './refs.ts';
+import { RESPONSE_IDLE_MS } from './output.ts';
+import { MAX_UPLOAD_FRAMES, parseUpload, UploadError } from './upload.ts';
+import type { ParsedUpload, UploadStore } from './upload.ts';
+import type { Output } from './output.ts';
 
 /** Where an uploaded scene (.blend) is read from; uploads are another task. */
 export interface SceneStore {
@@ -48,7 +56,21 @@ export interface ApiOptions {
   /** references read by the HTTP route after `frame_paid` */
   refs: FrameReferences;
   blobs: FrameBlobs;
+  /** output.zip and output.mp4 of done jobs (output.ts); without it the routes are 404 */
+  output?: Output;
   scenes?: SceneStore;
+  /** where uploaded .blend files are written; without it multipart is refused with 415 */
+  uploads?: Pick<UploadStore, 'save' | 'remove'>;
+  /** `POST /api/jobs` answers 429 when it says no; without it there is no limit */
+  rateLimit?: RateLimiter;
+  /** false = `/api/demo/rogue` does not exist (404 like any unknown path); default true */
+  rogueRoute?: boolean;
+  /** an armed mode nobody used is cleared after this long; default `ROGUE_IDLE_MS` */
+  rogueIdleMs?: number;
+  /** the client address for `rateLimit` is the last X-Forwarded-For entry (set by the reverse proxy), not the socket peer */
+  trustProxy?: boolean;
+  /** jobs waiting in the queue at most (SPEC 6.4); one more is refused with 503; default 16 */
+  maxQueuedJobs?: number;
   tokens: Record<WorkerId, string>;
   /** node id of each worker's Fiber node: `hello` must name it */
   workerNodes: Record<WorkerId, Hex>;
@@ -87,7 +109,7 @@ export interface ApiServer {
   /** closes sockets (1001), then the server */
   close(): Promise<void>;
   /** the mode is sent to the worker now and after each of its `hello`; cleared after a circuit breaker */
-  setRogue(worker: WorkerId, mode: RogueMode | null): void;
+  setRogue(worker: WorkerId, mode: RogueMode | null, source?: 'request' | 'automatic'): void;
   readonly coordinator: Coordinator;
 }
 
@@ -100,12 +122,18 @@ const MAX_JSON_BYTES = 4096;
 const WORKER_WS_MAX_PAYLOAD = MAX_INVOICE_CHARS * 2; // frame_ready is the largest message: an invoice and a few short fields
 const BROWSER_WS_MAX_PAYLOAD = 1024; // browsers send nothing
 const MAX_BROWSER_SOCKETS = 256;
+/** one job cannot hold the whole pool: anybody can create a job and watch it */
+const MAX_BROWSER_SOCKETS_PER_JOB = 32;
+const MAX_QUEUED_JOBS = 16;
+const MULTIPART = /^multipart\/form-data\s*;/i;
 const MAX_UNAUTHENTICATED_SOCKETS = 16;
 /** one remote address cannot hold all of them: two silent sockets at most (three workers, three addresses) */
 const MAX_UNAUTHENTICATED_PER_ADDRESS = 2;
+/** an armed rogue mode that no job has used is cleared after this long (10 min), counted from the arming: a job still queued after that has lost it */
+export const ROGUE_IDLE_MS = 600_000;
 const MODES: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
 
-export const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export { JOB_ID };
 const FRAME_K = /^(?:0|[1-9]\d{0,5})$/;
 export const PAYMENT_HASH = /^0x[0-9a-f]{64}$/;
 const WORKERS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
@@ -171,6 +199,30 @@ export function createApiServer(o: ApiOptions): ApiServer {
   const balances = reader && createBalancesPublisher({ read: () => reader.balances(), publish: (id, e) => engine.publish(id, e), log: (m) => log(m) });
   const rogue = new Map<WorkerId, RogueMode>();
   const rogueMsg = (w: WorkerId): CoordinatorMessage => ({ type: 'rogue', mode: rogue.get(w) ?? null });
+  const rogueTimers = new Map<WorkerId, NodeJS.Timeout>();
+  let closing = false;
+  /** `source` is for the log only: a request, or an automatic reset (circuit breaker, idle timeout); never an address */
+  const setRogue = (w: WorkerId, mode: RogueMode | null, source: 'request' | 'automatic' = 'request') => {
+    if (!MODES.includes(mode)) throw new Error('bad rogue mode');
+    const clear = (x: WorkerId) => {
+      clearTimeout(rogueTimers.get(x));
+      rogueTimers.delete(x);
+      if (rogue.delete(x)) log(`rogue mode of ${x} reset (${source})`);
+      sendTo(x, rogueMsg(x));
+    };
+    if (mode) {
+      if (closing) return; // no timer may outlive close()
+      // one rogue worker at a time: arming another clears the one armed before
+      for (const other of [...rogue.keys()]) if (other !== w) clear(other);
+      clearTimeout(rogueTimers.get(w));
+      rogue.set(w, mode);
+      const t = setTimeout(() => setRogue(w, null, 'automatic'), o.rogueIdleMs ?? ROGUE_IDLE_MS);
+      t.unref();
+      rogueTimers.set(w, t);
+      log(`rogue mode of ${w} armed: ${mode} (${source})`);
+      sendTo(w, rogueMsg(w));
+    } else clear(w);
+  };
   const sendTo = (w: WorkerId, msg: CoordinatorMessage) => {
     const ws = conns.get(w);
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -190,7 +242,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
           sendTo(w, msg);
         },
       },
-      payments: bindBlobs(o.payments, o.blobs),
+      payments: o.output ? o.output.wrap(bindBlobs(o.payments, o.blobs)) : bindBlobs(o.payments, o.blobs),
       references: o.references,
       log,
     },
@@ -259,6 +311,8 @@ export function createApiServer(o: ApiOptions): ApiServer {
   const forgetTimers = new Set<NodeJS.Timeout>();
   /** ids of jobs whose references were dropped: their refs answer 404 */
   const forgotten = new Set<string>();
+  /** jobs created and not yet ended: the queue limit counts the queued ones among them */
+  const live = new Set<string>();
   const failedLogged = new Set<Hex>();
   const paidByFrame = new Map<string, Hex>();
   /** one PUT per worker at a time: a second one is not buffered */
@@ -285,7 +339,42 @@ export function createApiServer(o: ApiOptions): ApiServer {
     return entry;
   };
 
-  const routes: [RegExp, Record<string, Handler>][] = [
+  /** the JSON body of a POST: content type, size and syntax are checked here */
+  const readJson = async (req: IncomingMessage): Promise<unknown> => {
+    if (!/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) refuse(415, 'send application/json');
+    const raw = await readBody(req, MAX_JSON_BYTES);
+    if (!raw) return refuse(413, 'body too large');
+    try {
+      return JSON.parse(raw.toString('utf8'));
+    } catch {
+      return refuse(400, 'body is not JSON');
+    }
+  };
+
+  const allRoutes: [RegExp, Record<string, Handler>][] = [
+    [
+      /^\/api\/demo\/rogue$/,
+      {
+        // SPEC 5.4: the worker defaults to w2; one armed worker at a time; the mode lasts until the first circuit breaker
+        // on that worker or `ROGUE_IDLE_MS` after the arming; off with `rogueRoute: false` (ROGUE_ROUTE=0)
+        async POST({ req, res, query }) {
+          noQuery(query);
+          if (closing) return refuse(503, 'server is shutting down');
+          // SPEC 6.4: rate limit per IP on this route too (its own bucket); the contract defines no other access check
+          if (o.rateLimit && !o.rateLimit.take(`rogue:${clientKey(req, o.trustProxy ?? false)}`)) {
+            res.setHeader('Retry-After', '60');
+            return refuse(429, 'too many requests, try again later');
+          }
+          const b = (await readJson(req)) as { worker?: unknown; mode?: unknown } | null;
+          if (closing) return refuse(503, 'server is shutting down'); // closing began while the body was read
+          const worker = b?.worker ?? 'w2';
+          if (!WORKERS.includes(worker as WorkerId)) refuse(400, 'worker must be w1, w2 or w3');
+          if (!MODES.includes(b?.mode)) refuse(400, 'mode must be garbage, upscale, wrong_key or null');
+          setRogue(worker as WorkerId, b!.mode as RogueMode | null);
+          json(res, 200, { worker: worker as WorkerId, mode: b!.mode as RogueMode | null } satisfies RogueRequest);
+        },
+      },
+    ],
     [
       /^\/api\/network$/,
       {
@@ -321,16 +410,23 @@ export function createApiServer(o: ApiOptions): ApiServer {
       {
         async POST({ req, res, query }) {
           noQuery(query);
-          if (!/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) refuse(415, 'send application/json');
-          const raw = await readBody(req, MAX_JSON_BYTES);
-          if (!raw) return refuse(413, 'body too large');
-          let body: unknown;
-          try {
-            body = JSON.parse(raw.toString('utf8'));
-          } catch {
-            return refuse(400, 'body is not JSON');
+          if (o.rateLimit && !o.rateLimit.take(clientKey(req, o.trustProxy ?? false))) {
+            res.setHeader('Retry-After', '60');
+            return refuse(429, 'too many jobs, try again later');
           }
-          json(res, 200, createJob(body) satisfies CreateJobResponse);
+          checkQueue(); // before any body is read
+          if (o.uploads && MULTIPART.test(req.headers['content-type'] ?? '')) {
+            try {
+              return json(res, 200, (await createJob(undefined, await parseUpload(req, clientKey(req, o.trustProxy ?? false)))) satisfies CreateJobResponse);
+            } catch (err) {
+              if (err instanceof UploadError) {
+                if (err.status === 503) res.setHeader('Retry-After', '5');
+                refuse(err.status, err.message);
+              }
+              throw err;
+            }
+          }
+          json(res, 200, (await createJob(await readJson(req))) satisfies CreateJobResponse);
         },
       },
     ],
@@ -401,6 +497,17 @@ export function createApiServer(o: ApiOptions): ApiServer {
       },
     ],
     [
+      /^\/api\/jobs\/([^/]+)\/output\.(zip|mp4)$/,
+      {
+        async GET({ req, res, params, query }) {
+          const id = jobId(params[0]);
+          noQuery(query);
+          if (!o.output) return refuse(404, 'not found');
+          await o.output.serve(id, params[1] as 'zip' | 'mp4', req, res);
+        },
+      },
+    ],
+    [
       /^\/api\/frames\/([^/]+)\/([^/]+)$/,
       {
         async PUT({ req, res, params, query }) {
@@ -432,28 +539,56 @@ export function createApiServer(o: ApiOptions): ApiServer {
           const a = attemptOf(id, k, hashParam(query));
           const blob = a && o.blobs.read(id, k, a.payment_hash);
           if (!blob) return refuse(404, 'not found');
+          res.setTimeout(RESPONSE_IDLE_MS, () => res.destroy());
           send(res, 200, blob, 'application/octet-stream');
         },
       },
     ],
   ];
+  // switched off, the rogue route is not in the table: the same 404 as any unknown path, for every method
+  const routes = o.rogueRoute === false ? allRoutes.filter(([re]) => !re.test('/api/demo/rogue')) : allRoutes;
 
-  function createJob(body: unknown): CreateJobResponse {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) return refuse(400, 'body must be an object');
-    const b = body as Record<string, unknown>;
-    for (const key of Object.keys(b)) if (key !== 'scene_id' && key !== 'frames' && key !== 'price') refuse(400, `unknown field ${clean(key)}`);
-    const scene = typeof b.scene_id === 'string' ? DEMO_SCENES.find((s) => s.scene_id === b.scene_id) : undefined;
-    if (!scene) return refuse(400, 'unknown scene_id');
+  /** SPEC 6.4: the queue is bounded */
+  function checkQueue() {
+    let waiting = 0;
+    for (const id of live) if (engine.info(id)?.status === 'queued') waiting++;
+    if (waiting >= (o.maxQueuedJobs ?? MAX_QUEUED_JOBS)) refuse(503, 'the job queue is full, try again later');
+  }
+
+  /** a demo scene by its JSON body, or the artist's own file by a parsed multipart upload */
+  async function createJob(body: unknown, upload?: ParsedUpload): Promise<CreateJobResponse> {
+    let b: Record<string, unknown>;
+    let scene: { scene_id: DemoSceneId | 'upload'; frames: number; res: { width: number; height: number }; spp: number } | undefined;
+    if (upload) {
+      // form fields are strings: numbers by the same rules as JSON ones
+      b = Object.fromEntries(['frames', 'price'].flatMap((f) => (upload.fields[f] === undefined ? [] : [[f, /^\d{1,16}$/.test(upload.fields[f]) ? Number(upload.fields[f]) : NaN]])));
+      scene = { scene_id: 'upload', frames: MAX_UPLOAD_FRAMES, res: upload.res, spp: upload.spp };
+    } else {
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) return refuse(400, 'body must be an object');
+      b = body as Record<string, unknown>;
+      for (const key of Object.keys(b)) if (key !== 'scene_id' && key !== 'frames' && key !== 'price') refuse(400, `unknown field ${clean(key)}`);
+      scene = typeof b.scene_id === 'string' ? DEMO_SCENES.find((s) => s.scene_id === b.scene_id) : undefined;
+      if (!scene) return refuse(400, 'unknown scene_id');
+    }
     const frames = b.frames ?? DEFAULT_JOB_FRAMES;
     if (!Number.isInteger(frames) || (frames as number) < 1 || (frames as number) > scene.frames) refuse(400, `frames must be an integer from 1 to ${scene.frames}`);
     const price = b.price ?? o.price;
     if (!Number.isSafeInteger(price) || (price as number) < 1 || (price as number) > MAX_PRICE_SHANNONS) refuse(400, `price must be an integer from 1 to ${MAX_PRICE_SHANNONS}`);
     if (!canPayPrice(price as number, o.maxFeeShannons)) refuse(400, 'price cannot be paid under the fee maximum');
+    checkQueue(); // again: the queue may have filled while the body was read
     // 120 random bits: unguessable, and a restart never reuses an id (the payment agent relies on it)
     const job_id = `j${randomBytes(15).toString('base64url')}`;
+    if (upload) o.uploads?.save(job_id, upload.file);
     const spec = { job_id, scene: scene.scene_id, frames: frames as number, price: price as number, spp: scene.spp, res: scene.res, seed: (o.drawSeed ?? ((max) => randomInt(0, max)))(MAX_SEED + 1 - (frames as number)) };
     o.jobCreated?.(job_id, { scene: spec.scene, spp: spec.spp, res: spec.res, seed: spec.seed });
-    const r = engine.submit(spec);
+    let r: CreateJobResponse;
+    try {
+      r = engine.submit(spec);
+    } catch (err) {
+      if (upload) o.uploads?.remove(job_id);
+      throw err;
+    }
+    live.add(job_id);
     const onBalances = balances?.track(job_id);
     o.replay?.start({ job_id, scene: scene.scene_id, frames: frames as number, price: price as number });
     engine.subscribe(job_id, (e) => {
@@ -469,6 +604,8 @@ export function createApiServer(o: ApiOptions): ApiServer {
       } else if (e.type === 'job_state' && FINAL.includes(e.status)) {
         // nothing of an ended job stays pinned or waits for a frame_ready; paid blobs stay readable, evictable
         o.blobs.finish(job_id);
+        live.delete(job_id);
+        o.uploads?.remove(job_id); // the scene is only needed while the job runs
         o.jobEnded?.(job_id);
         const t = setTimeout(() => {
           forgetTimers.delete(t);
@@ -480,13 +617,13 @@ export function createApiServer(o: ApiOptions): ApiServer {
           }
           for (let k = 0; k < (engine.info(job_id)?.frames ?? 0); k++) paidByFrame.delete(`${job_id}|${k}`);
           forgotten.add(job_id);
+          o.output?.forget(job_id);
           o.jobForgotten?.(job_id);
         }, o.refsKeepMs ?? 600_000);
         t.unref();
         forgetTimers.add(t);
       } else if (e.type === 'circuit_breaker') {
-        rogue.delete(e.worker);
-        sendTo(e.worker, rogueMsg(e.worker));
+        setRogue(e.worker, null, 'automatic');
       }
     });
     return r;
@@ -531,6 +668,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
   const sockets = new Set<WebSocket>();
   const alive = new WeakSet<WebSocket>();
   let browsers = 0;
+  const browsersOf = new Map<string, number>();
   let unauthenticated = 0;
   const perAddress = new Map<string, number>();
   const bump = (addr: string, d: number) => perAddress.set(addr, (perAddress.get(addr) ?? 0) + d);
@@ -558,6 +696,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
   function onBrowser(ws: WebSocket, id: string) {
     track(ws);
     browsers++;
+    browsersOf.set(id, (browsersOf.get(id) ?? 0) + 1);
     let dead = false;
     const sub: { off?: () => void } = {}; // set after subscribe returns: the history is replayed before that
     const drop = (code: number, why: string) => {
@@ -580,6 +719,8 @@ export function createApiServer(o: ApiOptions): ApiServer {
     ws.on('message', () => drop(1008, 'no messages expected'));
     ws.once('close', () => {
       browsers--;
+      if (browsersOf.get(id) === 1) browsersOf.delete(id);
+      else browsersOf.set(id, (browsersOf.get(id) ?? 1) - 1);
       dead = true;
       sub.off?.();
     });
@@ -673,7 +814,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
         const id = watch[1]!;
         if (search || !JOB_ID.test(id)) return no(400);
         if (!engine.info(id)) return no(404);
-        if (browsers >= MAX_BROWSER_SOCKETS) return no(503);
+        if (browsers >= MAX_BROWSER_SOCKETS || (browsersOf.get(id) ?? 0) >= MAX_BROWSER_SOCKETS_PER_JOB) return no(503);
         return browserWss.handleUpgrade(req, socket, head, (ws) => onBrowser(ws, id));
       }
       if (pathname === '/ws/worker' && !search) {
@@ -705,8 +846,10 @@ export function createApiServer(o: ApiOptions): ApiServer {
         });
       }),
     async close() {
+      closing = true;
       clearInterval(beat);
       for (const t of forgetTimers) clearTimeout(t);
+      for (const t of rogueTimers.values()) clearTimeout(t);
       balances?.stop();
       const closed = [...sockets].map((ws) => new Promise<void>((r) => ws.once('close', () => r())));
       for (const ws of sockets) ws.close(1001, 'server shutting down');
@@ -718,11 +861,6 @@ export function createApiServer(o: ApiOptions): ApiServer {
       server.closeAllConnections();
       await new Promise<void>((r) => server.close(() => r()));
     },
-    setRogue(w, mode) {
-      if (!MODES.includes(mode)) throw new Error('bad rogue mode');
-      if (mode) rogue.set(w, mode);
-      else rogue.delete(w);
-      sendTo(w, rogueMsg(w));
-    },
+    setRogue,
   };
 }

@@ -1,3 +1,4 @@
+import { createRateLimiter } from './limits.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { connect as tcp } from 'node:net';
@@ -17,6 +18,7 @@ import { createApiServer } from './server.ts';
 import type { ApiOptions } from './server.ts';
 import type { Payments } from './core.ts';
 import { createPaymentAgent } from './payments.ts';
+import { createOutput } from './output.ts';
 import { createReferences } from './refs.ts';
 import type { RefsJob } from './refs.ts';
 
@@ -549,6 +551,200 @@ describe('/ws/worker', () => {
     expect(await again.next()).toEqual({ type: 'rogue', mode: 'garbage' });
   });
 
+  it('POST /api/demo/rogue arms a connected worker (w2 by default), echoes the body, refuses bad input', async () => {
+    const h = await boot();
+    const c = await worker(h, 'w2');
+    const r = await h.post('/api/demo/rogue', { mode: 'wrong_key' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ worker: 'w2', mode: 'wrong_key' });
+    expect(await c.next()).toEqual({ type: 'rogue', mode: 'wrong_key' });
+    expect(await (await h.post('/api/demo/rogue', { worker: 'w2', mode: null })).json()).toEqual({ worker: 'w2', mode: null });
+    expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+    expect((await h.post('/api/demo/rogue', { worker: 'w9', mode: 'garbage' })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', { worker: 'w1', mode: 'bogus' })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', { worker: 'w1' })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', 'x', { 'Content-Type': 'text/plain' })).status).toBe(415);
+    expect((await h.post('/api/demo/rogue', '{not json')).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', 'null')).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', '"w1"')).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', JSON.stringify({ mode: 'garbage', pad: 'x'.repeat(10_000) }))).status).toBe(413);
+    expect((await fetch(`${h.base}/api/demo/rogue`)).status).toBe(405);
+    expect((await h.post('/api/demo/rogue?x=1', { mode: null })).status).toBe(400);
+    expect((await h.post('/api/demo/rogue', { mode: null })).status).toBe(200); // the server still answers
+  });
+
+  it('POST /api/demo/rogue is rate limited per client in its own bucket', async () => {
+    const h = await boot({ rateLimit: createRateLimiter({ max: 2, windowMs: 60_000 }) });
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push((await h.post('/api/demo/rogue', { mode: null })).status);
+    expect(statuses).toEqual([200, 200, 429]);
+    expect((await h.post('/api/jobs', { scene_id: 'neon-fiber-crystal', frames: 1 })).status).toBe(200); // jobs keep their own bucket
+  });
+
+  it('ROGUE_ROUTE off: POST and GET answer like an unknown path and nothing is armed', async () => {
+    const h = await boot({ rogueRoute: false });
+    const c = await worker(h, 'w2');
+    const unknown = await fetch(`${h.base}/api/nope`);
+    const post = await h.post('/api/demo/rogue', { worker: 'w2', mode: 'garbage' });
+    const get = await fetch(`${h.base}/api/demo/rogue`);
+    expect([unknown.status, post.status, get.status]).toEqual([404, 404, 404]);
+    const body = await unknown.text();
+    expect(await post.text()).toBe(body);
+    expect(await get.text()).toBe(body);
+    expect(h.logs.filter((l) => l.includes('rogue'))).toEqual([]);
+    await c.ws.close();
+  });
+
+  it('every arming and reset is logged with worker, mode and source, and no client address', async () => {
+    const h = await boot();
+    await worker(h, 'w2');
+    await h.post('/api/demo/rogue', { worker: 'w2', mode: 'upscale' });
+    await h.post('/api/demo/rogue', { worker: 'w2', mode: null });
+    expect(h.logs.filter((l) => l.includes('rogue'))).toEqual(['rogue mode of w2 armed: upscale (request)', 'rogue mode of w2 reset (request)']);
+    expect(h.logs.join('\n')).not.toMatch(/127\.0\.0\.1|::1/);
+  });
+
+  it('at most one worker is armed: arming w2 clears w1', async () => {
+    const h = await boot();
+    const a = await worker(h, 'w1');
+    const b = await worker(h, 'w2');
+    await h.post('/api/demo/rogue', { worker: 'w1', mode: 'garbage' });
+    expect(await a.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+    const r = await h.post('/api/demo/rogue', { worker: 'w2', mode: 'wrong_key' });
+    expect(await r.json()).toEqual({ worker: 'w2', mode: 'wrong_key' });
+    expect(await a.next()).toEqual({ type: 'rogue', mode: null });
+    expect(await b.next()).toEqual({ type: 'rogue', mode: 'wrong_key' });
+    expect(h.logs.filter((l) => l.includes('rogue'))).toEqual([
+      'rogue mode of w1 armed: garbage (request)', 'rogue mode of w1 reset (request)', 'rogue mode of w2 armed: wrong_key (request)',
+    ]);
+  });
+
+  /** fakes the timers the rogue idle reset uses; `setTimeout` and `clearTimeout` together, or a cancellation is not seen */
+  const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const rogueLogs = (h: { logs: string[] }) => h.logs.filter((l) => l.includes('rogue'));
+
+  it('an armed mode nobody used is cleared after rogueIdleMs, not before (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(h.logs.some((l) => l.includes('reset'))).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+      expect(h.logs).toContain('rogue mode of w2 reset (automatic)');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the idle timer is cancelled when a request clears the mode: the worker gets no second reset (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      await h.post('/api/demo/rogue', { mode: null });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+      await vi.advanceTimersByTimeAsync(5000);
+      h.api.setRogue('w2', 'upscale'); // the next message the worker gets must be this, not a stale reset
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'upscale' });
+      expect(rogueLogs(h).filter((l) => l.includes('automatic'))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a mode a job consumed (circuit breaker) cancels the idle timer: no further message to the worker (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const job = await h.submit(2);
+    const b = await worker(h, 'w1');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { worker: 'w1', mode: 'upscale' });
+      expect(await b.until('rogue')).toEqual({ type: 'rogue', mode: 'upscale' });
+      h.pay.cfg.verdict = 'SSIM_FAIL';
+      await put(h, job, 0, 'w1');
+      b.send(readyMsg(job, 0, 'w1'));
+      expect(await b.until('rogue')).toEqual({ type: 'rogue', mode: null });
+      await vi.advanceTimersByTimeAsync(5000);
+      h.api.setRogue('w1', 'garbage');
+      expect(await b.until('rogue')).toEqual({ type: 'rogue', mode: 'garbage' }); // not a stale null
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('arming the same worker again restarts the time: the stale timer does not cut the new mode short (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      await vi.advanceTimersByTimeAsync(600);
+      await h.post('/api/demo/rogue', { mode: 'upscale' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'upscale' });
+      await vi.advanceTimersByTimeAsync(600); // 1200 after the first arming, 600 after the second
+      expect(h.logs.some((l) => l.includes('reset'))).toBe(false);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(await c.next()).toEqual({ type: 'rogue', mode: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('close() leaves no idle timer that fires afterwards, and arming during the shutdown does nothing (fake timers)', async () => {
+    const h = await boot({ rogueIdleMs: 1000 });
+    const c = await worker(h, 'w2');
+    fakeTimers();
+    try {
+      await h.post('/api/demo/rogue', { mode: 'garbage' });
+      expect(await c.next()).toEqual({ type: 'rogue', mode: 'garbage' });
+      c.ws.pause(); // the client never answers the close frame: the 500 ms grace stays open
+      const closing = h.api.close();
+      expect((await h.post('/api/demo/rogue', { worker: 'w1', mode: 'upscale' })).status).toBe(503);
+      h.api.setRogue('w1', 'upscale');
+      await vi.advanceTimersByTimeAsync(600);
+      await closing;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(rogueLogs(h)).toEqual(['rogue mode of w2 armed: garbage (request)']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a rogue request whose body is still being read when close() begins is answered 503 and arms nothing (fake timers)', async () => {
+    // the rate limiter is asked once the handler has started and before it reads the body: the test waits for that call, no sleep
+    let reached!: () => void;
+    const handlerStarted = new Promise<void>((r) => (reached = r));
+    const h = await boot({ rogueIdleMs: 1000, rateLimit: { take: () => (reached(), true) } });
+    const c = await worker(h, 'w2');
+    c.ws.pause(); // holds the shutdown grace open
+    const sock = tcp(h.port, '127.0.0.1');
+    const reply = new Promise<string>((r) => {
+      let got = '';
+      sock.on('data', (d) => (got += d.toString()));
+      sock.on('close', () => r(got));
+    });
+    sock.write('POST /api/demo/rogue HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 18\r\nConnection: close\r\n\r\n{"mode"');
+    await handlerStarted; // the handler is now reading the body
+    fakeTimers();
+    try {
+      const closing = h.api.close();
+      sock.write(':"garbage"}');
+      expect(await reply).toMatch(/^HTTP\/1\.1 503 /);
+      await vi.advanceTimersByTimeAsync(600);
+      await closing;
+      expect(rogueLogs(h)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a disconnect puts the frame back; the rogue mode is cleared after a ban', async () => {
     const h = await boot();
     const job = await h.submit(2);
@@ -790,7 +986,8 @@ describe('a whole job through the real engine, payment agent, in-memory node and
       log: (m) => void logs.push(m),
     });
     open.push({ close: async () => agent.close() });
-    const h = await boot({ payments: agent, blobs, workerNodes: ids, refs: { get: async () => refs }, log: (m, e) => void logs.push(`${m} ${String(e ?? '')}`) });
+    const output = createOutput({ job: (id) => h.api.coordinator.info(id) });
+    const h = await boot({ output, payments: agent, blobs, workerNodes: ids, refs: { get: async () => refs }, log: (m, e) => void logs.push(`${m} ${String(e ?? '')}`) });
 
     const job = await h.submit(1);
     const browser = await watch(h, job);
@@ -834,6 +1031,11 @@ describe('a whole job through the real engine, payment agent, in-memory node and
     expect(await r.json()).toEqual(refs);
     expect(await (await fetch(`${h.base}/api/jobs/${job}`)).json()).toMatchObject({ status: 'done', verified: 1, verdicts: [{ k: 0, worker: 'w1', verdict: 'PASS' }] });
     expect(logs.join('\n')).not.toContain(key.slice(2));
+    // the decrypted frame of the done job is the single entry of its archive
+    const zip = Buffer.from(await (await fetch(`${h.base}/api/jobs/${job}/output.zip`)).arrayBuffer());
+    expect(zip.subarray(30, 30 + 14).toString('ascii')).toBe('frame_0001.png');
+    expect(zip.subarray(44, 44 + file(honest.frame).length).equals(Buffer.from(file(honest.frame)))).toBe(true);
+    expect((await fetch(`${h.base}/api/jobs/${job}/output.mp4`)).status).toBe(503);
   });
 });
 

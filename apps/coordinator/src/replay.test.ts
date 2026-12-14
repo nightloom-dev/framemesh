@@ -10,7 +10,7 @@ import { fixtures } from '@framemesh/protocol/fixtures';
 import type { FrameMetrics, FrameRefs, Hex, JobEvent, ReplayManifest, Verdict, WorkerId } from '@framemesh/protocol';
 import { createFrameBlobs } from './blobs.ts';
 import type { Payments } from './core.ts';
-import { createReplayRecorder } from './replay.ts';
+import { createReplayRecorder, QUIET_MS } from './replay.ts';
 import type { ReplayFs } from './replay.ts';
 import { createApiServer } from './server.ts';
 
@@ -229,7 +229,7 @@ describe('Replay recording of a job', () => {
     expect(h.hist(job).at(-1)).toMatchObject({ type: 'job_done' });
     await vi.waitFor(() => expect(h.recorder.open).toBe(0));
     expect(calls.n).toBe(1); // after the first failure the job's recording stops
-    expect(h.logs.filter((l) => l.includes('replay recording'))).toEqual([`replay recording of job ${job} stopped: ENOSPC`]);
+    expect(h.logs.filter((l) => l.includes('replay recording'))).toEqual([`replay recording of job ${job} stopped: ENOSPC; marked damaged.json`]);
   });
 
   it('the server hook hands balances events to the recorder', async () => {
@@ -303,6 +303,10 @@ function memDisk(hook: (op: string, path: string, data?: string | Uint8Array) =>
       files.set(t, files.get(f)!);
       files.delete(f);
     },
+    async remove(p) {
+      ops.push(`remove ${p}`);
+      files.delete(p);
+    },
   };
   return { fs, files, ops };
 }
@@ -338,6 +342,23 @@ describe('recorder durability', () => {
     }
     expect(logs).toHaveLength(1);
     expect(logs[0]).toContain(cutFails ? 'cutting the partial line failed: EIO' : 'ENOSPC');
+    expect(logs[0]).toContain('marked damaged.json');
+    // the record says it is damaged, and nothing was appended after the failure
+    expect(JSON.parse(d.files.get('/r/jobA/damaged.json')!)).toMatchObject({ reason: 'ENOSPC', ...(cutFails ? { cut_line: true } : {}) });
+    expect(d.ops.filter((o) => o === 'append /r/jobA/events.jsonl')).toHaveLength(3);
+  });
+
+  it('a marker that cannot be written is said in the one log line', async () => {
+    const logs: string[] = [];
+    const d = memDisk((op, p) => {
+      if (op === 'append') throw Object.assign(new Error('x'), { code: 'EIO' });
+      if (op === 'write' && p.includes('damaged.json')) throw Object.assign(new Error('x'), { code: 'EIO' });
+    });
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, log: (m) => logs.push(m) });
+    rec.start(spec);
+    rec.event('jobA', ev('job_state'));
+    await rec.close();
+    expect(logs).toEqual(['replay recording of job jobA stopped: EIO; marking damaged.json failed']);
   });
 
   it('an existing job directory switches that job off with one log line and touches nothing', async () => {
@@ -369,22 +390,139 @@ describe('recorder durability', () => {
     expect(closed).toBe(true);
   });
 
-  it('after the end the state waits one more period for a paid attempt without a verdict, then goes; cancelled ends it too', async () => {
+  it('after the end the record closes once nothing is in flight and the quiet period passed; the tail of a late payment is recorded', async () => {
     vi.useFakeTimers();
     const d = memDisk();
-    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, graceMs: 1000 });
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, graceMs: 1000, tailMaxMs: 60_000 });
     rec.start(spec);
-    for (const t of ['frame_encrypted', 'frame_paid'] as const) rec.event('jobA', ev(t));
+    rec.event('jobA', ev('frame_encrypted'));
     rec.event('jobA', { type: 'job_state', ts: 1, status: 'cancelled' });
-    await vi.advanceTimersByTimeAsync(1001);
+    await vi.advanceTimersByTimeAsync(30_000); // far beyond the old 120 s-style fixed waits relative to the quiet period: the payment is still in flight
     expect(rec.open).toBe(1);
-    await vi.advanceTimersByTimeAsync(1001);
+    rec.event('jobA', ev('frame_paid'));
+    rec.event('jobA', ev('frame_verified', { verdict: 'PASS' }));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(rec.open).toBe(1); // quiet period not over
+    await vi.advanceTimersByTimeAsync(2);
+    expect(rec.open).toBe(0); // closed after the last in-flight event, long before the hard limit
+    const types = d.files.get('/r/jobA/events.jsonl')!.split('\n').filter(Boolean).map((l) => JSON.parse(l).type);
+    expect(types).toEqual(['frame_encrypted', 'job_state', 'frame_paid', 'frame_verified']);
+    expect(d.files.get('/r/jobA/metrics.jsonl')).toBeDefined();
+    // an event after the end moves the quiet period
+    rec.start({ ...spec, job_id: 'jobC' });
+    rec.event('jobC', { type: 'job_state', ts: 1, status: 'done' });
+    await vi.advanceTimersByTimeAsync(600);
+    rec.event('jobC', ev('balances'));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(rec.open).toBe(1);
+    await vi.advanceTimersByTimeAsync(500);
     expect(rec.open).toBe(0);
-    // no paid attempt: gone after one period
+    // nothing in flight: gone after the quiet period
     rec.start({ ...spec, job_id: 'jobB' });
-    rec.event('jobB', { type: 'job_state', ts: 1, status: 'cancelled' });
+    rec.event('jobB', { type: 'job_state', ts: 1, status: 'done' });
     await vi.advanceTimersByTimeAsync(1001);
     expect(rec.open).toBe(0);
+  });
+
+  it('a payment that never ends is cut at the hard limit, not before', async () => {
+    vi.useFakeTimers();
+    const d = memDisk();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, graceMs: 1000, tailMaxMs: 5000 });
+    rec.start(spec);
+    rec.event('jobA', ev('frame_encrypted'));
+    rec.event('jobA', { type: 'job_state', ts: 1, status: 'failed' });
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(rec.open).toBe(1);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(rec.open).toBe(0);
+    rec.event('jobA', ev('frame_paid')); // after the close nothing is written
+    await flush();
+    expect(d.files.get('/r/jobA/events.jsonl')!.split('\n').filter(Boolean)).toHaveLength(2);
+  });
+
+  it('a frame encrypted after the end is released unpaid by the core: it does not hold the record open', async () => {
+    vi.useFakeTimers();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: memDisk().fs, graceMs: 1000, tailMaxMs: 60_000 });
+    rec.start(spec);
+    rec.event('jobA', { type: 'job_state', ts: 1, status: 'cancelled' });
+    rec.event('jobA', ev('frame_encrypted'));
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(rec.open).toBe(0);
+  });
+
+  it('a first failure on a full disk leaves a marker (an empty one) and removes only the temporary file', async () => {
+    const d = memDisk((op, p, data) => {
+      if (op === 'append') throw Object.assign(new Error('x'), { code: 'ENOSPC' });
+      if (op === 'write' && p.endsWith('damaged.json.tmp')) {
+        d.files.set(p, ''); // the file was created and nothing reached it
+        throw Object.assign(new Error('x'), { code: 'ENOSPC' });
+      }
+      void data;
+    });
+    const logs: string[] = [];
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, log: (m) => logs.push(m) });
+    rec.start(spec);
+    rec.event('jobA', ev('job_state'));
+    await rec.close();
+    expect(d.files.has('/r/jobA/damaged.json.tmp')).toBe(false);
+    expect(d.files.get('/r/jobA/damaged.json')).toBe('');
+    expect(d.ops.filter((o) => o.startsWith('remove'))).toEqual(['remove /r/jobA/damaged.json.tmp']);
+    expect(logs[0]).toContain('an empty one was left');
+  });
+
+  it('a remove that throws at once is swallowed: close() resolves and the line is logged', async () => {
+    const d = memDisk((op, p) => {
+      if (op === 'append') throw Object.assign(new Error('x'), { code: 'EIO' });
+      if (op === 'write' && p.includes('damaged.json')) throw Object.assign(new Error('x'), { code: 'EIO' });
+    });
+    const logs: string[] = [];
+    const fs = {
+      ...d.fs,
+      remove: () => {
+        throw new Error('sync');
+      },
+    };
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs, log: (m) => logs.push(m) });
+    rec.start(spec);
+    rec.event('jobA', ev('job_state'));
+    await expect(rec.close()).resolves.toBeUndefined();
+    expect(logs).toEqual(['replay recording of job jobA stopped: EIO; marking damaged.json failed']);
+  });
+
+  it('a marker that is rewritten later keeps images_cut; a failed rewrite leaves the earlier marker whole', async () => {
+    let fail = false;
+    const d = memDisk((op, p) => {
+      if (fail && op === 'write' && p.includes('damaged.json')) throw Object.assign(new Error('x'), { code: 'ENOSPC' });
+    });
+    const logs: string[] = [];
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, log: (m) => logs.push(m), jobMaxBytes: 12_000 });
+    rec.start(spec);
+    rec.event('jobA', ev('frame_encrypted'));
+    rec.event('jobA', ev('frame_paid'));
+    rec.paid('jobA', 0, HASH, new Uint8Array(20_000), Promise.reject(new Error('x')));
+    for (let i = 0; i < 5; i++) await flush();
+    const first = JSON.parse(d.files.get('/r/jobA/damaged.json')!);
+    expect(first).toMatchObject({ images_cut: true });
+    fail = true;
+    for (let i = 0; i < 300; i++) rec.event('jobA', ev('frame_assigned'));
+    await rec.close();
+    expect(JSON.parse(d.files.get('/r/jobA/damaged.json')!)).toEqual(first); // the rewrite failed: the old one stays, whole
+    expect(d.files.has('/r/jobA/damaged.json.tmp')).toBe(false);
+    expect(d.ops).not.toContain('remove /r/jobA/damaged.json');
+    expect(logs.at(-1)).toContain('the earlier one stays');
+    expect(logs.at(-1)).toContain('size limit of 13500 bytes');
+  });
+
+  it('with the default quiet period an ended job is held for 10 s and then closed', async () => {
+    vi.useFakeTimers();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: memDisk().fs });
+    rec.start(spec);
+    rec.event('jobA', { type: 'job_state', ts: 1, status: 'done' });
+    await vi.advanceTimersByTimeAsync(QUIET_MS - 1);
+    expect(rec.open).toBe(1);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(rec.open).toBe(0);
+    expect(QUIET_MS).toBe(10_000);
   });
 
   it('a fast close() leaves no timer pending', async () => {

@@ -3,7 +3,7 @@ import type { IncomingHttpHeaders, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { decodePng, decryptFrame, encodeAad, hexToBytes, invoiceDescription, sha256 } from '@framemesh/protocol';
 import type { WorkerMessage } from '@framemesh/protocol';
-import { paidPreimage } from '@framemesh/fnn';
+import { FnnRpcError, FnnTimeoutError, paidPreimage } from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
 import { FakeFnn } from '@framemesh/fnn/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -419,6 +419,71 @@ describe('worker', () => {
     sock.receive(assign());
     await waitSent(1);
     expect(sock.sent[0]).toEqual({ type: 'frame_error', job_id: 'job_1', k: 0, error: 'invoice failed: unknown' });
+  });
+
+  it.each([
+    ['an unknown name', { type: 'rogue', mode: 'sabotage' }],
+    ['a wrong type', { type: 'rogue', mode: 5 }],
+    ['a missing field', { type: 'rogue' }],
+  ])('a rogue message with %s is logged and ignored: the previous mode stays', async (_n, msg) => {
+    make();
+    await connect();
+    sock.receive({ type: 'rogue', mode: 'wrong_key' });
+    sock.receive(msg);
+    expect(logs).toContain('ignored a malformed rogue');
+    expect(logs.filter((l) => l.startsWith('rogue mode:'))).toEqual(['rogue mode: wrong_key']);
+    sock.receive(assign(0));
+    await waitSent(1);
+    const m = sock.sent[0] as Extract<WorkerMessage, { type: 'frame_ready' }>;
+    const pay = await artist.send_payment({ invoice: m.invoice, max_fee_amount: 1_000_000 });
+    net.settle(pay.payment_hash);
+    const preimage = paidPreimage(await artist.get_payment(pay.payment_hash));
+    expect(await decryptFrame(new Uint8Array(uploads[0]!.body), preimage, m.nonce, m.aad)).toBeNull(); // still wrong_key
+  });
+
+  it.each([
+    ['a name outside the client package list', { name: 'FnnMadeUpError' }, 'unknown'],
+    ['a name that only looks like a client error', { name: 'FnnAnythingGoesHereError' }, 'unknown'],
+    ['a code above the JSON-RPC range (falls back to the name)', { code: -31999 }, 'Error'],
+    ['a code below the JSON-RPC range', { code: -32769 }, 'Error'],
+    ['a positive code', { code: 500 }, 'Error'],
+    ['a fractional code', { code: -32000.5 }, 'Error'],
+  ])('a node error with %s is not echoed as given', async (_n, props, label) => {
+    nodeOverride = { new_invoice: async () => { throw Object.assign(new Error('x'), props); } };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    expect(sock.sent[0]).toEqual({ type: 'frame_error', job_id: 'job_1', k: 0, error: `invoice failed: ${label}` });
+  });
+
+  it('a new_invoice that throws synchronously with the preimage in its message leaks it nowhere', async () => {
+    let pre = '';
+    nodeOverride = { new_invoice: ((r: { payment_preimage: string }) => { pre = r.payment_preimage; throw new Error(`dup ${pre}`); }) as never };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    expect(pre).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(sock.sent[0]).toMatchObject({ type: 'frame_error', error: 'invoice failed: Error' });
+    const all = [...logs, JSON.stringify(sock.sent)].join('\n');
+    expect(all).not.toContain(pre);
+    expect(all).not.toContain(pre.slice(2));
+  });
+
+  it.each([
+    ['FnnRpcError (labelled by its code)', new FnnRpcError(-32601, 'x'), '-32601'],
+    ['FnnTimeoutError (labelled by its class name)', new FnnTimeoutError('new_invoice', 5), 'FnnTimeoutError'],
+    ['a code at the upper bound', Object.assign(new Error('x'), { code: -32000 }), '-32000'],
+    ['code 0 (the client fallback)', Object.assign(new Error('x'), { code: 0 }), '0'],
+    ['a code at the lower bound', Object.assign(new Error('x'), { code: -32768 }), '-32768'],
+  ])('a node error that is %s keeps its label', async (_n, err, label) => {
+    nodeOverride = { new_invoice: async () => { throw err; } };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    expect(sock.sent[0]).toEqual({ type: 'frame_error', job_id: 'job_1', k: 0, error: `invoice failed: ${label}` });
   });
 
   it.each([
