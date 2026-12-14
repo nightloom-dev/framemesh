@@ -291,6 +291,15 @@ describe.skipIf(!hasDocker)('docker compose config', () => {
     expect(c.environment?.WORKER_TOKENS?.split(',').length).toBe(3);
   });
 
+  test('coordinator L1: state in a named volume, the key only as a read-only mounted file, off while no host file is named', () => {
+    const c = cfg.services.coordinator!;
+    expect(c.volumes?.find((v) => v.target === c.environment!.L1_STATE_DIR)).toMatchObject({ type: 'volume', source: 'l1' });
+    expect(c.volumes?.find((v) => v.target === '/run/secrets/ckb-coordinator.key')).toMatchObject({ type: 'bind', read_only: true });
+    expect(c.environment?.COORDINATOR_CKB_KEY_FILE ?? '').toBe(''); // the test environment names no host key file
+    expect(c.environment?.CKB_RPC_URL).toBe('https://testnet.ckb.dev/');
+    expect(read('apps', 'coordinator', 'Dockerfile')).toContain('/var/lib/framemesh/l1'); // the volume starts owned by the coordinator user
+  });
+
   test.each(WORKERS)('worker-%i waits for its node (healthy) and the coordinator (started), dials the coordinator by address, no route out', (i) => {
     const w = cfg.services[`worker-${i}`]!;
     // started, not healthy: /api/health answers 503 until all three workers are connected, so waiting for health deadlocks the start
@@ -315,7 +324,7 @@ describe.skipIf(!hasDocker)('docker compose config', () => {
   });
 
   test('the Replay and upload volumes are named volumes of the project', () => {
-    expect(Object.keys(cfg.volumes ?? {}).sort()).toEqual(['caddy_config', 'caddy_data', 'replays', 'uploads']);
+    expect(Object.keys(cfg.volumes ?? {}).sort()).toEqual(['caddy_config', 'caddy_data', 'l1', 'replays', 'uploads']);
   });
 
   test('channel setup: one-off service in its own profile, runs setup-channels, writes network.json to the host directory', () => {

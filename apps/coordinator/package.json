@@ -10,6 +10,7 @@
     "start": "node src/main.ts"
   },
   "dependencies": {
+    "@ckb-ccc/ccc": "1.3.9",
     "@framemesh/fnn": "*",
     "@framemesh/protocol": "*",
     "ws": "^8.23.2"

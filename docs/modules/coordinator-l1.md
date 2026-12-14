@@ -1,7 +1,7 @@
 # coordinator: L1 (ccc)
 
 Проба `@ckb-ccc/ccc` 1.3.x на CKB Pudge, 14.12.2026, framemesh-f9q.9; подписант — ключ казны. Замеры; хэши, Type ID и адреса не пишем.
-Код пробы — вне репо. Stake Cell: [coordinator-l1-stake.md](coordinator-l1-stake.md).
+Код пробы — вне репо. Stake Cell: [coordinator-l1-stake.md](coordinator-l1-stake.md). Реализация: [coordinator-l1-impl.md](coordinator-l1-impl.md).
 
 ## 0. Клиент и подводные камни
 

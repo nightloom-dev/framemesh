@@ -87,4 +87,4 @@
 
 Эталоны и тайлы (`references`): [coordinator-refs.md](coordinator-refs.md).
 
-L1 (ccc: Type ID, anchor, очередь, статусы, подводные камни; проба 14.12): [coordinator-l1.md](coordinator-l1.md), Stake Cell: [coordinator-l1-stake.md](coordinator-l1-stake.md).
+L1 (ccc: Type ID, anchor, очередь, статусы, подводные камни; проба 14.12): [coordinator-l1.md](coordinator-l1.md), Stake Cell: [coordinator-l1-stake.md](coordinator-l1-stake.md). Реализация (anchor, очередь, `register-workers`, настройка, живой прогон): [coordinator-l1-impl.md](coordinator-l1-impl.md).
