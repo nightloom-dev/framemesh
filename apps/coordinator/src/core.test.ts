@@ -911,14 +911,64 @@ describe('eligibility of the other worker, per-job counters, disconnects (review
     const { c, up, down, logs } = rig({ prepare: (_k, n) => (n <= 3 ? new Promise<void>((r) => setTimeout(r, 50)) : Promise.resolve()) });
     c.submit(spec('a', 1));
     up('w1');
-    for (let i = 0; i < 3; i++) {
+    await vi.advanceTimersByTimeAsync(10);
+    down('w1');
+    up('w1');
+    await settle();
+    expect(logs.filter((l) => l.includes('excluded') || l.includes('/3)'))).toHaveLength(0);
+    expect(c.info('a')?.status).toBe('done');
+  });
+
+  it('the first drop of a frame during preparation is free for each worker, also after another worker dropped it', async () => {
+    const { c, up, down, logs } = rig({ prepare: () => new Promise<void>((r) => setTimeout(r, 1000)) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w1'); // w1's first drop of frame 0
+    up('w2');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w2'); // w2's first drop of the same frame: no fault
+    expect(logs.filter((l) => l.includes('re-queued: disconnect'))).toEqual([]);
+  });
+
+  it('a worker that keeps leaving during preparation of the same frame is excluded; the others finish the job', async () => {
+    const { c, up, down, logs } = rig({ prepare: () => new Promise<void>((r) => setTimeout(r, 1000)) });
+    c.submit(spec('a', 3));
+    up('w1');
+    up('w2');
+    for (let i = 0; i < 4; i++) {
       await vi.advanceTimersByTimeAsync(10);
       down('w1');
       up('w1');
     }
+    expect(logs.filter((l) => l.includes('w1 excluded'))).toHaveLength(1);
     await settle();
-    expect(logs.filter((l) => l.includes('excluded'))).toHaveLength(0);
-    expect(c.info('a')?.status).toBe('done');
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });
+  });
+
+  it('a frame skipped by one worker because another was idle is taken by it once the other is busy (resume pass)', async () => {
+    let release0!: () => void;
+    const { c, up, sent } = rig({
+      render: () => 1e9,
+      prepare: (k, n) => (k === 0 && n === 2 ? new Promise<void>((r) => (release0 = r)) : Promise.resolve()),
+    });
+    const w1k1 = () => sent.filter((s) => s.w === 'w1' && s.msg.type === 'assign' && s.msg.k === 1).length;
+    c.submit(spec('a', 2));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(5); // w1 holds f0, sent
+    c.pause('a');
+    c.onWorkerMessage('w1', { type: 'frame_error', job_id: 'a', k: 0, error: 'x' }); // f0 avoids w1
+    up('w2');
+    c.resume('a'); // w1 takes f1, w2 takes f0 (its preparation is held)
+    await vi.advanceTimersByTimeAsync(5);
+    expect(w1k1()).toBe(1);
+    c.pause('a');
+    c.onWorkerMessage('w1', { type: 'frame_error', job_id: 'a', k: 1, error: 'x' }); // f1 avoids w1 too
+    release0(); // w2's preparation ends during the pause: f0 is pending again
+    await vi.advanceTimersByTimeAsync(5);
+    c.resume('a'); // pass 1: w1 skips (w2 idle), w2 takes f0; pass 2: w1 takes f1
+    await vi.advanceTimersByTimeAsync(5);
+    expect(w1k1()).toBe(2);
   });
 
   it('a worker that leaves while paying does not stall the others', async () => {

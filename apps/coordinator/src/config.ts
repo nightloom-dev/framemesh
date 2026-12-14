@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { assertNetworkInfo } from '@framemesh/fnn';
 import { DEFAULT_JOB_FRAMES, DEFAULT_THRESHOLDS } from '@framemesh/protocol';
 import type { Hex, NetworkInfo, NodeRole, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
@@ -21,11 +22,19 @@ export interface Config {
   /** the hub's balance in each hub-to-worker channel below which health fails */
   hubWorkerMinBalance: Shannons;
   blenderBin: string;
+  /** absolute directory of the demo scenes the render entry reads (SCENES_DIR); required */
+  scenesDir: string;
+  /** the entry's own time limit, ms (RENDER_TIMEOUT_MS) */
+  renderTimeoutMs: number;
+  /** absolute path of the worker's render entry (RENDER_CLI); undefined = the sources next to this app */
+  renderCli?: string;
   price: Shannons;
   maxFeeShannons: Shannons;
   tokens: Record<WorkerId, string>;
   workerNodes: Record<WorkerId, Hex>;
   thresholds: Thresholds;
+  /** absolute directory of the Replay recordings; undefined = recording is off */
+  replayDir?: string;
 }
 
 type Env = Record<string, string | undefined>;
@@ -93,7 +102,16 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     return raw === undefined ? dflt : int(name, raw, 1, Number.MAX_SAFE_INTEGER);
   };
 
+  const abs = (name: string, v: string) => (v.startsWith('/') ? v : fail(name, 'must be an absolute path'));
+  const scenesDir = abs('SCENES_DIR', need('SCENES_DIR'));
+  const renderCli = get('RENDER_CLI');
+  if (renderCli !== undefined) abs('RENDER_CLI', renderCli);
+  const renderTimeoutMs = int('RENDER_TIMEOUT_MS', get('RENDER_TIMEOUT_MS') ?? '60000', 1000, 300000);
+  const replayDir = get('REPLAY_DIR');
+  if (replayDir !== undefined && !isAbsolute(replayDir)) fail('REPLAY_DIR', 'must be an absolute path');
+
   return {
+    replayDir,
     host: get('COORDINATOR_HOST') ?? '0.0.0.0',
     port: int('COORDINATOR_PORT', get('COORDINATOR_PORT') ?? '8080', 0, 65535),
     rpc,
@@ -102,6 +120,9 @@ export function loadConfig(env: Env = process.env, readFile: (path: string) => s
     artistMinBalance: minBalance('ARTIST_MIN_BALANCE_SHANNONS', price * DEFAULT_JOB_FRAMES),
     hubWorkerMinBalance: minBalance('HUB_WORKER_MIN_BALANCE_SHANNONS', price),
     blenderBin: get('BLENDER_BIN') ?? '/opt/blender/blender',
+    scenesDir,
+    renderTimeoutMs,
+    ...(renderCli ? { renderCli } : {}),
     price,
     maxFeeShannons: int('MAX_FEE_SHANNONS', need('MAX_FEE_SHANNONS'), 1, Number.MAX_SAFE_INTEGER),
     tokens,

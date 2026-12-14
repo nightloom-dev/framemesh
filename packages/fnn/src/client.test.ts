@@ -99,15 +99,29 @@ describe('response decoding', () => {
     const signed = structuredClone(base);
     signed.invoice.signature = 'abcd';
     expect((await parse(signed)).signed).toBe(true);
-    for (const attr of [{ hash_algorithm: 'ckb_hash' }, { description: 'x' }, { payee_public_key: PK }, { expiry_time: '0x1' }]) {
+    expect(await parse(base)).toMatchObject({ has_udt_script: false });
+    const udt = structuredClone(base);
+    udt.invoice.data.attrs.push({ udt_script: '0x00' });
+    expect(await parse(udt)).toMatchObject({ has_udt_script: true });
+    const udtNull = structuredClone(base);
+    udtNull.invoice.data.attrs.push({ udt_script: null });
+    expect(await parse(udtNull)).toMatchObject({ has_udt_script: true }); // present is enough, whatever the value
+    // every kind the node's builder forbids to repeat (invoice_impl.rs), each appended twice
+    for (const attr of [
+      { final_htlc_timeout: '0x1' }, { final_htlc_minimum_expiry_delta: '0x1' }, { expiry_time: '0x1' }, { description: 'x' },
+      { fallback_addr: 'x' }, { udt_script: '0x00' }, { payee_public_key: PK }, { hash_algorithm: 'ckb_hash' },
+      { feature: [] }, { payment_secret: 'x' },
+    ]) {
       const dup = structuredClone(base);
-      dup.invoice.data.attrs.push(attr);
+      dup.invoice.data.attrs.push(attr, attr);
       await expect(parse(dup)).rejects.toThrow(FnnDuplicateAttrError);
     }
     const noTs = structuredClone(base);
     noTs.invoice.data.timestamp = '0x20000000000000'; // above 2^53
     await expect(parse(noTs)).rejects.toThrow(FnnRangeError);
     noTs.invoice.data.timestamp = 5;
+    await expect(parse(noTs)).rejects.toThrow(FnnShapeError);
+    delete (noTs.invoice.data as { timestamp?: unknown }).timestamp; // missing is not optional
     await expect(parse(noTs)).rejects.toThrow(FnnShapeError);
   });
 

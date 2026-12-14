@@ -9,15 +9,16 @@ import { WebSocket } from 'ws';
 import type { RawData } from 'ws';
 import { FakeFnn } from '@framemesh/fnn/fixtures';
 import type { Fnn } from '@framemesh/fnn';
-import { bytesToHex, encodeAad, encryptFrame, invoiceDescription, toBase64 } from '@framemesh/protocol';
+import { bytesToHex, encodeAad, encodePng, encryptFrame, invoiceDescription, toBase64 } from '@framemesh/protocol';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import type { FrameRefs, Hex, JobEvent, Verdict, WorkerId } from '@framemesh/protocol';
 import { createFrameBlobs, MAX_BLOB_BYTES } from './blobs.ts';
-import { placeholderReferences } from './main.ts';
 import { createApiServer } from './server.ts';
 import type { ApiOptions } from './server.ts';
 import type { Payments } from './core.ts';
 import { createPaymentAgent } from './payments.ts';
+import { createReferences } from './refs.ts';
+import type { RefsJob } from './refs.ts';
 
 const W: WorkerId[] = ['w1', 'w2', 'w3'];
 const TOKENS = { w1: 'w1-token-aaaaaaaaaaaa', w2: 'w2-token-bbbbbbbbbbbb', w3: 'w3-token-cccccccccccc' };
@@ -109,6 +110,12 @@ async function boot(o: Partial<ApiOptions> = {}, pay = fakePayments()) {
 }
 type Harness = Awaited<ReturnType<typeof boot>>;
 
+/** references that always fail, as an unconfigured deployment would have */
+const placeholderReferences = {
+  async prepare(): Promise<void> {
+    throw new Error('references are not configured (placeholder)');
+  },
+};
 const refsOf = (k: number): FrameRefs => ({ k, x: 64, y: 8, ref_png: toBase64(new Uint8Array([1, 2, 3])), tile_png: toBase64(new Uint8Array([4, 5, 6])) });
 
 interface Client {
@@ -995,7 +1002,7 @@ describe('references of an attempt are served only after its own frame_paid', ()
   });
 });
 
-describe('references that are not configured (the entry point\'s placeholder)', () => {
+describe('references that are not configured (a failing prepare)', () => {
   it('prepare rejects: nothing is assigned, nothing is paid, the job ends failed', async () => {
     const h = await boot({ references: placeholderReferences });
     const job = await h.submit(1);
@@ -1184,5 +1191,101 @@ describe('references: a failed read is not kept', () => {
     await (await watch(h, job)).until('job_done');
     expect(((await (await fetch(url(`?h=${hashOf('inv-V2')}`))).json()) as FrameRefs).x).toBe(2);
     expect((await fetch(url(`?h=${hashOf('inv-V1')}`))).status).toBe(404);
+  });
+});
+
+describe('the shell and the real references module', () => {
+  it('a preparation that started earlier and finished after a PASS does not change the tile a repeated read returns', async () => {
+    const specs = new Map<string, RefsJob>();
+    let refRenders = 0;
+    let gate!: () => void;
+    const slowFirst = new Promise<void>((r) => (gate = r));
+    const noise = (w: number, h: number) => encodePng({ width: w, height: h, data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i * 7919) % 251) });
+    let draws = 0;
+    const refs = createReferences({
+      jobs: (id) => specs.get(id),
+      randomInt: () => 10 * Math.ceil(++draws / 2), // x and y of the 1st choice are 10, of the 2nd 20
+      renderer: {
+        async render(r) {
+          if (r.denoise && ++refRenders === 1) await slowFirst;
+          return noise(r.border ? 64 : r.width, r.border ? 64 : r.height);
+        },
+      },
+    });
+    let reads = 0;
+    const h = await boot({
+      references: refs,
+      refs: { get: async (j, k) => (++reads === 1 ? Promise.reject(new Error('disk')) : refs.get(j, k)) },
+      jobCreated: (id, spec) => specs.set(id, spec),
+    });
+    h.pay.cfg.verdict = 'PASS';
+    const job = await h.submit(1);
+    const w1 = await worker(h, 'w1'); // its preparation (the first reference render) hangs
+    await vi.waitFor(() => expect(refRenders).toBe(1));
+    w1.ws.close();
+    await w1.closed;
+    const w2 = await worker(h, 'w2');
+    const a = await w2.until('assign');
+    await put(h, job, a.k as number, 'w2');
+    w2.send(readyMsg(job, a.k as number, 'w2', 'inv-S1'));
+    await (await watch(h, job)).until('job_done');
+    gate(); // the first preparation finishes now, after the PASS, and chooses its tile later
+    await vi.waitFor(() => expect(draws).toBe(4));
+    await new Promise((r) => setTimeout(r, 50));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 1001);
+    const r = await fetch(`${h.base}/api/jobs/${job}/refs/0?h=${hashOf('inv-S1')}`);
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as FrameRefs).x).toBe(10); // the paid attempt's tile, not the late one's (20)
+  });
+
+  it('the ended job\'s references are dropped after the keep time, in the shell and in the module', async () => {
+    const forgotten: string[] = [];
+    const ended: string[] = [];
+    const h = await boot({ refsKeepMs: 50, jobEnded: (id) => ended.push(id), jobForgotten: (id) => forgotten.push(id), refs: { get: async (_j, k) => (forgotten.length ? Promise.reject(new Error('forgotten')) : refsOf(k)) } });
+    const { job, w1, k } = await assigned(h);
+    await put(h, job, k, 'w1');
+    w1.send(readyMsg(job, k, 'w1', 'inv-K1'));
+    await (await watch(h, job)).until('job_done');
+    const url = `${h.base}/api/jobs/${job}/refs/${k}?h=${hashOf('inv-K1')}`;
+    expect(ended).toEqual([job]); // the job's renders are told to stop at its end ...
+    expect((await fetch(url)).status).toBe(200); // ... what was paid stays readable
+    await vi.waitFor(() => expect(forgotten).toEqual([job]));
+    expect((await fetch(url)).status).toBe(404); // the usual not-found answer, no error and no log
+    expect(h.logs.join('\n')).not.toContain('references of job');
+    expect((await fetch(`${h.base}/api/jobs/${job}/refs/${k}`)).status).toBe(404);
+  });
+});
+
+describe('the retry limit of the references read uses the injected clock', () => {
+  it('a failed snapshot is read again only after a second of the server clock; the real clock does not matter', async () => {
+    let now = 1_000_000;
+    let calls = 0;
+    const h = await boot({ clock: { now: () => now }, refs: { get: async (_j, k) => (++calls <= 2 ? Promise.reject(new Error('disk')) : refsOf(k)) } });
+    const { job, w1, k } = await assigned(h);
+    await put(h, job, k, 'w1');
+    w1.send(readyMsg(job, k, 'w1', 'inv-C1'));
+    await (await watch(h, job)).until('job_done');
+    const url = `${h.base}/api/jobs/${job}/refs/${k}?h=${hashOf('inv-C1')}`;
+    expect(calls).toBe(1); // the snapshot at frame_paid failed
+    expect((await fetch(url)).status).toBe(500); // first retry, also fails
+    expect(calls).toBe(2);
+    expect((await fetch(url)).status).toBe(404); // same server second: no call
+    expect(calls).toBe(2);
+    now += 1001;
+    expect((await fetch(url)).status).toBe(200);
+    expect(calls).toBe(3);
+  });
+});
+
+describe('jobEnded', () => {
+  it('is called when a job is cancelled, and for a queued job cancelled before it ran', async () => {
+    const ended: string[] = [];
+    const h = await boot({ jobEnded: (id) => ended.push(id) });
+    const a = await h.submit(1);
+    const b = await h.submit(1); // queued behind a
+    await h.post(`/api/jobs/${b}/cancel`);
+    await h.post(`/api/jobs/${a}/cancel`);
+    expect(ended).toEqual([b, a]);
   });
 });

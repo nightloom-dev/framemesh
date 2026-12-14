@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +28,7 @@ const env = {
   NETWORK_JSON: '/net.json',
   PRICE_PER_FRAME_SHANNONS: '15000000',
   MAX_FEE_SHANNONS: '800000',
+  SCENES_DIR: '/scenes',
 };
 const read = () => nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`);
 
@@ -37,8 +38,16 @@ describe('loadConfig', () => {
     expect(c).toMatchObject({ host: '0.0.0.0', port: 8080, price: 15_000_000, maxFeeShannons: 800_000, tokens: { w1: 'aaaaaaaaaaaaaaaa', w3: 'cccccccccccccccc' } });
     expect(c.thresholds).toEqual({ ssim_min: 0.75, tile_ssim_min: 0.95, laplace_ratio_min: 0.5 });
     expect(c).toMatchObject({ artistMinBalance: 15_000_000 * 24, hubWorkerMinBalance: 15_000_000, blenderBin: '/opt/blender/blender', rpc: { hub: 'http://127.0.0.1:2', w3: 'http://127.0.0.1:5' } });
+    expect(c).toMatchObject({ scenesDir: '/scenes', renderTimeoutMs: 60000 });
+    expect(c.renderCli).toBeUndefined();
+    expect(loadConfig({ ...env, RENDER_CLI: '/w/render-cli.ts', RENDER_TIMEOUT_MS: '5000' }, read)).toMatchObject({ renderCli: '/w/render-cli.ts', renderTimeoutMs: 5000 });
     expect(loadConfig({ ...env, ARTIST_MIN_BALANCE_SHANNONS: '7', HUB_WORKER_MIN_BALANCE_SHANNONS: '9' }, read)).toMatchObject({ artistMinBalance: 7, hubWorkerMinBalance: 9 });
     expect(loadConfig({ ...env, COORDINATOR_PORT: '0', SSIM_MIN: '0.8' }, read)).toMatchObject({ port: 0, thresholds: { ssim_min: 0.8 } });
+  });
+  it('REPLAY_DIR: unset or empty = recording off, an absolute path is kept', () => {
+    expect(loadConfig(env, read).replayDir).toBeUndefined();
+    expect(loadConfig({ ...env, REPLAY_DIR: '  ' }, read).replayDir).toBeUndefined();
+    expect(loadConfig({ ...env, REPLAY_DIR: '/var/replays' }, read).replayDir).toBe('/var/replays');
   });
   it.each([
     ['FNN_ARTIST_RPC', { FNN_ARTIST_RPC: '' }],
@@ -53,11 +62,17 @@ describe('loadConfig', () => {
     ['WORKER_TOKENS', { WORKER_TOKENS: 'short,bbbbbbbbbbbbbbbb,cccccccccccccccc' }],
     ['WORKER_TOKENS', { WORKER_TOKENS: 'aaaaaaaaaaaaaaaa,aaaaaaaaaaaaaaaa,cccccccccccccccc' }],
     ['NETWORK_JSON', { NETWORK_JSON: '' }],
+    ['SCENES_DIR', { SCENES_DIR: '' }],
+    ['SCENES_DIR', { SCENES_DIR: 'relative/dir' }],
+    ['RENDER_CLI', { RENDER_CLI: 'worker/render-cli.ts' }],
+    ['RENDER_TIMEOUT_MS', { RENDER_TIMEOUT_MS: '999' }],
     ['MAX_FEE_SHANNONS', { MAX_FEE_SHANNONS: '' }],
     ['MAX_FEE_SHANNONS', { MAX_FEE_SHANNONS: '1e3' }],
     ['PRICE_PER_FRAME_SHANNONS', { PRICE_PER_FRAME_SHANNONS: '0' }],
     ['COORDINATOR_PORT', { COORDINATOR_PORT: '70000' }],
     ['SSIM_MIN', { SSIM_MIN: '2' }],
+    ['REPLAY_DIR', { REPLAY_DIR: 'replays' }],
+    ['REPLAY_DIR', { REPLAY_DIR: './replays' }],
   ])('a bad %s is a start error that names it and never prints a value', (name, patch) => {
     const bad = { ...env, ...patch };
     let msg = '';
@@ -81,24 +96,56 @@ describe('loadConfig', () => {
   });
 });
 
+/** real paths for the start-up checks: an executable stub standing for Blender, a scenes directory */
+function realPaths() {
+  const dir = mkdtempSync(join(tmpdir(), 'coord-paths-'));
+  const bin = join(dir, 'blender');
+  writeFileSync(bin, '#!/bin/sh\n');
+  chmodSync(bin, 0o755);
+  const scenes = join(dir, 'scenes');
+  mkdirSync(scenes);
+  return { dir, bin, scenes, plain: join(dir, 'plain-file') };
+}
+
 describe('entry point', () => {
+  it('start() refuses to start on a Blender, scenes directory or render entry that is not there, naming the variable', async () => {
+    const p = realPaths();
+    writeFileSync(p.plain, 'x');
+    const file = join(p.dir, 'net.json');
+    writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
+    const base = { ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', BLENDER_BIN: p.bin, SCENES_DIR: p.scenes };
+    const fails = async (patch: Record<string, string>, name: string) => {
+      const e = await main.start({ ...base, ...patch }, () => {}).then(() => '', (x: Error) => x.message);
+      expect(e).toContain(name);
+      for (const v of Object.values(patch)) expect(e).not.toContain(v); // the variable, not the path
+    };
+    await fails({ BLENDER_BIN: join(p.dir, 'missing') }, 'BLENDER_BIN');
+    await fails({ BLENDER_BIN: p.plain }, 'BLENDER_BIN'); // exists, not executable
+    await fails({ BLENDER_BIN: p.scenes }, 'BLENDER_BIN'); // a directory
+    await fails({ SCENES_DIR: join(p.dir, 'missing') }, 'SCENES_DIR');
+    await fails({ SCENES_DIR: p.plain }, 'SCENES_DIR'); // a file
+    await fails({ RENDER_CLI: join(p.dir, 'missing.ts') }, 'RENDER_CLI');
+    await fails({ RENDER_CLI: p.scenes }, 'RENDER_CLI'); // a directory
+  });
+
   it('importing it starts nothing; start() listens on the given port and stop() closes it', async () => {
     expect(typeof main.start).toBe('function');
     const dir = mkdtempSync(join(tmpdir(), 'coord-'));
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     const lines: string[] = [];
-    const run = await main.start({ ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0' }, (l) => lines.push(l));
+    const p = realPaths();
+    const run = await main.start({ ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', BLENDER_BIN: p.bin, SCENES_DIR: p.scenes }, (l) => lines.push(l));
     const r = await fetch(`http://127.0.0.1:${run.address.port}/api/jobs/x`);
     expect(r.status).toBe(404);
     await run.stop();
     await expect(fetch(`http://127.0.0.1:${run.address.port}/api/jobs/x`)).rejects.toThrow();
     expect(lines.join('\n')).not.toContain('aaaaaaaaaaaaaaaa');
-    expect(lines.join('\n')).toContain('references are not configured');
+    expect(lines.join('\n')).not.toContain('references are not configured');
     await expect(main.start({ ...env, WORKER_TOKENS: 'x' }, () => {})).rejects.toThrow(/WORKER_TOKENS/);
   });
 
-  it('start() gives the node clients a 3 s timeout and checks the real Blender file', async () => {
+  it('start() gives the node clients a 3 s timeout and reports the Blender file as ok', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'coord-'));
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
@@ -106,7 +153,8 @@ describe('entry point', () => {
     const hang = createServer(() => {});
     await new Promise<void>((r) => hang.listen(0, '127.0.0.1', () => r()));
     const hangPort = (hang.address() as { port: number }).port;
-    const base = { ...env, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', FNN_HUB_RPC: `http://127.0.0.1:${hangPort}` };
+    const p = realPaths();
+    const base = { ...env, SCENES_DIR: p.scenes, NETWORK_JSON: file, COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: '0', FNN_HUB_RPC: `http://127.0.0.1:${hangPort}` };
     const health = async (patch: Record<string, string>) => {
       const run = await main.start({ ...base, ...patch }, () => {});
       try {
@@ -125,8 +173,6 @@ describe('entry point', () => {
       // answered by the 3 s client timeout: not at once and far below the 10 s default
       expect(a.ms).toBeGreaterThanOrEqual(2900);
       expect(a.ms).toBeLessThan(6000);
-      const b = await health({ BLENDER_BIN: join(dir, 'missing') });
-      expect(b.checks.blender!.ok).toBe(false);
     } finally {
       hang.closeAllConnections();
       hang.close();

@@ -120,6 +120,8 @@ export interface Invoice {
   expiry_seconds: number | null;
   /** `data.timestamp`: creation time in ms; the node expires the invoice at this plus `expiry_seconds` */
   created_at_ms: number;
+  /** the invoice carries a `udt_script` attribute (a UDT invoice, not CKB) */
+  has_udt_script: boolean;
   /** `signature` present; `parse_invoice` accepts unsigned invoices, `send_payment` refuses them */
   signed: boolean;
 }
