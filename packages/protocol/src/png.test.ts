@@ -132,11 +132,35 @@ describe('png', () => {
     const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
     await expect(decodePng(good)).resolves.toMatchObject({ width: 2, height: 2 });
     await expect(decodePng(cat(good, good))).rejects.toThrow('после IEND');
-    await expect(decodePng(cat(good, [0]))).rejects.toThrow();
+    await expect(decodePng(cat(good, [0]))).rejects.toThrow('после IEND');
     const body = [...good.subarray(8)];
     const idatIend = body.slice(25); // всё после IHDR (8+13+4 байт)
     await expect(decodePng(cat(SIG, ihdr(1, 1, 8, 6), ihdr(2, 2, 8, 6), idatIend))).rejects.toThrow('второй IHDR');
     await expect(decodePng(cat(SIG, chunk('tEXt', [65]), body))).rejects.toThrow('не IHDR');
     await expect(decodePng(good.subarray(0, good.length - 6))).rejects.toThrow();
+  });
+
+  it('белый список чанков, IDAT подряд, пустой IEND (ADR-0009)', async () => {
+    const good = await encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) });
+    const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
+    const head = [...good.subarray(0, 33)]; // сигнатура + IHDR
+    const idat = [...good.subarray(33, good.length - 12)];
+    const iend = chunk('IEND', []);
+    const none = [0, 0, 0, 0];
+    for (const t of ['acTL', 'fcTL', 'fdAT', 'gAMA', 'cHRM', 'iCCP', 'sRGB', 'sBIT', 'bKGD', 'abCD']) {
+      await expect(decodePng(cat(head, chunk(t, none), idat, iend)), t).rejects.toThrow(t);
+    }
+    // честные: допустимые служебные чанки до и после IDAT
+    const ok = ['eXIf', 'oFFs', 'pHYs', 'tEXt', 'zTXt', 'iTXt', 'tIME', 'PLTE', 'tRNS'];
+    await expect(decodePng(cat(head, ...ok.map((t) => chunk(t, none)), idat, chunk('tEXt', [65]), iend))).resolves.toMatchObject({ width: 2 });
+    // APNG целиком
+    await expect(decodePng(cat(head, chunk('acTL', none), chunk('fcTL', none), idat, chunk('fdAT', none), iend))).rejects.toThrow('acTL');
+    // IDAT, tEXt, IDAT
+    const z = [...deflateSync(Uint8Array.from([0, ...Array(8).fill(200), 0, ...Array(8).fill(200)]))];
+    const half = z.length >> 1;
+    await expect(decodePng(cat(head, chunk('IDAT', z.slice(0, half)), chunk('tEXt', [65]), chunk('IDAT', z.slice(half)), iend))).rejects.toThrow('IDAT не подряд');
+    await expect(decodePng(cat(head, chunk('IDAT', z.slice(0, half)), chunk('IDAT', z.slice(half)), iend))).resolves.toMatchObject({ width: 2 });
+    // IEND с телом
+    await expect(decodePng(cat(head, idat, chunk('IEND', [1])))).rejects.toThrow('IEND не пустой');
   });
 });
