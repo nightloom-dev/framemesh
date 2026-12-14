@@ -587,6 +587,62 @@ describe('pay: SPEC 4.4 steps 2 and 3', () => {
     expect(await p).toEqual({ ok: false, reason: 'send_payment refused' });
   });
 
+  // a retry whose first ask errors: absence is concluded by the lookup, then the same invoice is sent again
+  const retryAfterRefusedSend = async (resend: (sends: number, send: () => Promise<Payment>) => Promise<Payment>) => {
+    const t = topology({ autoSettle: false });
+    const { inv, key } = await invoice(t.nodes.w1);
+    let sends = 0;
+    let failAsk = false;
+    const f = over(t.artist, {
+      send_payment: async (r) => {
+        sends++;
+        if (sends === 1) throw new FnnNetworkError('request failed'); // nothing starts
+        return resend(sends, () => t.artist.send_payment(r));
+      },
+      get_payment: async (h) => {
+        if (failAsk) { failAsk = false; throw new FnnNetworkError('request failed'); }
+        return t.artist.get_payment(h);
+      },
+    });
+    const { agent } = agentOn(t, { fnn: f });
+    const p1 = agent.pay(attemptOf('w1', inv));
+    await vi.advanceTimersByTimeAsync(SEND_GRACE_MS + 10_000);
+    expect(await p1).toEqual({ ok: false, reason: 'send_payment refused' });
+    failAsk = true;
+    const p2 = agent.pay(attemptOf('w1', inv));
+    return { t, inv, key, p2, sends: () => sends };
+  };
+
+  it('a re-send after a concluded absence gets its own grace period: the reply is lost, the session appears 2 s later, one payment', async () => {
+    const { t, inv, key, p2, sends } = await retryAfterRefusedSend(async (_n, send) => {
+      setTimeout(() => void send(), 2_000); // the node starts it, we never hear
+      throw new FnnNetworkError('reply lost');
+    });
+    const st = pending(p2);
+    await vi.advanceTimersByTimeAsync(SEND_GRACE_MS + 10_000);
+    expect(sends()).toBe(2);
+    expect(st.done).toBe(false); // not refused at once: it follows the new session
+    expect(t.fake.sessions.size).toBe(1);
+    t.fake.settle(inv.payment_hash);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await p2).toMatchObject({ ok: true, preimage: key });
+    expect(sends()).toBe(2);
+    expect(t.fake.totalBalance('artist')).toBe(10_000_000 - PRICE - 5_000);
+  });
+
+  it('the lookup on a retry concludes absence by the same 30 s rule: not earlier, and not never', async () => {
+    const { t, inv, key, p2, sends } = await retryAfterRefusedSend((_n, send) => send());
+    const st = pending(p2);
+    await vi.advanceTimersByTimeAsync(SEND_GRACE_MS - 2_000);
+    expect(sends()).toBe(1); // still asking
+    expect(st.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sends()).toBe(2); // absence concluded, the same invoice is sent again
+    t.fake.settle(inv.payment_hash);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await p2).toMatchObject({ ok: true, preimage: key });
+  });
+
   it('close() ends every waiting loop: pay rejects with an AbortError and no timer is left', async () => {
     const t = topology({ autoSettle: false });
     const { inv } = await invoice(t.nodes.w1);
