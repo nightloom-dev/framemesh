@@ -141,9 +141,16 @@ describe('replay', () => {
   it('fetchReplayIndex: объект при успехе, null при 404, html, не JSON и сбое сети', async () => {
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}') }))).toEqual({ default: 'r1' });
-    const routes: Record<string, () => Response>[] = [{}, { '/replay/index.json': html }, { '/replay/index.json': () => new Response('x') }];
+    const routes: Record<string, () => Response>[] = [{}, { '/replay/index.json': html }];
     for (const r of routes) expect(await fetchReplayIndex(fakeFetch(r))).toBeNull();
-    expect(await fetchReplayIndex(() => Promise.reject(new Error('net')))).toBeNull();
+    // 404 с JSON-телом — тоже «индекса нет»
+    expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}', { status: 404 }) }))).toBeNull();
+  });
+
+  it('fetchReplayIndex: сбой загрузки (сеть, 5xx, не JSON) — error, а не null', async () => {
+    expect(await fetchReplayIndex(() => Promise.reject(new Error('net')))).toEqual({ error: 'net' });
+    expect((await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{}', { status: 503 }) })))?.error).toMatch(/503/);
+    expect((await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('x') })))?.error).toBeTruthy();
   });
 
   it('blob, refs (404 → null) и network из manifest', async () => {

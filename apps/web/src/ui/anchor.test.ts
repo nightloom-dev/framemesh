@@ -13,10 +13,14 @@ describe('anchor', () => {
   });
 
   it('mp4Plan', () => {
-    expect(mp4Plan(0, false)).toBe('none');
-    expect(mp4Plan(0, true)).toBe('none');
-    expect(mp4Plan(3, false)).toBe('player');
-    expect(mp4Plan(3, true)).toBe('unavailable');
+    expect(mp4Plan(false, false)).toBe('none');
+    expect(mp4Plan(false, true)).toBe('none');
+    expect(mp4Plan(true, false)).toBe('player');
+    expect(mp4Plan(true, true)).toBe('unavailable');
+    // Replay: hasSource = файл mp4 есть в индексе записи
+    const replayFiles = (outputs: string[]) => outputs.includes('mp4');
+    expect(mp4Plan(replayFiles(['mp4', 'zip']), false)).toBe('player');
+    expect(mp4Plan(replayFiles(['zip']), false)).toBe('none');
   });
 
   it('pending -> committed по опросу, затем опрос прекращается', async () => {

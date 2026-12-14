@@ -3,9 +3,9 @@ import { getJson } from '../api.ts';
 
 export type OutputPlan = 'none' | 'player' | 'unavailable';
 
-/** Что показывать из MP4: нет PASS-кадров — ничего; ошибка загрузки видео — «недоступно»; иначе плеер. */
-export function mp4Plan(passCount: number, videoFailed: boolean): OutputPlan {
-  return passCount === 0 ? 'none' : videoFailed ? 'unavailable' : 'player';
+/** Что показывать из MP4: нет источника (PASS-кадров / файла записи) — ничего; ошибка загрузки видео — «недоступно»; иначе плеер. */
+export function mp4Plan(hasSource: boolean, videoFailed: boolean): OutputPlan {
+  return !hasSource ? 'none' : videoFailed ? 'unavailable' : 'player';
 }
 
 /** Опрашивает GET /api/jobs/:id каждые intervalMs до anchor.status === 'committed'. Возвращает stop. */

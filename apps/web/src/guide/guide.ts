@@ -38,7 +38,9 @@ export function stageCells(stage: MetricsSummary['render_ms']): [string, string]
 
 /** Запись по умолчанию: /replay/index.json → metrics.jsonl; null — записи нет. */
 export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise<{ run: string; rows: FrameMetrics[] } | null> {
-  const run = resolveRun(null, await fetchReplayIndex(fetchFn));
+  const index = await fetchReplayIndex(fetchFn);
+  if (index?.error) throw new Error(index.error);
+  const run = resolveRun(null, index);
   if (!run) return null;
   const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`);
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
