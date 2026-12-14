@@ -1,6 +1,6 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { explorerUrl, pollAnchor, postAnchor, replayOutputs } from './anchor.ts';
+import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.anchorResponse.tx_hash, status } });
@@ -9,14 +9,11 @@ describe('anchor', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('explorerUrl подставляет tx', () => {
-    expect(explorerUrl('https://pudge.explorer.nervos.org/transaction/{tx}', '0xab')).toBe('https://pudge.explorer.nervos.org/transaction/0xab');
-  });
-
-  it('postAnchor: POST и tx_hash', async () => {
-    const f = vi.fn(async () => json(fixtures.anchorResponse));
-    expect(await postAnchor('j1', f as never)).toEqual(fixtures.anchorResponse);
-    expect(f).toHaveBeenCalledWith('/api/jobs/j1/anchor', { method: 'POST' });
+  it('mp4Plan', () => {
+    expect(mp4Plan(0, false)).toBe('none');
+    expect(mp4Plan(0, true)).toBe('none');
+    expect(mp4Plan(3, false)).toBe('player');
+    expect(mp4Plan(3, true)).toBe('unavailable');
   });
 
   it('pending -> committed по опросу, затем опрос прекращается', async () => {

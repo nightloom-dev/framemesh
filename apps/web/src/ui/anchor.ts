@@ -1,13 +1,12 @@
-import type { AnchorInfo, AnchorResponse, JobInfo } from '@framemesh/protocol';
+import type { AnchorInfo, JobInfo } from '@framemesh/protocol';
 
 type FetchFn = typeof fetch;
 
-export const explorerUrl = (template: string, tx: string) => template.replace('{tx}', tx);
+export type OutputPlan = 'none' | 'player' | 'unavailable';
 
-export async function postAnchor(jobId: string, fetchFn: FetchFn = fetch): Promise<AnchorResponse> {
-  const res = await fetchFn(`/api/jobs/${encodeURIComponent(jobId)}/anchor`, { method: 'POST' });
-  if (!res.ok) throw new Error(`anchor: HTTP ${res.status}`);
-  return res.json();
+/** Что показывать из MP4: нет PASS-кадров — ничего; ошибка загрузки видео — «недоступно»; иначе плеер. */
+export function mp4Plan(passCount: number, videoFailed: boolean): OutputPlan {
+  return passCount === 0 ? 'none' : videoFailed ? 'unavailable' : 'player';
 }
 
 /** Опрашивает GET /api/jobs/:id каждые intervalMs до anchor.status === 'committed'. Возвращает stop. */
