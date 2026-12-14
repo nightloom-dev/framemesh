@@ -17,6 +17,7 @@ import { createApiServer } from './server.ts';
 import type { ApiOptions } from './server.ts';
 import type { Payments } from './core.ts';
 import { createPaymentAgent } from './payments.ts';
+import { createOutput } from './output.ts';
 import { createReferences } from './refs.ts';
 import type { RefsJob } from './refs.ts';
 
@@ -790,7 +791,8 @@ describe('a whole job through the real engine, payment agent, in-memory node and
       log: (m) => void logs.push(m),
     });
     open.push({ close: async () => agent.close() });
-    const h = await boot({ payments: agent, blobs, workerNodes: ids, refs: { get: async () => refs }, log: (m, e) => void logs.push(`${m} ${String(e ?? '')}`) });
+    const output = createOutput({ job: (id) => h.api.coordinator.info(id) });
+    const h = await boot({ output, payments: agent, blobs, workerNodes: ids, refs: { get: async () => refs }, log: (m, e) => void logs.push(`${m} ${String(e ?? '')}`) });
 
     const job = await h.submit(1);
     const browser = await watch(h, job);
@@ -834,6 +836,11 @@ describe('a whole job through the real engine, payment agent, in-memory node and
     expect(await r.json()).toEqual(refs);
     expect(await (await fetch(`${h.base}/api/jobs/${job}`)).json()).toMatchObject({ status: 'done', verified: 1, verdicts: [{ k: 0, worker: 'w1', verdict: 'PASS' }] });
     expect(logs.join('\n')).not.toContain(key.slice(2));
+    // the decrypted frame of the done job is the single entry of its archive
+    const zip = Buffer.from(await (await fetch(`${h.base}/api/jobs/${job}/output.zip`)).arrayBuffer());
+    expect(zip.subarray(30, 30 + 14).toString('ascii')).toBe('frame_0001.png');
+    expect(zip.subarray(44, 44 + file(honest.frame).length).equals(Buffer.from(file(honest.frame)))).toBe(true);
+    expect((await fetch(`${h.base}/api/jobs/${job}/output.mp4`)).status).toBe(503);
   });
 });
 

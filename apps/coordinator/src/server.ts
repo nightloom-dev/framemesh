@@ -34,6 +34,7 @@ import type { NetworkReaderOptions } from './network.ts';
 import { canPayPrice, MAX_INVOICE_CHARS } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
 import type { RefsJob } from './refs.ts';
+import type { Output } from './output.ts';
 
 /** Where an uploaded scene (.blend) is read from; uploads are another task. */
 export interface SceneStore {
@@ -48,6 +49,8 @@ export interface ApiOptions {
   /** references read by the HTTP route after `frame_paid` */
   refs: FrameReferences;
   blobs: FrameBlobs;
+  /** output.zip and output.mp4 of done jobs (output.ts); without it the routes are 404 */
+  output?: Output;
   scenes?: SceneStore;
   tokens: Record<WorkerId, string>;
   /** node id of each worker's Fiber node: `hello` must name it */
@@ -190,7 +193,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
           sendTo(w, msg);
         },
       },
-      payments: bindBlobs(o.payments, o.blobs),
+      payments: o.output ? o.output.wrap(bindBlobs(o.payments, o.blobs)) : bindBlobs(o.payments, o.blobs),
       references: o.references,
       log,
     },
@@ -401,6 +404,17 @@ export function createApiServer(o: ApiOptions): ApiServer {
       },
     ],
     [
+      /^\/api\/jobs\/([^/]+)\/output\.(zip|mp4)$/,
+      {
+        async GET({ req, res, params, query }) {
+          const id = jobId(params[0]);
+          noQuery(query);
+          if (!o.output) return refuse(404, 'not found');
+          await o.output.serve(id, params[1] as 'zip' | 'mp4', req, res);
+        },
+      },
+    ],
+    [
       /^\/api\/frames\/([^/]+)\/([^/]+)$/,
       {
         async PUT({ req, res, params, query }) {
@@ -480,6 +494,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
           }
           for (let k = 0; k < (engine.info(job_id)?.frames ?? 0); k++) paidByFrame.delete(`${job_id}|${k}`);
           forgotten.add(job_id);
+          o.output?.forget(job_id);
           o.jobForgotten?.(job_id);
         }, o.refsKeepMs ?? 600_000);
         t.unref();
