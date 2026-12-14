@@ -11,7 +11,12 @@ import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// key=jobId: локальное состояние (tx, status, err) пересоздаётся в том же рендере, что и смена джоба
 export function JobOutput() {
+  return <JobOutputBody key={useJobSession().jobId} />;
+}
+
+function JobOutputBody() {
   const { mode, view, network, jobId, run, anchor: savedAnchor } = useJobSession();
   const replay = mode === 'replay';
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
@@ -29,14 +34,8 @@ export function JobOutput() {
     stopPoll.current = pollAnchor(id, (a) => setStatus(a.status), (e) => setErr(msg(e)));
   };
 
-  // смена джоба и размонтирование: стоп опроса, сброс anchor
-  useEffect(() => {
-    setTx(null);
-    setStatus(null);
-    setErr(null);
-    setVideoFailed(false);
-    return () => stopPoll.current();
-  }, [jobId, replay]);
+  // размонтирование (в том числе смена джоба по key): стоп опроса
+  useEffect(() => () => stopPoll.current(), []);
 
   // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
   useEffect(() => {

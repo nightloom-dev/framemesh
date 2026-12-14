@@ -100,6 +100,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
 
   const startLive = useCallback((id: string) => {
     history.replaceState(null, '', location.pathname + withJob(location.search, id));
+    dispatch({ type: 'reset' }); // тем же рендером, что и setJobId: ни одного кадра с view прежнего джоба
     setJobId(id);
   }, []);
   const startReplay = useCallback(() => setReplayRun((n) => n + 1), []);
