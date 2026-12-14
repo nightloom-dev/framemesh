@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, readdi
 import { appendFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import type { JobEvent } from '@framemesh/protocol';
 import { createReplayRecorder, DAMAGED_FILE } from './replay.ts';
@@ -63,7 +63,7 @@ describe('a cut line that cannot be removed', () => {
 });
 
 describe('the size limit of a record', () => {
-  it('stops the record at REPLAY_JOB_MAX_BYTES with whole lines, a marker and one log line; the job is not touched', async () => {
+  it('events stop at the cap plus its eighth, with whole lines, a marker and one log line; the job is not touched', async () => {
     const dir = tmp();
     const logs: string[] = [];
     const rec = createReplayRecorder({ dir, network: fixtures.networkInfo, log: (m) => logs.push(m), jobMaxBytes: 12_000 });
@@ -74,10 +74,48 @@ describe('the size limit of a record', () => {
     expect(text.endsWith('\n')).toBe(true);
     expect(text.split('\n').filter(Boolean).length).toBeGreaterThan(0);
     expect(text.split('\n').filter(Boolean).length).toBeLessThan(300);
-    expect(size(join(dir, 'jobA')) - size(join(dir, 'jobA', DAMAGED_FILE))).toBeLessThanOrEqual(12_000);
+    expect(size(join(dir, 'jobA')) - size(join(dir, 'jobA', DAMAGED_FILE))).toBeLessThanOrEqual(12_000 + 1500);
+    expect(size(join(dir, 'jobA')) - size(join(dir, 'jobA', DAMAGED_FILE))).toBeGreaterThan(12_000); // it went past the cap into the margin
     expect(JSON.parse(readFileSync(join(dir, 'jobA', DAMAGED_FILE), 'utf8')).reason).toContain('size limit');
     expect(logs).toHaveLength(1);
     expect(logs[0]).toContain('size limit');
+  });
+
+  it('at the cap images stop but events and metrics go on to the last event; one marker, one log line', async () => {
+    const dir = tmp();
+    const logs: string[] = [];
+    const rec = createReplayRecorder({ dir, network: fixtures.networkInfo, log: (m) => logs.push(m), jobMaxBytes: 12_000 });
+    rec.start(spec('jobA'));
+    const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as const;
+    const ok = hash(1);
+    const big = hash(2);
+    const after = hash(3);
+    const frame = (k: number, h: `0x${string}`, blob: number) => {
+      rec.event('jobA', { ...fixtures.events.frame_encrypted, k, payment_hash: h } as JobEvent);
+      rec.event('jobA', { ...fixtures.events.frame_paid, k } as JobEvent);
+      rec.paid('jobA', k, h, new Uint8Array(blob), Promise.resolve({ k, x: 0, y: 0, ref_png: 'AA==', tile_png: 'AA==' }));
+      rec.event('jobA', { ...fixtures.events.frame_verified, k } as JobEvent);
+    };
+    frame(0, ok, 5000);
+    await new Promise((r) => setTimeout(r, 30)); // its references reach the disk before the next frame starts
+    for (let i = 0; i < 30; i++) rec.event('jobA', ev('frame_assigned')); // the events alone take the record past the cap
+    frame(1, big, 20_000); // does not fit: the cut
+    frame(2, after, 10); // would fit, but images stay off after the cut
+    rec.event('jobA', { type: 'job_state', ts: 9, status: 'done' });
+    await rec.close();
+    const names = readdirSync(join(dir, 'jobA', 'blobs'));
+    expect(names).toEqual([`${ok}.bin`]);
+    expect(readdirSync(join(dir, 'jobA', 'refs')).sort()).toEqual([`${ok}.json`]);
+    const last = readFileSync(join(dir, 'jobA', 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    expect(last.at(-1)).toMatchObject({ type: 'job_state', status: 'done' });
+    expect(last).toHaveLength(40);
+    const total = size(join(dir, 'jobA')) - size(join(dir, 'jobA', DAMAGED_FILE));
+    expect(total).toBeGreaterThan(12_000); // events went on past the cap, into the margin
+    expect(total).toBeLessThanOrEqual(13_500);
+    expect(readFileSync(join(dir, 'jobA', 'metrics.jsonl'), 'utf8').split('\n').filter(Boolean)).toHaveLength(3);
+    expect(JSON.parse(readFileSync(join(dir, 'jobA', DAMAGED_FILE), 'utf8'))).toMatchObject({ images_cut: true });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('no image');
   });
 
   it('a blob that does not fit is not written, and the record is marked', async () => {
@@ -91,6 +129,49 @@ describe('the size limit of a record', () => {
     await rec.close();
     expect(existsSync(join(dir, 'jobA', 'blobs', `${hash}.bin`))).toBe(false);
     expect(existsSync(join(dir, 'jobA', DAMAGED_FILE))).toBe(true);
+  });
+
+  it('a later events stop keeps images_cut in the marker and names the real limit', async () => {
+    const dir = tmp();
+    const rec = createReplayRecorder({ dir, network: fixtures.networkInfo, jobMaxBytes: 12_000 });
+    rec.start(spec('jobA'));
+    rec.event('jobA', ev('frame_encrypted'));
+    rec.event('jobA', ev('frame_paid'));
+    rec.paid('jobA', 0, fixtures.events.frame_encrypted.payment_hash, new Uint8Array(20_000), Promise.reject(new Error('x')));
+    for (let i = 0; i < 300; i++) rec.event('jobA', ev('frame_assigned'));
+    await rec.close();
+    const m = JSON.parse(readFileSync(join(dir, 'jobA', DAMAGED_FILE), 'utf8'));
+    expect(m).toMatchObject({ images_cut: true, reason: 'size limit of 13500 bytes reached' });
+    expect(existsSync(join(dir, 'jobA', `${DAMAGED_FILE}.tmp`))).toBe(false);
+  });
+
+  describe('a frame keeps its blob and references together', () => {
+    const refsOf = (pad: number) => ({ k: 0, x: 0, y: 0, ref_png: 'A'.repeat(pad), tile_png: 'AA==' });
+    const hashA = fixtures.events.frame_encrypted.payment_hash;
+    const run = async (blob: number | undefined, refsPad: number) => {
+      const dir = tmp();
+      const rec = createReplayRecorder({ dir, network: fixtures.networkInfo, jobMaxBytes: 20_000 });
+      rec.start(spec('jobA'));
+      rec.event('jobA', ev('frame_encrypted'));
+      rec.event('jobA', ev('frame_paid'));
+      rec.paid('jobA', 0, hashA, blob === undefined ? undefined : new Uint8Array(blob), Promise.resolve(refsOf(refsPad)));
+      await rec.close();
+      const has = (sub: string, ext: string) => existsSync(join(dir, 'jobA', sub, `${hashA}.${ext}`));
+      return { blob: has('blobs', 'bin'), refs: has('refs', 'json'), marked: existsSync(join(dir, 'jobA', DAMAGED_FILE)) };
+    };
+    it('a blob that fits brings its references even when they cross the cap (into the margin)', async () => {
+      expect(await run(15_000, 4000)).toEqual({ blob: true, refs: true, marked: false });
+    });
+    it('references beyond the margin are skipped and the record is marked', async () => {
+      expect(await run(15_000, 9000)).toEqual({ blob: true, refs: false, marked: true });
+    });
+    it('a blob that does not fit leaves no references either', async () => {
+      expect(await run(30_000, 100)).toEqual({ blob: false, refs: false, marked: true });
+    });
+    it('references without a blob stop at the cap', async () => {
+      expect(await run(undefined, 100)).toEqual({ blob: false, refs: true, marked: false });
+      expect(await run(undefined, 18_500)).toEqual({ blob: false, refs: false, marked: true });
+    });
   });
 });
 
@@ -213,3 +294,75 @@ describe('what pruning may remove', () => {
     expect(existsSync(join(dir, 'good'))).toBe(false);
   });
 });
+
+describe('pruning: sequence and links', () => {
+  const rec = (dir: string) => createReplayRecorder({ dir, network: fixtures.networkInfo, log: (m) => logs.push(m), clock: { now: () => Date.now() + 3600_000 }, jobMaxBytes: 10_000, totalMaxBytes: 10_000 });
+  let logs: string[] = [];
+  const old = (dir: string, name: string) => {
+    const p = join(dir, name);
+    mkdirSync(p);
+    writeFileSync(join(p, 'manifest.json'), manifestOf(name));
+    writeFileSync(join(p, 'data.bin'), Buffer.alloc(500));
+    const t = Date.now() / 1000 - 7200;
+    utimesSync(join(p, 'manifest.json'), t, t);
+    return p;
+  };
+
+  it('two starts one after the other both prune', async () => {
+    logs = [];
+    const dir = tmp();
+    old(dir, 'first');
+    const r = rec(dir);
+    r.start(spec('a1'));
+    await r.close();
+    expect(existsSync(join(dir, 'first'))).toBe(false);
+    old(dir, 'second');
+    const r2 = rec(dir);
+    r2.start(spec('a2'));
+    r2.start(spec('a3'));
+    await r2.close();
+    expect(existsSync(join(dir, 'second'))).toBe(false);
+    // the same recorder, a second start after the first prune has finished
+    old(dir, 'third');
+    const r3 = rec(dir);
+    r3.start(spec('b1'));
+    await vi.waitFor(() => expect(existsSync(join(dir, 'third'))).toBe(false));
+    old(dir, 'fourth');
+    r3.start(spec('b2'));
+    await vi.waitFor(() => expect(existsSync(join(dir, 'fourth'))).toBe(false));
+    await r3.close();
+  });
+
+  it('a symlink to a folder whose manifest names the link itself is not removed, nor is its target', async () => {
+    logs = [];
+    const dir = tmp();
+    const outside = tmp();
+    old(outside, 'linkname'); // a real record under another name, whose manifest says `linkname`
+    symlinkSync(join(outside, 'linkname'), join(dir, 'linkname'));
+    const r = rec(dir);
+    r.start(spec('fresh'));
+    await r.close();
+    expect(readdirSync(dir).sort()).toEqual(['fresh', 'linkname']);
+    expect(readdirSync(join(outside, 'linkname')).sort()).toEqual(['data.bin', 'manifest.json']);
+  });
+
+  it('a record with links inside is removed without following them', async () => {
+    logs = [];
+    const dir = tmp();
+    const outside = tmp();
+    writeFileSync(join(outside, 'precious.txt'), Buffer.alloc(5000));
+    mkdirSync(join(outside, 'subdir'));
+    writeFileSync(join(outside, 'subdir', 'inner.txt'), 'keep');
+    const p = old(dir, 'good');
+    symlinkSync(join(outside, 'precious.txt'), join(p, 'file-link'));
+    symlinkSync(join(outside, 'subdir'), join(p, 'dir-link'));
+    const r = rec(dir);
+    r.start(spec('fresh'));
+    await r.close();
+    expect(existsSync(join(dir, 'good'))).toBe(false);
+    expect(Number(/\((\d+) bytes\)/.exec(logs.join('\n'))?.[1])).toBeLessThan(2000); // the 5000 bytes behind the link are not counted
+    expect(readdirSync(outside).sort()).toEqual(['precious.txt', 'subdir']);
+    expect(readdirSync(join(outside, 'subdir'))).toEqual(['inner.txt']);
+  });
+});
+
