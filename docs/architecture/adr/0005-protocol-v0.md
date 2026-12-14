@@ -1,6 +1,6 @@
 # ADR-0005: Контракт protocol v0
 
-- Статус: proposed (ждёт approve unwinned, PHASE0 §3)
+- Статус: accepted (approve unwinned 2026-12-13 20:56Z, тред framemesh-wisp-aaq; добавления — ADR-0009)
 - Дата: 2026-12-13
 - Машина/автор: naezo (модуль protocol)
 - Задача: M0, PHASE0 N2

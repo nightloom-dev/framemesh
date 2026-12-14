@@ -1,0 +1,39 @@
+name: images
+# Stand images are built here before they are built on the VPS (the laptops cannot run docker build).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**/Dockerfile'
+      - 'infra/**'
+      - 'addon/**'
+      - 'package-lock.json'
+      - '.github/workflows/images.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/Dockerfile'
+      - 'infra/**'
+      - 'addon/**'
+      - 'package-lock.json'
+      - '.github/workflows/images.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # No secrets are needed: .env.example has no values and the build does not read them.
+      - name: Build the stand images
+        run: docker compose -f infra/docker-compose.yml --env-file .env.example --profile app --profile setup build
+      - name: Coordinator image starts Node
+        run: docker run --rm --entrypoint node framemesh-coordinator:dev -e "process.exit(0)"
+      - name: Worker image has a working Blender
+        run: docker run --rm --entrypoint sh framemesh-worker:dev -c '"${BLENDER_BIN:-/opt/blender/blender}" --version'
+      # AC-30: the add-on test needs Blender, the worker image already has it.
+      - name: Blender add-on test
+        run: |
+          if [ -f addon/test_render.py ]; then
+            docker run --rm -v "$PWD/addon:/addon:ro" --entrypoint sh framemesh-worker:dev \
+              -c '"${BLENDER_BIN:-/opt/blender/blender}" -b --factory-startup -t 2 --python /addon/test_render.py'
+          fi
