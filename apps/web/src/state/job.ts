@@ -65,11 +65,15 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
       return initialJobView;
     case 'job_state':
       return { ...view, status: e.status, position: e.position, eta_s: e.eta_s };
-    case 'frame_assigned':
-      return {
-        ...view,
-        frames: { ...view.frames, [e.k]: [...(view.frames[e.k] ?? []), { worker: e.worker, assigned_ts: e.ts }] },
-      };
+    case 'frame_assigned': {
+      const list = view.frames[e.k] ?? [];
+      const last = list[list.length - 1];
+      // Попытка со следом (шифротекст, вердикт, CB) остаётся; сбой до frame_encrypted в JobEvent не виден,
+      // такая попытка (кадр вернулся в очередь) заменяется новой.
+      const bare = last && !last.payment_hash && !last.cb && !last.verdict;
+      const next = [...(bare ? list.slice(0, -1) : list), { worker: e.worker, assigned_ts: e.ts }];
+      return { ...view, frames: { ...view.frames, [e.k]: next } };
+    }
     case 'frame_encrypted':
       return patchLast(
         view,

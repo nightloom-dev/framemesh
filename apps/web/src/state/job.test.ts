@@ -53,6 +53,60 @@ describe('jobReducer', () => {
     expect(v.breakers).toEqual([ev.circuit_breaker]);
   });
 
+  it('повторный frame_assigned без следов заменяет попытку (кадр вернулся в очередь)', () => {
+    const k = 0;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w1', ts: 100 },
+      { ...ev.frame_assigned, k, worker: 'w2', ts: 200 },
+    ]);
+    expect(v.frames[k]).toEqual([{ worker: 'w2', assigned_ts: 200 }]);
+  });
+
+  it('после провала (encrypted, verified с провалом, CB) новое объявление добавляет попытку', () => {
+    const k = 4;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w2' },
+      { ...ev.frame_encrypted, k, worker: 'w2' },
+      { ...ev.frame_paid, k },
+      { ...ev.frame_verified, k, verdict: 'SSIM_FAIL' },
+      { ...ev.circuit_breaker, k, worker: 'w2' },
+      { ...ev.frame_assigned, k, worker: 'w3' },
+    ]);
+    expect(v.frames[k]!.map((a) => a.worker)).toEqual(['w2', 'w3']);
+  });
+
+  it('перевыдача после оплаты без вердикта и CB добавляет попытку, следы первой остаются', () => {
+    const k = 2;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w1' },
+      { ...ev.frame_encrypted, k, worker: 'w1' },
+      { ...ev.frame_paid, k },
+      { ...ev.frame_assigned, k, worker: 'w1' },
+    ]);
+    expect(v.frames[k]).toHaveLength(2);
+    expect(v.frames[k]![0]).toMatchObject({ payment_hash: ev.frame_encrypted.payment_hash, preimage: ev.frame_paid.preimage });
+  });
+
+  it('CB до frame_encrypted: следующее объявление добавляет попытку, у первой cb', () => {
+    const k = 6;
+    const v = run([
+      { ...ev.frame_assigned, k, worker: 'w1' },
+      { ...ev.circuit_breaker, k, worker: 'w1', reason: 'INVOICE_FAIL' },
+      { ...ev.frame_assigned, k, worker: 'w2' },
+    ]);
+    expect(v.frames[k]).toHaveLength(2);
+    expect(v.frames[k]![0]!.cb?.reason).toBe('INVOICE_FAIL');
+  });
+
+  it('пауза: три кадра объявлены заново — по одной попытке', () => {
+    const ks = [0, 1, 2];
+    const v = run([
+      ...ks.map((k) => ({ ...ev.frame_assigned, k, worker: 'w1' as const })),
+      ...ks.map((k) => ({ ...ev.frame_assigned, k, worker: 'w1' as const, ts: 999 })),
+    ]);
+    for (const k of ks) expect(v.frames[k]).toEqual([{ worker: 'w1', assigned_ts: 999 }]);
+  });
+
   it('начальные балансы — первое событие, текущие — последнее', () => {
     const later = { ...ev.balances, artist: 1, ts: ev.balances.ts + 1 };
     const v = run([ev.balances, later]);
