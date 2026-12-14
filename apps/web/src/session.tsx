@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import type { AnchorInfo, JobInfo, NetworkInfo, ReplayManifest, Shannons } from '@framemesh/protocol';
+import type { AnchorInfo, JobInfo, NetworkInfo, Shannons } from '@framemesh/protocol';
 import { getJson } from './api.ts';
 import { createLiveSource, type SocketLike } from './source/live.ts';
 import { createReplaySource } from './source/replay.ts';
