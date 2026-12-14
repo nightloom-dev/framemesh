@@ -1,0 +1,6 @@
+{
+  "_source": "one real paid invoice on the CKB test network (Pudge), recorded on 2026-12-14, NOT masked; a 10 CKB payment artist -> hub -> w1 with hash_algorithm sha256, kept for the AC-1 known-answer test (SHA-256(payment_preimage) = payment_hash). It is the one unmasked exception in fixtures/live; the preimage of a settled payment gives no power over funds.",
+  "payment_preimage": "0xde9088a4289e9281c564bbb62adc2858422ebdee19075aaf7f9a82388fdd1134",
+  "payment_hash": "0x95fbe8586959bcae2f64d99548b9824bdb7a75191f6efe21d5b84f768e58c4e0",
+  "hash_algorithm": "sha256"
+}

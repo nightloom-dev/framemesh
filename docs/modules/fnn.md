@@ -13,30 +13,30 @@
 
 - `createFnn(url, { timeout_ms?, signal?, fetch? })` → `Fnn`: по функции на метод. Поля snake_case, суммы — целые shannon, id — `Hex` (pubkey нода печатает без `0x`, нормализуем). `createRpc` — сырой вызов. Числа на проводе: `0x`, без ведущих нулей, ноль — `0x0`.
 - Ошибки (по `instanceof`): `FnnRpcError` (code, data), `FnnHttpError`, `FnnBadBodyError`, `FnnTimeoutError`, `FnnNetworkError`, `FnnShapeError` (его подкласс `FnnDuplicateAttrError`: повтор вида атрибута инвойса, которого билдер ноды не допускает, все десять), `FnnRangeError`. Повторов нет; тексты ошибок без параметров запроса (ключ кадра).
-- `send_payment({ invoice, max_fee_amount, max_fee_rate?, timeout_seconds? })`. Лимит комиссии = min(`max_fee_amount`, ceil(сумма × `max_fee_rate` / 1000)), ставка по умолчанию 5; хоп с 5 % требует `max_fee_rate >= 50` И `max_fee_amount >= ceil(сумма × 0,05)` (исходники, вживую не проверено).
+- `send_payment({ invoice, max_fee_amount, max_fee_rate?, timeout_seconds? })`. Лимит комиссии = min(`max_fee_amount`, ceil(сумма × `max_fee_rate` / 1000)), ставка по умолчанию 5; хоп с 5 % требует `max_fee_rate >= 50` И `max_fee_amount >= ceil(сумма × 0,05)` (живьём 14.12: без этого `PathFind error: no path found`; комиссия ровно ceil(сумма × 5 %)).
 - `Invoice` несёт `created_at_ms` (`data.timestamp`, обязателен), `signed` (есть `signature`; `parse_invoice` берёт и неподписанные) и `has_udt_script`.
 - `paidPreimage(payment)` — ключ кадра из `Success`; нет поля — ошибка (SPEC §4.4). `isChannelReady(channel)`.
 - `peerIdOf(node_id)`: PeerId = base58(0x12 0x20 ‖ SHA-256(сжатый pubkey)), совпал с 12 из 12 живых пар `list_peers`. `setupChannels`, `parseSetupEnv` — логика `scripts/setup-channels.ts` (см. infra.md).
 - `@framemesh/fnn/fixtures` (только тесты): `FakeFnn`, `checkFixture`, `loadFixture` (`node:fs`).
 
-## FakeFnn (по исходникам v0.10.1)
+## FakeFnn (по исходникам v0.10.1 и живым записям)
 
-`new FakeFnn({ autoSettle?, now?, failOpens? })`; `addNode(name, { fee_ppm, currency, addresses })` → `Fnn`; `addChannel(a, b, { a, b })`; `settle`, `fail`, `markReady`, `balance`, `totalBalance`, `nodeId`. Как живая нода: `addresses` пуст; `connect_peer` по `/ip4/…/tcp/…/p2p/<PeerId>`; `open_channel` (от 100 CKB, пир подключён) сразу отдаёт временный id, канал `NegotiatingFunding` до `markReady(id)`; `list_channels` с `only_pending`/`include_closed` как в `live/`; `failOpens` оставляет `Closed`. `accept_channel` бросает ошибку (нода принимает сама). Только `sha256`, один хоп.
+`new FakeFnn({ autoSettle?, now?, failOpens?, deferConnections?, initLag? })`; `addNode(name, { fee_ppm, currency, addresses, unreachable })` → `Fnn`; `addChannel(a, b, { a, b })`; `settle`, `fail`, `markReady`, `connectPending`, `balance`, `totalBalance`, `nodeId`. Как живая нода: `addresses` пуст; `connect_peer` только по `/ip4/…/tcp/…/p2p/<PeerId>` (по одному `node_id` — отказ, пока адрес не известен), недоступный или неизвестный пир — тихо без связи; `deferConnections` — пир виден после `connectPending()`; `initLag` — пир виден до Init, первый `open_channel` к нему: `feature not found`; `open_channel` (от 100 CKB, пир подключён) сразу отдаёт временный id, канал `NegotiatingFunding` до `markReady(id)` (баланс открывающей = сумма − 100 CKB, принимающей 0); запись принимающей в `only_pending` — не публичная, комиссия 0; `failOpens` оставляет `Closed`. `accept_channel` по любому id: `No channel with temp id … found`. Только `sha256`, один хоп.
 
 - `send_payment` резервирует сумму и комиссию; `settle` двигает балансы, `fail` снимает резерв. Комиссия хопа = ceil(сумма × ppm / 10⁶).
-- Нет маршрута, нехватка баланса, комиссия выше лимита, протухший инвойс, чужая валюта: сессия `Failed`, `send_payment` бросает `FnnRpcError`. Повтор хэша — только после `Failed`.
+- Нет маршрута, нехватка баланса, комиссия выше лимита: сессия `Failed`, текст как живой `…PathFind error: no path found`; протухший инвойс, чужая валюта — тоже `Failed`. Повтор хэша — только после `Failed`, иначе `InvalidParameter: Payment session already exists: Hash256(…)`; неизвестный хэш — `InvalidParameter: Payment session not found: Hash256(…)`.
 
 ## Фикстуры (AC-0.2)
 
-`fixtures/reference/<метод>.json` — написаны вручную, не ответы ноды. `fixtures/live/<метод>.json` — записаны с живой ноды 2026-12-13 скриптом `packages/fnn/scripts/record-live.ts` (вне `npm test`): `{_source, node, request, response | error, more[]}`; ошибки — объект JSON-RPC. Идентификаторы (ключи, peer id, хэши, подписи, инвойсы, args замков) маскируются при записи: длина, префикс, алфавит и регистр те же, остальное — повтор двух символов, равные значения — равные маски; числа, статусы, тексты ошибок настоящие. Тест держит энтропию токенов ≥16 знаков ниже 3,0. Чистый `list_peers` до `connect_peer` — после `disconnect_peer`. Записаны: `node_info`, `connect_peer`, `list_peers`, `list_channels`, `new_invoice`, `parse_invoice`, `get_payment` (и ошибка «нет сессии»), `open_channel`; `send_payment` — только ошибка. Остальные — этап 2.
+`fixtures/reference/<метод>.json` — написаны вручную, не ответы ноды. `fixtures/live/<метод>.json` — записаны с живой ноды 2026-12-13 скриптом `packages/fnn/scripts/record-live.ts` (вне `npm test`): `{_source, node, request, response | error, more[]}`; ошибки — объект JSON-RPC. Идентификаторы (ключи, peer id, хэши, подписи, инвойсы, args замков) маскируются при записи: длина, префикс, алфавит и регистр те же, остальное — повтор двух символов; одно настоящее значение — одна маска, нумерация следующего запуска продолжается после уже лежащих файлов, так что одна маска — одно значение во всех файлах (`scripts/mask.ts`); IP/`/ip6/`/`/dns` не-loopback — документационные адреса; числа, статусы, тексты ошибок настоящие. Тест держит энтропию токенов ≥16 знаков ниже 3,0. Чистый `list_peers` до `connect_peer` — после `disconnect_peer`. Записаны все методы SPEC §2.3 (этап 2 — `record-live.ts --pay`, добавляет записи к файлам этапа 1; главный образец — последний успешный): `send_payment` (`Created`, 5 %; в `more` отказ без `max_fee_rate`, повтор после `Success`), `get_payment` (`Failed`, `Inflight`, `Success` с preimage), `update_channel`, `list_channels` с готовыми каналами и записями после `abandon_channel`; `accept_channel` — только ошибка (нода принимает сама).
 
 ## Подтверждено живой пробой
 
 Все подтверждённые факты (форматы, ошибки, минимум 100 CKB, ключ `ckb/key`, рекордер и его guard, маскировка записей) — в [fnn-live.md](fnn-live.md).
 
-## Не подтверждено, этап 2 (нужны монеты)
+## Не подтверждено
 
-Открытие канала до `ChannelReady`, балансы; авто-приём (в логе принимающей стороны сумма запроса 0 — проверить); комиссия хопа 5 % и лимиты `max_fee_*`; статусы платежа во времени; `payment_preimage` в `get_payment` после `Success` и после перезапуска; `accept_channel`, `update_channel`; находит ли Artist маршрут через Hub к Wi при приватных адресах (нужен ли `announce_private_addr`); ёмкость ячейки funding на L1.
+Срабатывание `timeout_seconds` (платёж идёт 2 с), успешный `accept_channel` (нужна нода без авто-приёма), `payment_preimage` после перезапуска ноды, ёмкость ячейки funding на L1 (на деле: change ≥ 61 CKB и ещё 100 CKB принимающей, см. fnn-live.md).
 
 ## Запуск ноды локально
 

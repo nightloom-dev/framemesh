@@ -4,6 +4,7 @@ import { FnnRangeError, FnnRpcError, FnnShapeError, paidPreimage } from './index
 import type { Fnn } from './index.ts';
 import { FakeFnn, loadFixture, type Fixture } from './fixtures.ts';
 import { peerIdOf } from './peerid.ts';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const KEY = `0x${'ab'.repeat(32)}` as const;
@@ -60,10 +61,10 @@ describe('FakeFnn payments', () => {
   it('fee limit is min(max_fee_amount, ceil(amount x rate / 1000)), default rate 5 per thousand', async () => {
     const { artist, worker } = net();
     const i = await inv(worker);
-    // default rate: 10_000 x 5 / 1000 = 50 < 500, whatever the amount limit
-    await expect(artist.send_payment({ invoice: i.invoice_address, max_fee_amount: 10 ** 9 })).rejects.toThrow(/fee 500 above the limit 50/);
+    // default rate: 10_000 x 5 / 1000 = 50 < 500, whatever the amount limit. Live (send_payment.json `more`, stage 2): the refusal is "no path found"
+    await expect(artist.send_payment({ invoice: i.invoice_address, max_fee_amount: 10 ** 9 })).rejects.toThrow(/no path found/);
     // rate ok (50 -> 500), amount limit 499 too low
-    await expect(artist.send_payment({ invoice: i.invoice_address, max_fee_amount: 499, max_fee_rate: 50 })).rejects.toThrow(/limit 499/);
+    await expect(artist.send_payment({ invoice: i.invoice_address, max_fee_amount: 499, max_fee_rate: 50 })).rejects.toThrow(/no path found/);
     // both ok
     expect((await artist.send_payment({ invoice: i.invoice_address, max_fee_amount: 500, max_fee_rate: 50 })).fee).toBe(500);
   });
@@ -92,7 +93,7 @@ describe('FakeFnn payments', () => {
     const i1 = await inv(b), i2 = await inv(b);
     await pay(a, i1.invoice_address);
     expect(fake.balance('a', ch)).toBe(5_000);
-    await expect(pay(a, i2.invoice_address)).rejects.toThrow(/insufficient balance/);
+    await expect(pay(a, i2.invoice_address)).rejects.toThrow(/Insufficient balance: max outbound liquidity 5000 is insufficient, required amount: 10000/); // text of live/send_payment.json
     fake.fail(i1.payment_hash);
     expect(fake.balance('a', ch)).toBe(15_000);
     await pay(a, i2.invoice_address);
@@ -103,15 +104,17 @@ describe('FakeFnn payments', () => {
   it('checks the hub side of the second hop: payer has enough, hub channel to the worker does not', async () => {
     const { artist, worker } = net({}, { ah: 1_000_000, hw: 9_000 });
     const i = await inv(worker);
-    await expect(pay(artist, i.invoice_address)).rejects.toThrow(/insufficient balance/);
+    // ASSUMPTION, no live observation: a hop without liquidity is unrouteable like a fee above the limit ("no path found");
+    // live only showed "Insufficient balance" for the payer's own outbound liquidity.
+    await expect(pay(artist, i.invoice_address)).rejects.toThrow(/no path found/);
   });
 
-  it('a disabled channel does not route', async () => {
+  it('a disabled channel does not route (ASSUMPTION, no live observation: the payer\'s only channel is disabled, so its outbound liquidity is 0)', async () => {
     const { artist, hub, worker } = net();
     const [c] = await hub.list_channels();
     await hub.update_channel({ channel_id: c!.channel_id, enabled: false });
     const i = await inv(worker);
-    await expect(pay(artist, i.invoice_address)).rejects.toThrow(/no route|insufficient/);
+    await expect(pay(artist, i.invoice_address)).rejects.toThrow(/Insufficient balance: max outbound liquidity 0/);
   });
 
   it('direct channel pays no fee; autoSettle goes Created -> Inflight -> Success', async () => {
@@ -126,7 +129,7 @@ describe('FakeFnn payments', () => {
     const { fake, artist } = net();
     const island = fake.addNode('island');
     const i = await inv(island, 1);
-    await expect(pay(artist, i.invoice_address)).rejects.toThrow(/no route/);
+    await expect(pay(artist, i.invoice_address)).rejects.toThrow(/no path found/);
     expect((await artist.get_payment(i.payment_hash)).status).toBe('Failed');
   });
 });
@@ -142,7 +145,8 @@ describe('FakeFnn more', () => {
     const { fake, artist, worker } = net({}, { ah: 1_000_000, hw: 15_000 });
     const i1 = await inv(worker), i2 = await inv(worker);
     await pay(artist, i1.invoice_address);
-    await expect(pay(artist, i2.invoice_address)).rejects.toThrow(/insufficient balance/);
+    // ASSUMPTION, no live observation (see above): the hub's held funds make the route unavailable: "no path found".
+    await expect(pay(artist, i2.invoice_address)).rejects.toThrow(/no path found/);
     fake.settle(i1.payment_hash);
   });
 
@@ -350,11 +354,48 @@ describe('FakeFnn follows the live node (live/ fixtures)', () => {
     ]);
     expect(await b.list_channels({ only_pending: true })).toEqual([]);
   });
+  it('the acceptor lists a request it has not accepted as not public with fee 0 (live/list_channels.json)', async () => {
+    const { fake, a, b } = pair();
+    await a.connect_peer({ address: addr(fake, 'b') });
+    await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount, tlc_fee_proportional_millionths: 50_000 });
+    expect(await b.list_channels({ only_pending: true })).toMatchObject([{ is_public: false, enabled: false, tlc_fee_proportional_millionths: 0 }]);
+    expect(await a.list_channels()).toMatchObject([{ is_public: true, tlc_fee_proportional_millionths: 50_000 }]);
+  });
+  it('accept_channel answers like the live node to an id it does not know (it accepts on its own, live/accept_channel.json)', async () => {
+    const { a } = pair();
+    await expect(a.accept_channel({ temporary_channel_id: `0x${'ab'.repeat(32)}`, funding_amount: FIVE.amount })).rejects.toThrow(/No channel with temp id/);
+  });
   it('a negotiating channel carries no payment', async () => {
     const { fake, a, b } = pair();
     await a.connect_peer({ address: addr(fake, 'b') });
     await a.open_channel({ node_id: fake.nodeId('b'), funding_amount: FIVE.amount });
     const i = await b.new_invoice({ amount: 1000, currency: 'Fibt', hash_algorithm: 'sha256' });
     await expect(a.send_payment({ invoice: i.invoice_address, max_fee_amount: 10 })).rejects.toThrow(FnnRpcError);
+  });
+});
+
+// The texts of the errors are the live ones: the same message as in the recorded fixtures, with the hash and amounts normalised.
+describe('FakeFnn error texts equal the live fixtures', () => {
+  const live = (name: string): string[] => {
+    const f = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'live', `${name}.json`), 'utf8')) as { error?: { message: string }; more: { error?: { message: string } }[] };
+    return [f, ...f.more].flatMap((x) => (x.error ? [x.error.message] : []));
+  };
+  const norm = (m: string) => m.replace(/Hash256\(0x[0-9a-f]+\)/g, 'Hash256(H)').replace(/\d+/g, 'N');
+  const liveTexts = (name: string) => new Set(live(name).map(norm));
+  const message = async (p: Promise<unknown>) => (await p.then(() => '', (e: unknown) => (e as Error).message)).replace(/^fnn rpc error -?\d+: /, '');
+
+  it('unknown hash, repeated hash, no path, insufficient balance, unknown temporary channel id', async () => {
+    const { fake, artist, worker, hub } = net();
+    const i = await inv(worker);
+    expect(liveTexts('get_payment')).toContain(norm(await message(artist.get_payment(i.payment_hash))));
+    await pay(artist, i.invoice_address);
+    fake.settle(i.payment_hash); // the live repeat answer carries the status Success
+    expect(liveTexts('send_payment')).toContain(norm(await message(pay(artist, i.invoice_address))));
+    const j = await inv(worker);
+    expect(liveTexts('send_payment')).toContain(norm(await message(artist.send_payment({ invoice: j.invoice_address, max_fee_amount: 10 ** 9 }))));
+    expect(liveTexts('accept_channel')).toContain(norm(await message(hub.accept_channel({ temporary_channel_id: `0x${'ab'.repeat(32)}`, funding_amount: 10 ** 10 }))));
+    const lone = new FakeFnn(), a = lone.addNode('a'), b = lone.addNode('b');
+    const k = await b.new_invoice({ amount: 15_000_000, currency: 'Fibt', hash_algorithm: 'sha256' });
+    expect(liveTexts('send_payment')).toContain(norm(await message(a.send_payment({ invoice: k.invoice_address, max_fee_amount: 750_000 }))));
   });
 });

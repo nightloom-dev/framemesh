@@ -5,8 +5,9 @@ import { CHANNEL_MIN_FUNDING_SHANNONS } from './client.ts';
 import { FnnRpcError } from './errors.ts';
 import { readHash, readSafeInt } from './hex.ts';
 import { peerIdOf } from './peerid.ts';
+import { PUDGE_CHAIN_HASH } from './setup.ts';
 import type {
-  Channel, ConnectPeerReq, Currency, Fnn, Invoice, ListChannelsReq, NewInvoiceReq, NodeInfo, OpenChannelReq, Payment, Peer,
+  AcceptChannelReq, Channel, ConnectPeerReq, Currency, Fnn, Invoice, ListChannelsReq, NewInvoiceReq, NodeInfo, OpenChannelReq, Payment, Peer,
   SendPaymentReq, UpdateChannelReq,
 } from './types.ts';
 
@@ -27,6 +28,8 @@ interface Session {
 interface StoredInvoice { invoice: Invoice; payee: string; preimage: Hex; created_at: number }
 
 const hexOf = (n: number, bytes: number): Hex => `0x${n.toString(16).padStart(bytes * 2, '0')}`;
+const NO_ROUTE = 'Send payment error: Failed to build route, ';
+const NO_PATH = `${NO_ROUTE}PathFind error: no path found`; // live/send_payment.json (a fee above the limit: send_payment.json, stage 2)
 const DEFAULT_MAX_FEE_RATE = 5; // per thousand, fiber/payment.rs
 const ceilDiv = (a: number, b: number): number => Math.ceil(a / b);
 const rpcError = (msg: string): never => { throw new FnnRpcError(-32000, msg); };
@@ -45,6 +48,11 @@ export interface FakeOptions {
   failOpens?: boolean;
   /** A dial shows up in `list_peers` (and allows `open_channel`) only after `FakeFnn.connectPending()`, as the live dial is queued. */
   deferConnections?: boolean;
+  /**
+   * A peer is listed as soon as the session opens, before its Init arrives (network.rs `on_peer_connected`, features None):
+   * the first `open_channel` to each peer fails with `feature not found`, the next one works.
+   */
+  initLag?: boolean;
 }
 
 export class FakeFnn {
@@ -158,6 +166,7 @@ class FakeNode implements Fnn {
     this.net = net; this.name = name; this.id = id; this.fee_ppm = fee_ppm; this.currency = currency;
     this.addresses = addresses; this.peerId = peerIdOf(id);
   }
+  readonly #initDone = new Set<string>();
   #address(): string { return `/ip4/127.0.0.1/tcp/8228/p2p/${this.peerId}`; }
 
   #mine(): FakeChannel[] { return this.net.channels.filter((c) => involves(c, this.name)); }
@@ -165,7 +174,7 @@ class FakeNode implements Fnn {
   async node_info(): Promise<NodeInfo> {
     return {
       version: '0.10.1-fake', node_id: this.id, addresses: [...this.addresses], // empty on a live node (live/node_info.json)
-      chain_hash: hexOf(0, 32), tlc_fee_proportional_millionths: this.fee_ppm,
+      chain_hash: PUDGE_CHAIN_HASH as Hex, tlc_fee_proportional_millionths: this.fee_ppm, // live: the test network
       channel_count: this.#listed({}).length, peers_count: this.peers.size,
     };
   }
@@ -196,6 +205,7 @@ class FakeNode implements Fnn {
     const other = [...this.net.nodes.values()].find((n) => n.id === r.node_id) ?? rpcError('fake: unknown peer');
     if (!this.peers.has(other.name)) rpcError('fake: peer is not connected');
     if (r.funding_amount < CHANNEL_MIN_FUNDING_SHANNONS) rpcError('fake: funding amount is below the minimum');
+    if (this.net.opts.initLag && !this.#initDone.has(other.name)) { this.#initDone.add(other.name); rpcError('feature not found'); }
     const mine: Side = { node: this.name, balance: 0, held: 0, fee_ppm: r.tlc_fee_proportional_millionths ?? this.fee_ppm };
     const theirs: Side = { node: other.name, balance: 0, held: 0, fee_ppm: other.fee_ppm };
     const failed = this.net.opts.failOpens === true;
@@ -206,8 +216,9 @@ class FakeNode implements Fnn {
     });
     return { temporary_channel_id: id };
   }
-  async accept_channel(): Promise<{ channel_id: Hex }> {
-    return rpcError('fake: channels of at least the minimum funding are accepted by the node on its own');
+  /** A live node accepts on its own, so there is never a pending request: any id is unknown (live/accept_channel.json). */
+  async accept_channel(r: AcceptChannelReq): Promise<{ channel_id: Hex }> {
+    return rpcError(`Invalid parameter: No channel with temp id Hash256(${r.temporary_channel_id}) found`);
   }
   /**
    * Visible set per the live answers (live/list_channels.json, docs/modules/fnn.md); `opener` is node `a`. The acceptor
@@ -227,14 +238,16 @@ class FakeNode implements Fnn {
       const peer = this.net.nodes.get(them.node)!;
       if (r.node_id && r.node_id !== peer.id) return [];
       const ready = c.state === 'ChannelReady', closed = c.state === 'Closed';
+      // The acceptor's record of a request it has not accepted: not public, fee 0 (live/list_channels.json, `more`).
+      const incoming = c.state === 'NegotiatingFunding' && c.a.node !== this.name;
       // Records of aborted opens, live/list_channels.json: local_balance is the funding, not public, fee 0.
       return [{
-        channel_id: c.id, peer_node_id: peer.id, is_public: !closed, channel_outpoint: c.outpoint,
+        channel_id: c.id, peer_node_id: peer.id, is_public: !closed && !incoming, channel_outpoint: c.outpoint,
         enabled: ready ? c.enabled : c.state === 'NegotiatingFunding' && c.a.node === this.name, // live: acceptor's request is disabled
         funding_tx: c.outpoint === null ? null : `0x${c.outpoint.slice(2, 66)}` as Hex, state: c.state,
         local_balance: ready ? free(me) : closed ? c.funding : 0, remote_balance: ready ? free(them) : 0,
         offered_tlc_balance: me.held, received_tlc_balance: them.held,
-        tlc_fee_proportional_millionths: closed ? 0 : me.fee_ppm,
+        tlc_fee_proportional_millionths: closed || incoming ? 0 : me.fee_ppm,
       }];
     });
   }
@@ -280,7 +293,7 @@ class FakeNode implements Fnn {
     const hash = inv.invoice.payment_hash;
     const old = net.sessions.get(hash);
     if (old && old.payment.status !== 'Failed') {
-      rpcError(`Payment session already exists: ${hash} with payment session status: ${old.payment.status}`);
+      rpcError(`InvalidParameter: Payment session already exists: Hash256(${hash}) with payment session status: ${old.payment.status}`);
     }
     const amount = inv.invoice.amount ?? rpcError('amount is missing');
     const now = net.now();
@@ -300,22 +313,24 @@ class FakeNode implements Fnn {
     const live = (a: string, b: string) => net.channels.find((c) => c.enabled && c.state === 'ChannelReady' && involves(c, a) && involves(c, b));
 
     if (inv.payee === this.name) failWith('allow_self_payment is not enabled, can not pay to self');
+    // live/send_payment.json, get_payment.json: the payer's own largest outbound balance is below the amount (no channel: 0).
+    const outbound = Math.max(0, ...net.channels.filter((c) => c.enabled && c.state === 'ChannelReady' && involves(c, this.name)).map((c) => free(side(c, this.name))));
+    if (outbound < amount) failWith(`${NO_ROUTE}Insufficient balance: max outbound liquidity ${outbound} is insufficient, required amount: ${amount}`);
     const direct = live(this.name, inv.payee);
     if (direct) {
       const mine = side(direct, this.name);
-      if (free(mine) < amount) failWith('insufficient balance');
       hold(mine, amount);
       session.moves.push({ from: mine, to: side(direct, inv.payee), n: amount });
     } else {
-      let reason = 'no route';
+      let reason = NO_PATH;
       for (const hop of net.nodes.values()) {
         const first = live(this.name, hop.name), second = live(hop.name, inv.payee);
         if (hop.name === this.name || hop.name === inv.payee || !first || !second) continue;
         const out = side(second, hop.name);
         const fee = ceilDiv(amount * out.fee_ppm, 1_000_000);
-        if (fee > limit) { reason = `fee ${fee} above the limit ${limit}`; continue; }
+        if (fee > limit) continue; // live: a fee above the limit is just "no path found" (live/send_payment.json)
         const mine = side(first, this.name);
-        if (free(mine) < amount + fee || free(out) < amount) { reason = 'insufficient balance'; continue; }
+        if (free(mine) < amount + fee || free(out) < amount) continue;
         hold(mine, amount + fee);
         hold(out, amount);
         session.moves.push(
@@ -334,7 +349,7 @@ class FakeNode implements Fnn {
   async get_payment(h: Hex): Promise<Payment> {
     const hash = readHash(h, 'payment_hash');
     const s = this.net.sessions.get(hash);
-    if (!s || s.payer !== this.name) rpcError('Payment session not found');
+    if (!s || s.payer !== this.name) rpcError(`InvalidParameter: Payment session not found: Hash256(${hash})`);
     if (s!.payment.status === 'Inflight' && this.net.opts.autoSettle) this.net.settle(hash);
     return { ...s!.payment };
   }
