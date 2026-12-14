@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useJobSession } from '../session.tsx';
-import { parseSessionQuery, replayBase, resolveRun } from '../session-logic.ts';
+import { replayBase } from '../session-logic.ts';
 import type { AnchorResponse } from '@framemesh/protocol';
 import { explorerTxUrl, postJson } from '../api.ts';
+import { checkStore } from '../verify/store.ts';
+import { useCheckVersion } from '../verify/index.ts';
+import { progress } from '../verify/logic.ts';
 import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function JobOutput() {
-  const { mode, view, network, jobId } = useJobSession();
+  const { mode, view, network, jobId, run, anchor: savedAnchor } = useJobSession();
   const replay = mode === 'replay';
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
   const [files, setFiles] = useState({ mp4: !replay, zip: !replay });
@@ -21,6 +24,11 @@ export function JobOutput() {
   jobRef.current = jobId;
   const stopPoll = useRef<() => void>(() => {});
 
+  const startPoll = (id: string) => {
+    stopPoll.current();
+    stopPoll.current = pollAnchor(id, (a) => setStatus(a.status), (e) => setErr(msg(e)));
+  };
+
   // смена джоба и размонтирование: стоп опроса, сброс anchor
   useEffect(() => {
     setTx(null);
@@ -28,26 +36,29 @@ export function JobOutput() {
     setErr(null);
     setVideoFailed(false);
     return () => stopPoll.current();
-  }, [jobId]);
+  }, [jobId, replay]);
+
+  // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
+  useEffect(() => {
+    if (replay || !jobId || !savedAnchor) return;
+    setTx(savedAnchor.tx_hash);
+    setStatus(savedAnchor.status);
+    if (savedAnchor.status === 'pending') startPoll(jobId);
+  }, [savedAnchor, jobId, replay]);
 
   useEffect(() => {
     if (!replay) return setBase(jobId && `/api/jobs/${encodeURIComponent(jobId)}`);
+    if (!run) return setBase(null);
     let live = true;
-    (async () => {
-      const { run } = parseSessionQuery(location.search);
-      const index = run ? null : await fetch('/replay/index.json').then((r) => (r.ok ? r.json() : null), () => null);
-      const name = resolveRun(run, index);
-      if (!name || !live) return;
-      setBase(replayBase(name));
-      const f = await replayOutputs(replayBase(name));
-      if (live) setFiles(f);
-    })();
+    setBase(replayBase(run));
+    replayOutputs(replayBase(run)).then((f) => live && setFiles(f));
     return () => {
       live = false;
     };
-  }, [replay, jobId]);
+  }, [replay, jobId, run]);
 
-  const passCount = Object.values(view.frames).filter((a) => a.at(-1)?.verdict === 'PASS').length;
+  useCheckVersion();
+  const passCount = progress(view.frames, (h) => checkStore.get(h)).done;
   const plan = replay ? (files.mp4 ? 'player' : 'unavailable') : mp4Plan(passCount, videoFailed);
   const showMp4 = plan === 'player' && (!replay || files.mp4);
   const noFrames = !replay && plan === 'none';
@@ -60,8 +71,7 @@ export function JobOutput() {
       if (jobRef.current !== jobId) return;
       setTx(tx_hash);
       setStatus('pending');
-      stopPoll.current();
-      stopPoll.current = pollAnchor(jobId, (a) => setStatus(a.status), (e) => setErr(msg(e)));
+      startPoll(jobId);
     } catch (e) {
       if (jobRef.current === jobId) setErr(msg(e));
     }

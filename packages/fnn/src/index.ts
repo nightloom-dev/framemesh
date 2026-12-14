@@ -7,5 +7,5 @@ export * from './errors.ts';
 export { readNodeId, readQuantity, readSafeInt, writeQuantity } from './hex.ts';
 export { RESPONSE_DECODERS } from './codec.ts';
 export { peerIdOf } from './peerid.ts';
-export { setupChannels, parseSetupEnv, assertNetworkInfo, SetupError, EXPLORER_TX_URL } from './setup.ts';
+export { setupChannels, parseSetupEnv, assertNetworkInfo, SetupError, EXPLORER_TX_URL, PUDGE_CHAIN_HASH } from './setup.ts';
 export type { SetupConfig } from './setup.ts';

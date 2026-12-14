@@ -1,16 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CircuitBreakerEvent } from '@framemesh/protocol';
-import { activeMode, arm, CB_REASON_TEXT, ROGUE_MODES, rogueRequest } from './rogue.ts';
+import { activeMode, arm, CB_REASON_TEXT, isRogueUnavailable, postRogue, ROGUE_MODES } from './rogue.ts';
 
 describe('rogue', () => {
-  it('тело запроса для каждого режима', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('тело запроса для каждого режима', async () => {
     for (const { mode } of ROGUE_MODES) {
-      const { url, init } = rogueRequest(mode);
+      const f = vi.fn().mockResolvedValue(new Response('{}'));
+      vi.stubGlobal('fetch', f);
+      await postRogue(mode);
+      const [url, init] = f.mock.calls[0]!;
       expect(url).toBe('/api/demo/rogue');
       expect(init.method).toBe('POST');
       expect(JSON.parse(init.body as string)).toEqual({ worker: 'w2', mode });
     }
-    expect(JSON.parse(rogueRequest(null).init.body as string)).toEqual({ worker: 'w2', mode: null });
+  });
+  it('404 (ROGUE_ROUTE=0) -> «not available», прочие ошибки — текст API', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { status: 404 })));
+    const e404 = await postRogue('garbage').catch((e: unknown) => e);
+    expect(isRogueUnavailable(e404)).toBe(true);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"no worker"}', { status: 409 })));
+    const e409 = await postRogue('garbage').catch((e: unknown) => e);
+    expect(isRogueUnavailable(e409)).toBe(false);
+    expect((e409 as Error).message).toBe('no worker');
   });
   it('подписи', () => {
     expect(ROGUE_MODES.map((m) => m.label)).toEqual(['Corrupted / Garbage Frame', 'Low-Sample / Upscale Cheat', 'Wrong AES Key']);

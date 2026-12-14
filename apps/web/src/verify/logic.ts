@@ -1,4 +1,4 @@
-import type { Hex, Verdict, VerifyResult } from '@framemesh/protocol';
+import type { Hex, Shannons, Verdict, VerifyResult } from '@framemesh/protocol';
 import { formatCkb } from '../format.ts';
 import type { Attempt } from '../state/job.ts';
 
@@ -22,15 +22,22 @@ export function verdictMismatch(browser?: Verdict, server?: Verdict): boolean {
   return browser !== undefined && server !== undefined && browser !== server;
 }
 
-/** Кадры, пропустившие проверку (по актуальной попытке) / всего. Всего — по максимальному k: размера джоба в сессии нет. */
-export function progress(frames: Record<number, Attempt[]>, browser: (h: Hex) => Verdict | undefined) {
+/**
+ * Прогресс по актуальной попытке каждого кадра. done — только браузерный вердикт PASS (серверному не верим:
+ * «проверено» значит проверено здесь); failed — оплаченный кадр, который браузер не смог проверить (refs, сеть).
+ * Всего — по максимальному k: размера джоба в сессии нет.
+ */
+export function progress(frames: Record<number, Attempt[]>, check: (h: Hex) => { result?: { verdict: Verdict }; error?: string } | undefined) {
   const ks = Object.keys(frames).map(Number);
   let done = 0;
+  let failed = 0;
   for (const k of ks) {
     const a = frames[k]!.at(-1)!;
-    if (cellVerdict(a, a.payment_hash ? browser(a.payment_hash) : undefined) === 'PASS') done++;
+    const c = a.preimage && a.payment_hash ? check(a.payment_hash) : undefined;
+    if (c?.result?.verdict === 'PASS') done++;
+    else if (c?.error && !c.result) failed++;
   }
-  return { done, total: ks.length ? Math.max(...ks) + 1 : 0 };
+  return { done, failed, total: ks.length ? Math.max(...ks) + 1 : 0 };
 }
 
 /** Шифротекст -> RGBA-пиксели w*h: три байта на пиксель, равномерно по всему ct. */
@@ -50,6 +57,8 @@ export interface PaymentRow {
   k: number;
   worker: string;
   ckb: string;
+  /** комиссия попытки, shannons */
+  fee: Shannons | undefined;
   payment_ms: number | undefined;
   /** null — проверка в браузере ещё не завершена */
   hashOk: boolean | null;
@@ -74,6 +83,7 @@ export function paymentRows(
         k,
         worker: a.worker,
         ckb: formatCkb(a.fee ?? 0),
+        fee: a.fee,
         payment_ms: a.payment_ms,
         hashOk: r ? r.verdict !== 'HASH_MISMATCH' : null,
         verdict: r?.verdict ?? a.verdict,

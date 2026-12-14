@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   bytesToHex,
@@ -150,5 +151,50 @@ describe("verifyFrame", () => {
       await decryptFrame(ct, `0x${"11".repeat(20)}`, nonce, aad),
     ).toBeNull();
     expect(await decryptFrame(ct, key, "0xzz" as Hex, aad)).toBeNull();
+  });
+});
+
+describe("known-answer AES-256-GCM", () => {
+  // NIST/McGrew-Viega Test Case 15 (256-битный ключ, IV 96 бит, без AAD); с AAD — тег сверен node:crypto
+  const key = `0x${"feffe9928665731c6d6a8f9467308308".repeat(2)}` as Hex;
+  const nonce: Hex = "0xcafebabefacedbaddecaf888";
+  const pt = hexToBytes(
+    "0xd9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b391aafd255",
+  );
+  const body =
+    "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662898015ad";
+  it("пустой aad: ct‖tag = опубликованный вектор", async () => {
+    const { ct } = await encryptFrame(pt, "", { key, nonce });
+    expect(bytesToHex(ct)).toBe(`0x${body}b094dac5d93471bdec1a502270e3cc6c`);
+  });
+  it("непустой aad: ct‖tag побайтно, порча tag/aad → null", async () => {
+    const { ct } = await encryptFrame(pt, aad, { key, nonce });
+    expect(bytesToHex(ct)).toBe(`0x${body}59729f75be663949df95dd5cb2fb6766`);
+    expect(await decryptFrame(ct, key, nonce, aad)).toEqual(pt);
+    const bad = ct.slice();
+    bad[bad.length - 1] = ct[ct.length - 1]! ^ 1;
+    expect(await decryptFrame(bad, key, nonce, aad)).toBeNull();
+    expect(await decryptFrame(ct, key, nonce, `${aad}x`)).toBeNull();
+  });
+});
+
+describe("AC-1: настоящая оплаченная пара Pudge", () => {
+  const pair = JSON.parse(
+    readFileSync(
+      new URL("../../fnn/fixtures/live/paid-pair.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { payment_preimage: Hex; payment_hash: Hex; hash_algorithm: string };
+  it("sha256(preimage) = payment_hash", async () => {
+    expect(pair.hash_algorithm).toBe("sha256");
+    expect(await sha256(hexToBytes(pair.payment_preimage))).toBe(
+      pair.payment_hash,
+    );
+  });
+  it("кадр шифруется настоящим preimage; чужой preimage → null", async () => {
+    const key = pair.payment_preimage;
+    const { nonce, ct } = await encryptFrame(png, aad, { key });
+    expect(await decryptFrame(ct, key, nonce, aad)).toEqual(png);
+    expect(await decryptFrame(ct, pair.payment_hash, nonce, aad)).toBeNull();
   });
 });

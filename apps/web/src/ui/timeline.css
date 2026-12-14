@@ -1,5 +1,5 @@
 .timeline .progress { margin: 0 0 8px; color: var(--muted); }
-.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; align-items: start; }
 .timeline .frame { position: relative; padding: 0; border: 2px solid var(--border); border-radius: 4px; background: #000; color: inherit; cursor: pointer; text-align: left; }
 .timeline .frame canvas { display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; }
 .timeline .frame .label { display: flex; justify-content: space-between; gap: 4px; padding: 2px 4px; font-size: 11px; background: var(--panel); }

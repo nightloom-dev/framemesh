@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { crop, downscale, toGray } from './image.ts';
 import type { Gray } from './image.ts';
@@ -142,6 +143,21 @@ describe('verifyFrame уровни 1–2', () => {
     const r = await verifyFrame(await mk(f, refOf(honest), tileOf(honest)));
     expect(r.ssim).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.ssim_min);
     expect(r.verdict).toBe('TILE_FAIL');
+  });
+  it('зашифрованный APNG-кадр (acTL после IHDR) → SSIM_FAIL, ssim 0', async () => {
+    const png = await encodePng(honest);
+    const td = Uint8Array.from([97, 99, 84, 76, 0, 0, 0, 1, 0, 0, 0, 0]); // 'acTL' + 1 кадр, 0 повторов
+    const ac = new Uint8Array(20);
+    new DataView(ac.buffer).setUint32(0, 8);
+    ac.set(td, 4);
+    new DataView(ac.buffer).setUint32(16, crc32(td));
+    const apng = Uint8Array.from([...png.subarray(0, 33), ...ac, ...png.subarray(33)]);
+    const aad = encodeAad('job_1', 0, '0xabc');
+    const { key, nonce, ct } = await encryptFrame(apng, aad);
+    const m = await mk(honest, refOf(honest), tileOf(honest));
+    const r = await verifyFrame({ ...m, ct, nonce, aad, preimage: key, payment_hash: await sha256(hexToBytes(key)) });
+    expect(r.verdict).toBe('SSIM_FAIL');
+    expect(r.ssim).toBe(0);
   });
   it('пороги из input.thresholds', async () => {
     const m = await mk(honest, refOf(honest), tileOf(honest));

@@ -1,23 +1,22 @@
 {
-  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved; stage 2 added 2026-12-14",
   "node": "w1",
   "request": {
-    "amount": "0xe4e1c0",
+    "amount": "0x3b9aca01",
     "currency": "Fibt",
     "description": "probe",
-    "payment_preimage": "0x1212121212121212121212121212121212121212121212121212121212121212",
     "hash_algorithm": "sha256",
     "expiry": "0xe10"
   },
   "response": {
-    "invoice_address": "fibt150000001zpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpz",
+    "invoice_address": "fibt10000000011yryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryryry",
     "invoice": {
       "currency": "Fibt",
-      "amount": "0xe4e1c0",
-      "signature": "3232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232",
+      "amount": "0x3b9aca01",
+      "signature": "5656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656565656",
       "data": {
-        "timestamp": "0x1a2718850b7",
-        "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
+        "timestamp": "0x1a274bd0f6f",
+        "payment_hash": "0x6666666666666666666666666666666666666666666666666666666666666666",
         "attrs": [
           {
             "description": "probe"
@@ -32,11 +31,131 @@
             "hash_algorithm": "sha256"
           },
           {
-            "payee_public_key": "02a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            "payee_public_key": "02e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
           }
         ]
       }
     }
   },
-  "more": []
+  "more": [
+    {
+      "node": "w1",
+      "request": {
+        "amount": "0xe4e1c0",
+        "currency": "Fibt",
+        "description": "probe",
+        "payment_preimage": "0x1212121212121212121212121212121212121212121212121212121212121212",
+        "hash_algorithm": "sha256",
+        "expiry": "0xe10"
+      },
+      "response": {
+        "invoice_address": "fibt150000001zpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpz",
+        "invoice": {
+          "currency": "Fibt",
+          "amount": "0xe4e1c0",
+          "signature": "3232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232",
+          "data": {
+            "timestamp": "0x1a2718850b7",
+            "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
+            "attrs": [
+              {
+                "description": "probe"
+              },
+              {
+                "expiry_time": "0xe10"
+              },
+              {
+                "final_htlc_minimum_expiry_delta": "0x927c00"
+              },
+              {
+                "hash_algorithm": "sha256"
+              },
+              {
+                "payee_public_key": "02a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "node": "w1",
+      "request": {
+        "amount": "0x3b9aca00",
+        "currency": "Fibt",
+        "description": "probe",
+        "payment_preimage": "0xd5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5",
+        "hash_algorithm": "sha256",
+        "expiry": "0xe10"
+      },
+      "response": {
+        "invoice_address": "fibt100000000017z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z",
+        "invoice": {
+          "currency": "Fibt",
+          "amount": "0x3b9aca00",
+          "signature": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5",
+          "data": {
+            "timestamp": "0x1a274bd0537",
+            "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606",
+            "attrs": [
+              {
+                "description": "probe"
+              },
+              {
+                "expiry_time": "0xe10"
+              },
+              {
+                "final_htlc_minimum_expiry_delta": "0x927c00"
+              },
+              {
+                "hash_algorithm": "sha256"
+              },
+              {
+                "payee_public_key": "02e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "node": "w1",
+      "request": {
+        "amount": "0x3b9aca00",
+        "currency": "Fibt",
+        "description": "probe",
+        "hash_algorithm": "sha256",
+        "expiry": "0xe10"
+      },
+      "response": {
+        "invoice_address": "fibt10000000001prprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprprp",
+        "invoice": {
+          "currency": "Fibt",
+          "amount": "0x3b9aca00",
+          "signature": "2626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626",
+          "data": {
+            "timestamp": "0x1a274bd0d06",
+            "payment_hash": "0x3636363636363636363636363636363636363636363636363636363636363636",
+            "attrs": [
+              {
+                "description": "probe"
+              },
+              {
+                "expiry_time": "0xe10"
+              },
+              {
+                "final_htlc_minimum_expiry_delta": "0x927c00"
+              },
+              {
+                "hash_algorithm": "sha256"
+              },
+              {
+                "payee_public_key": "02e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

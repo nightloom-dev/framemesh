@@ -1,0 +1,13 @@
+{
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-14; identity values masked, format preserved",
+  "node": "hub",
+  "request": {
+    "temporary_channel_id": "0xf3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3",
+    "funding_amount": "0x2540be400"
+  },
+  "error": {
+    "code": -32000,
+    "message": "Invalid parameter: No channel with temp id Hash256(0xf3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3) found"
+  },
+  "more": []
+}

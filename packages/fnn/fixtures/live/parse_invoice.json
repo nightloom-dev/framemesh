@@ -1,17 +1,17 @@
 {
-  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved",
+  "_source": "recorded from a live fnn v0.10.1 node on the CKB test network (Pudge), 2026-12-13; identity values masked, format preserved; stage 2 added 2026-12-14",
   "node": "artist",
   "request": {
-    "invoice": "fibt150000001zpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpz"
+    "invoice": "fibt100000000017z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z7z"
   },
   "response": {
     "invoice": {
       "currency": "Fibt",
-      "amount": "0xe4e1c0",
-      "signature": "3232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232",
+      "amount": "0x3b9aca00",
+      "signature": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5",
       "data": {
-        "timestamp": "0x1a2718850b7",
-        "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
+        "timestamp": "0x1a274bd0537",
+        "payment_hash": "0x0606060606060606060606060606060606060606060606060606060606060606",
         "attrs": [
           {
             "description": "probe"
@@ -26,11 +26,46 @@
             "hash_algorithm": "sha256"
           },
           {
-            "payee_public_key": "02a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            "payee_public_key": "02e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
           }
         ]
       }
     }
   },
-  "more": []
+  "more": [
+    {
+      "node": "artist",
+      "request": {
+        "invoice": "fibt150000001zpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpzpz"
+      },
+      "response": {
+        "invoice": {
+          "currency": "Fibt",
+          "amount": "0xe4e1c0",
+          "signature": "3232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232",
+          "data": {
+            "timestamp": "0x1a2718850b7",
+            "payment_hash": "0x4242424242424242424242424242424242424242424242424242424242424242",
+            "attrs": [
+              {
+                "description": "probe"
+              },
+              {
+                "expiry_time": "0xe10"
+              },
+              {
+                "final_htlc_minimum_expiry_delta": "0x927c00"
+              },
+              {
+                "hash_algorithm": "sha256"
+              },
+              {
+                "payee_public_key": "02a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

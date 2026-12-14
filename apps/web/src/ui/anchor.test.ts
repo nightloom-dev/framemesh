@@ -7,7 +7,10 @@ const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.
 
 describe('anchor', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('mp4Plan', () => {
     expect(mp4Plan(0, false)).toBe('none');
@@ -19,8 +22,9 @@ describe('anchor', () => {
   it('pending -> committed по опросу, затем опрос прекращается', async () => {
     const answers = [job('pending'), job('committed')];
     const f = vi.fn(async () => json(answers.shift() ?? job('committed')));
+    vi.stubGlobal('fetch', f);
     const seen: string[] = [];
-    pollAnchor('j1', (a) => seen.push(a.status), () => {}, { fetchFn: f as never, intervalMs: 1000 });
+    pollAnchor('j1', (a) => seen.push(a.status), () => {}, { intervalMs: 1000 });
     await vi.advanceTimersByTimeAsync(1000);
     await vi.advanceTimersByTimeAsync(1000);
     await vi.advanceTimersByTimeAsync(5000);
@@ -30,7 +34,8 @@ describe('anchor', () => {
 
   it('stop останавливает опрос', async () => {
     const f = vi.fn(async () => json(job('pending')));
-    const stop = pollAnchor('j1', () => {}, () => {}, { fetchFn: f as never, intervalMs: 1000 });
+    vi.stubGlobal('fetch', f);
+    const stop = pollAnchor('j1', () => {}, () => {}, { intervalMs: 1000 });
     await vi.advanceTimersByTimeAsync(1000);
     stop();
     await vi.advanceTimersByTimeAsync(5000);
@@ -39,8 +44,9 @@ describe('anchor', () => {
 
   it('ошибка опроса уходит в onError, опрос живёт', async () => {
     const f = vi.fn(async () => new Response('', { status: 500 }));
+    vi.stubGlobal('fetch', f);
     const errs: Error[] = [];
-    const stop = pollAnchor('j1', () => {}, (e) => errs.push(e), { fetchFn: f as never, intervalMs: 1000 });
+    const stop = pollAnchor('j1', () => {}, (e) => errs.push(e), { intervalMs: 1000 });
     await vi.advanceTimersByTimeAsync(2000);
     stop();
     expect(errs).toHaveLength(2);
@@ -48,11 +54,13 @@ describe('anchor', () => {
 
   it('replayOutputs: SPA-fallback (text/html) не считается файлом', async () => {
     const f = vi.fn(async () => new Response('', { headers: { 'content-type': 'text/html' } }));
-    expect(await replayOutputs('/replay/r', f as never)).toEqual({ mp4: false, zip: false });
+    vi.stubGlobal('fetch', f);
+    expect(await replayOutputs('/replay/r')).toEqual({ mp4: false, zip: false });
   });
 
   it('replayOutputs: HEAD по файлам', async () => {
     const f = vi.fn(async (url: string) => new Response('', { status: url.endsWith('.mp4') ? 200 : 404 }));
-    expect(await replayOutputs('/replay/r', f as never)).toEqual({ mp4: true, zip: false });
+    vi.stubGlobal('fetch', f);
+    expect(await replayOutputs('/replay/r')).toEqual({ mp4: true, zip: false });
   });
 });

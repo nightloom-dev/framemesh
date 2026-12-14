@@ -1,5 +1,7 @@
+import { HttpError, postJson } from '../api.ts';
 import type { CbReason, CircuitBreakerEvent, RogueMode, RogueRequest } from '@framemesh/protocol';
 
+export const ROGUE_UNAVAILABLE = 'Rogue injection is not available on this stand';
 export const ROGUE_WORKER = 'w2' as const;
 
 export const ROGUE_MODES: { mode: RogueMode; label: string }[] = [
@@ -15,14 +17,10 @@ export const CB_REASON_TEXT: Record<CbReason, string> = {
   INVOICE_FAIL: 'Invalid Invoice',
 };
 
-/** Запрос POST /api/demo/rogue; mode=null выключает рогу. */
-export function rogueRequest(mode: RogueMode | null): { url: string; init: RequestInit } {
-  const body: RogueRequest = { worker: ROGUE_WORKER, mode };
-  return {
-    url: '/api/demo/rogue',
-    init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
-  };
-}
+/** POST /api/demo/rogue. 404 (HttpError) — coordinator выключил маршрут (ROGUE_ROUTE=0): см. isRogueUnavailable. */
+export const postRogue = (mode: RogueMode) => postJson('/api/demo/rogue', { worker: ROGUE_WORKER, mode } satisfies RogueRequest);
+
+export const isRogueUnavailable = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 export interface Armed {
   mode: RogueMode;

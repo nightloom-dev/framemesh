@@ -1,6 +1,5 @@
 import type { AnchorInfo, JobInfo } from '@framemesh/protocol';
-
-type FetchFn = typeof fetch;
+import { fileExists, getJson } from '../api.ts';
 
 export type OutputPlan = 'none' | 'player' | 'unavailable';
 
@@ -14,14 +13,12 @@ export function pollAnchor(
   jobId: string,
   onUpdate: (a: AnchorInfo) => void,
   onError: (e: Error) => void,
-  { fetchFn = fetch, intervalMs = 3000 }: { fetchFn?: FetchFn; intervalMs?: number } = {},
+  { intervalMs = 3000 }: { intervalMs?: number } = {},
 ): () => void {
   let stopped = false;
   const tick = async () => {
     try {
-      const res = await fetchFn(`/api/jobs/${encodeURIComponent(jobId)}`);
-      if (!res.ok) throw new Error(`job: HTTP ${res.status}`);
-      const { anchor }: JobInfo = await res.json();
+      const { anchor } = await getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`);
       if (stopped) return;
       if (anchor) onUpdate(anchor);
       if (anchor?.status === 'committed') stop();
@@ -38,8 +35,7 @@ export function pollAnchor(
 }
 
 /** Файлы записи Replay, которые реально лежат рядом (HEAD). */
-export async function replayOutputs(base: string, fetchFn: FetchFn = fetch): Promise<{ mp4: boolean; zip: boolean }> {
-  const has = (name: string) => fetchFn(`${base}/${name}`, { method: 'HEAD' }).then((r) => r.ok && !r.headers.get('content-type')?.includes('text/html'), () => false);
-  const [mp4, zip] = await Promise.all([has('output.mp4'), has('output.zip')]);
+export async function replayOutputs(base: string): Promise<{ mp4: boolean; zip: boolean }> {
+  const [mp4, zip] = await Promise.all([fileExists(`${base}/output.mp4`), fileExists(`${base}/output.zip`)]);
   return { mp4, zip };
 }

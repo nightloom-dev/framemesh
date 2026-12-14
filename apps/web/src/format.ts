@@ -18,3 +18,9 @@ export const formatMetric = (v: number | null | undefined): string => (v == null
 
 /** Миллисекунды целыми: 11.734918000000022 → "12". */
 export const formatMs = (ms: number): string => String(Math.round(ms));
+
+/** Имя воркера для UI: w1 -> "W1". */
+export const workerLabel = (w: string): string => w.toUpperCase();
+
+/** Оплачено за кадр: цена + комиссия; цены нет (Replay без манифеста, Live без JobInfo) — "-". */
+export const formatPaid = (price: Shannons | null, fee: Shannons | undefined): string => (price == null ? '-' : formatCkb(price + (fee ?? 0)));

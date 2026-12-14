@@ -117,6 +117,8 @@ export function createNetworkReader(o: NetworkReaderOptions): NetworkReader {
       channels,
       hub_peers: peers.map((p) => p.node_id),
       explorer_tx_url: file.explorer_tx_url,
+      // the stand marks a fake network in its file; real nodes leave the field out
+      ...(file.simulated === undefined ? {} : { simulated: file.simulated }),
     };
   });
 

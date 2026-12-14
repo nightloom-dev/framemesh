@@ -44,11 +44,15 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
   return out;
 }
 
+// ADR-0009: остальные чанки (APNG, gAMA, cHRM, iCCP, sRGB...) браузер показал бы иначе, чем проверка
+const CHUNKS = new Set('IHDR PLTE tRNS IDAT IEND eXIf oFFs pHYs tEXt zTXt iTXt tIME'.split(' '));
+
 export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
   if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: нет сигнатуры');
   let ihdr: Uint8Array | null = null;
   let iend = false;
+  let idatDone = false;
   const idat: Uint8Array[] = [];
   for (let p = 8, first = true; p < png.length; first = false) {
     if (iend) throw new Error('png: данные после IEND');
@@ -58,12 +62,20 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     if (p + 12 + len > png.length) throw new Error(`png: чанк ${type} обрезан`);
     const body = png.subarray(p + 8, p + 8 + len);
     if (first && type !== 'IHDR') throw new Error(`png: первый чанк ${type}, а не IHDR`);
+    if (!CHUNKS.has(type)) throw new Error(`png: чанк ${type} не из списка`);
     if (type === 'IHDR') {
       if (ihdr) throw new Error('png: второй IHDR');
       ihdr = body;
+    } else if (type === 'IDAT') {
+      if (idatDone) throw new Error('png: IDAT не подряд');
+      idat.push(body);
+    } else {
+      if (idat.length) idatDone = true;
+      if (type === 'IEND') {
+        if (len) throw new Error('png: IEND не пустой');
+        iend = true;
+      }
     }
-    else if (type === 'IDAT') idat.push(body);
-    else if (type === 'IEND') iend = true;
     p += 12 + len;
   }
   if (!ihdr || ihdr.length !== 13) throw new Error('png: нет IHDR');

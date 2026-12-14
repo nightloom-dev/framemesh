@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useJobSession } from '../session.tsx';
 import { formatCkb } from '../format.ts';
 import { availableActions, postJobAction, type JobAction } from './controls.ts';
@@ -15,17 +15,15 @@ export function JobControls() {
   const available = availableActions(status);
   const replay = mode === 'replay';
 
-  // статус пришёл событием job_state — запрос отработал, блокировка снимается
-  useEffect(() => setBusy(false), [status]);
-
   async function run(action: JobAction) {
     if (!jobId) return;
     setBusy(true);
     setError(null);
     try {
-      await postJobAction((u, i) => fetch(u, i), jobId, action);
+      await postJobAction(jobId, action);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
       setBusy(false);
     }
   }

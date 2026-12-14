@@ -1,14 +1,17 @@
-// Safety guard of the live recorder: the recorder may only run against nodes that hold no coins.
-// Refuse on any doubt: unknown mode, missing URL, unexpected answer, funded lock, a channel that is ready or funded.
+// Safety guard of the live recorder. Both modes: only the CKB test network (Pudge). Mode --no-coins (stage 1): also only nodes
+// that hold no coins. Mode --pay (stage 2): funded nodes with ready channels. Refuse on any doubt: unknown mode, missing URL,
+// unexpected answer, wrong chain, and in --no-coins a funded lock or a channel that is ready or funded.
 import type { Fnn } from '../src/index.ts';
-import { CHANNEL_MIN_FUNDING_SHANNONS, createRpc, isChannelReady } from '../src/index.ts';
+import { CHANNEL_MIN_FUNDING_SHANNONS, createRpc, isChannelReady, PUDGE_CHAIN_HASH } from '../src/index.ts';
 
 export const NO_COINS_MODE = '--no-coins';
+export const PAY_MODE = '--pay';
+export { PUDGE_CHAIN_HASH };
 /** Minimum funding of an opener (fnn v0.10.1): below this a lock cannot pay for a channel. */
 export const MIN_CHANNEL_SHANNONS = BigInt(CHANNEL_MIN_FUNDING_SHANNONS);
 
 export interface LockScript { code_hash: string; hash_type: string; args: string }
-export interface GuardNode { fnn: Fnn; lock: LockScript; chain_hash: string }
+export interface GuardNode { fnn: Pick<Fnn, 'list_channels'>; lock: LockScript; chain_hash: string }
 export interface GuardInput {
   mode: string | undefined;
   nodes: Record<string, GuardNode>;
@@ -35,18 +38,26 @@ export async function lockCapacity(rpc: ReturnType<typeof createRpc>, lock: Lock
   return BigInt(cap);
 }
 
-/** Throws unless the recorder may run in no-coins mode. Any client error (timeout, HTTP, JSON-RPC) aborts too. */
-export async function assertNoCoins(g: GuardInput): Promise<void> {
-  if (g.mode !== NO_COINS_MODE) throw new Error(`guard: the first argument must be ${NO_COINS_MODE}`);
-  if (!g.ckbRpcUrl) throw new Error('guard: CKB_RPC_URL is not set');
-  const rpc = createRpc(g.ckbRpcUrl, { fetch: g.fetch, timeout_ms: g.timeout_ms });
-  // The endpoint must be the nodes' chain: block 0 of the CKB RPC is the nodes' chain_hash.
+/** Throws unless every node is on Pudge and the CKB endpoint (block 0) is the chain of every node. */
+async function assertSameChain(g: GuardInput, rpc: ReturnType<typeof createRpc>): Promise<void> {
+  for (const [name, n] of Object.entries(g.nodes)) {
+    if (n.chain_hash.toLowerCase() !== PUDGE_CHAIN_HASH) throw new Error(`guard: node ${name} is not on the CKB test network (Pudge)`);
+  }
   const genesis = await rpc('get_block_hash', '0x0');
   for (const [name, n] of Object.entries(g.nodes)) {
     if (typeof genesis !== 'string' || genesis.toLowerCase() !== n.chain_hash.toLowerCase()) {
       throw new Error(`guard: CKB_RPC_URL is not the chain of node ${name} (genesis differs from chain_hash)`);
     }
   }
+}
+
+/** Throws unless the recorder may run in no-coins mode. Any client error (timeout, HTTP, JSON-RPC) aborts too. */
+export async function assertNoCoins(g: GuardInput): Promise<void> {
+  if (g.mode !== NO_COINS_MODE) throw new Error(`guard: the first argument must be ${NO_COINS_MODE}`);
+  if (!g.ckbRpcUrl) throw new Error('guard: CKB_RPC_URL is not set');
+  const rpc = createRpc(g.ckbRpcUrl, { fetch: g.fetch, timeout_ms: g.timeout_ms });
+  // The endpoint must be the nodes' chain: block 0 of the CKB RPC is the nodes' chain_hash.
+  await assertSameChain(g, rpc);
   for (const [name, n] of Object.entries(g.nodes)) {
     const channels = await n.fnn.list_channels({ include_closed: true });
     if (channels.some((c) => isChannelReady(c) || c.channel_outpoint !== null)) {
@@ -55,4 +66,24 @@ export async function assertNoCoins(g: GuardInput): Promise<void> {
     const cap = await lockCapacity(rpc, n.lock);
     if (cap >= MIN_CHANNEL_SHANNONS) throw new Error(`guard: node ${name} lock holds ${cap} shannons (>= minimum channel amount)`);
   }
+}
+
+/** Throws unless the recorder may send payments and open channels (--pay): every node and the CKB endpoint are on Pudge. */
+export async function assertPudge(g: GuardInput): Promise<void> {
+  if (g.mode !== PAY_MODE) throw new Error(`guard: the first argument must be ${PAY_MODE}`);
+  if (!g.ckbRpcUrl) throw new Error('guard: CKB_RPC_URL is not set');
+  await assertSameChain(g, createRpc(g.ckbRpcUrl, { fetch: g.fetch, timeout_ms: g.timeout_ms }));
+}
+
+/**
+ * The nodes the recorder drives: `send_payment`, `open_channel` and `accept_channel` (the calls that move coins) run `guard` first, every
+ * time. Anything that sends or opens goes through this wrapper, so a call cannot be added without the guard.
+ */
+export function guarded(fnn: Fnn, guard: () => Promise<void>): Fnn {
+  return {
+    ...fnn,
+    send_payment: async (r) => { await guard(); return fnn.send_payment(r); },
+    open_channel: async (r) => { await guard(); return fnn.open_channel(r); },
+    accept_channel: async (r) => { await guard(); return fnn.accept_channel(r); },
+  };
 }

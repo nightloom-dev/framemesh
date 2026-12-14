@@ -1,5 +1,5 @@
 import { useJobSession } from '../session.tsx';
-import { formatCkb } from '../format.ts';
+import { formatCkb, workerLabel } from '../format.ts';
 import { CB_REASON_TEXT } from './rogue.ts';
 import './cb-banner.css';
 
@@ -12,7 +12,7 @@ export function CbBanner() {
       <strong>Circuit breaker</strong>
       <span className="cb-reason">{CB_REASON_TEXT[cb.reason]}</span>
       <span>
-        worker <span data-testid="cb-worker">{cb.worker.toUpperCase()}</span> cut off
+        worker <span data-testid="cb-worker">{workerLabel(cb.worker)}</span> cut off
       </span>
       <span>
         loss <span className="num" data-testid="cb-loss">{formatCkb(cb.loss)}</span> CKB

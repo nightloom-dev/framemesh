@@ -8,6 +8,9 @@ import type { Channel, Fnn } from './types.ts';
 
 export class SetupError extends Error {}
 
+/** Genesis block hash of the CKB test network (Pudge): the `chain_hash` of fnn nodes on it. Nothing here runs on another chain. */
+export const PUDGE_CHAIN_HASH = '0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606';
+
 const WORKERS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
 const ROLES: readonly NodeRole[] = ['artist', 'hub', ...WORKERS];
 const PAIRS: readonly { from: NodeRole; to: NodeRole }[] = [
@@ -57,7 +60,12 @@ export async function setupChannels(cfg: SetupConfig): Promise<NetworkInfo> {
   if (!Number.isInteger(cfg.hub_fee_ppm) || cfg.hub_fee_ppm < 0) throw new SetupError('hub fee must be a non-negative integer');
 
   const id = {} as Record<NodeRole, Hex>;
-  for (const r of ROLES) id[r] = (await cfg.nodes[r].node_info()).node_id;
+  for (const r of ROLES) {
+    const info = await cfg.nodes[r].node_info();
+    // Before any dial or open: coins are only ever moved on the test network.
+    if (info.chain_hash.toLowerCase() !== PUDGE_CHAIN_HASH) throw new SetupError(`node ${r} is not on the CKB test network (Pudge): nothing was dialled or opened`);
+    id[r] = info.node_id;
+  }
   const seen = new Map<Hex, NodeRole>();
   for (const r of ROLES) {
     const other = seen.get(id[r]);
@@ -100,33 +108,68 @@ export async function setupChannels(cfg: SetupConfig): Promise<NetworkInfo> {
     }
     await sleep(cfg.poll_ms ?? 5000);
   }
-  // Phase 2: open.
-  for (const p of todo) {
-    const fee = p.from === 'hub' ? cfg.hub_fee_ppm : undefined;
-    await cfg.nodes[p.from].open_channel({
-      node_id: id[p.to], funding_amount: p.from === 'hub' ? cfg.funding.hub_worker : cfg.funding.artist_hub,
-      ...(fee === undefined ? {} : { tlc_fee_proportional_millionths: fee }),
-    });
-  }
-  // Phase 3: wait until every channel is ready.
+  // Phase 2: one channel at a time, strictly: open, then wait until it is ready on BOTH sides, then the next.
+  // Why: a node funds a channel from its (often single) cell, and an acceptor takes 100 CKB from its own; while a funding
+  // transaction is unconfirmed the cell is spent in the pool and the change is not usable. A second open or accept at that
+  // moment fails with `need more capacity`, and the channel disappears without a trace (live, 2026-12-14: hub as acceptor
+  // while its own open was funding; and 2026-12-14 server install: three hub opens sent at once, two lost the cell).
+  // Order = PAIRS: artist -> hub first. The acceptor's share (100 CKB) is the smallest and fixed, so the Hub takes it while its
+  // cell is still whole; the Hub's own three opens (300 CKB each, the larger need) follow and each leaves the change for the next.
+  // A rerun after a failure finishes the work: ready channels are skipped, negotiating ones are waited for (never opened
+  // again), and only the missing ones are opened. Closed/aborted records are not counted.
   const ready = new Map<string, Channel>();
-  const deadline = Date.now() + cfg.timeout_ms;
-  for (;;) {
-    for (const p of PAIRS) {
-      if (ready.has(pairName(p))) continue;
-      const list = await cfg.nodes[p.from].list_channels({ node_id: id[p.to] });
-      const done = list.find(isChannelReady);
-      if (done) ready.set(pairName(p), done);
-      else if (!list.some(isPending)) throw new SetupError(`channel ${pairName(p)} is gone before it was ready (open failed)`);
+  for (const p of PAIRS) {
+    const name = pairName(p);
+    const opener = cfg.nodes[p.from], acceptor = cfg.nodes[p.to];
+    // One snapshot for both questions: with two calls a channel that turns ready in between is seen by neither and gets a duplicate.
+    const known = await opener.list_channels({ node_id: id[p.to] });
+    const existing = known.find(isChannelReady);
+    if (existing) { ready.set(name, existing); continue; }
+    const negotiating = known.some(isPending);
+    if (!negotiating) {
+      // Another unfinished channel of either node (left by an earlier run) holds its cell as well: wait until it is settled.
+      const busyUntil = Date.now() + cfg.timeout_ms;
+      for (;;) {
+        const busy = (await Promise.all([p.from, p.to].map(async (r) => (await cfg.nodes[r].list_channels()).some(isPending) ? r : undefined))).find((r) => r !== undefined);
+        if (busy === undefined) break;
+        if (Date.now() >= busyUntil) throw new SetupError(`timeout after ${cfg.timeout_ms} ms: node ${busy} still has a channel negotiating, so ${name} was not opened (its funding cell is busy); run the setup again later`);
+        await sleep(cfg.poll_ms ?? 5000);
+      }
+      const fee = p.from === 'hub' ? cfg.hub_fee_ppm : undefined;
+      const req = {
+        node_id: id[p.to], funding_amount: p.from === 'hub' ? cfg.funding.hub_worker : cfg.funding.artist_hub,
+        ...(fee === undefined ? {} : { tlc_fee_proportional_millionths: fee }),
+      };
+      try {
+        try {
+          await opener.open_channel(req);
+        } catch (e) {
+          // A peer is listed when its session opens, before its Init: `feature not found` for a moment. One more try.
+          if (!(e instanceof Error && /feature not found/i.test(e.message))) throw e;
+          await sleep(cfg.poll_ms ?? 5000);
+          await opener.open_channel(req);
+        }
+      } catch (e) {
+        throw new SetupError(`cannot open ${name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
-    if (ready.size === PAIRS.length) break;
-    if (Date.now() >= deadline) {
-      const waiting = PAIRS.filter((p) => !ready.has(pairName(p))).map(pairName).join(', ');
-      throw new SetupError(
-        `timeout after ${cfg.timeout_ms} ms: channels not ready: ${waiting}. A channel the peer never accepted stays negotiating for about a day: abandon it on the opener (abandon_channel), then run again`,
-      );
+    // Wait for ready on both sides (the opener's ChannelReady means the funding transaction is confirmed: the change is back).
+    const deadline = Date.now() + cfg.timeout_ms;
+    for (;;) {
+      const mine = await opener.list_channels({ node_id: id[p.to] });
+      const done = mine.find(isChannelReady);
+      const theirs = done && (await acceptor.list_channels({ node_id: id[p.from] })).some(isChannelReady);
+      if (done && theirs) { ready.set(name, done); break; }
+      if (!done && !mine.some(isPending)) {
+        throw new SetupError(`channel ${name} is gone before it was ready (open failed, usually: the node's funding cell was busy). Nothing is lost: run the setup again, it opens only what is missing`);
+      }
+      if (Date.now() >= deadline) {
+        throw new SetupError(
+          `timeout after ${cfg.timeout_ms} ms: channel ${name} not ready on both sides. A channel the peer never accepted stays negotiating for about a day: abandon it on the opener (abandon_channel), then run again`,
+        );
+      }
+      await sleep(cfg.poll_ms ?? 5000);
     }
-    await sleep(cfg.poll_ms ?? 5000);
   }
 
   const net: NetworkInfo = {
