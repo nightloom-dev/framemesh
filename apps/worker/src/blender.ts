@@ -75,6 +75,9 @@ export function buildBlenderArgs(a: BlenderArgsInput): string[] {
       ? `s.render.use_border=True;s.render.use_crop_to_border=True;s.render.border_min_x=${b.min_x};s.render.border_max_x=${b.max_x};s.render.border_min_y=${b.min_y};s.render.border_max_y=${b.max_y}`
       : 's.render.use_border=False',
     's.render.use_file_extension=True',
+    // An honest frame is an opaque 8-bit RGB PNG whatever the uploaded scene says (film_transparent, RGBA, 16 bit, EXR):
+    // the format goes first, because 8 bit is not valid for every format. Reference and tile take the same path.
+    "i=s.render.image_settings;i.file_format='PNG';i.color_mode='RGB';i.color_depth='8'",
   ].join(';');
   return [
     '-b', '--disable-autoexec', a.scenePath,

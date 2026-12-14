@@ -64,6 +64,13 @@ describe('buildBlenderArgs', () => {
       expect(expr).toContain(part);
     }
   });
+  it('forces an opaque 8-bit RGB PNG, format first', () => {
+    const expr = a[a.indexOf('--python-expr') + 1]!;
+    const at = (x: string): number => expr.indexOf(x);
+    for (const part of ["i.file_format='PNG'", "i.color_mode='RGB'", "i.color_depth='8'"]) expect(at(part)).toBeGreaterThan(-1);
+    expect(at("i.file_format='PNG'")).toBeLessThan(at("i.color_mode='RGB'"));
+    expect(at("i.color_mode='RGB'")).toBeLessThan(at("i.color_depth='8'"));
+  });
   it.each([
     { seed: -1 }, { seed: 1.5 }, { seed: 2 ** 31 }, { seed: '1;import os' as unknown as number },
     { spp: 0 }, { k: -1 }, { k: 1.2 }, { res: { width: 0, height: 5 } }, { res: { width: 4000, height: 4000 } },
