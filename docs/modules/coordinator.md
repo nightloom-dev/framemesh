@@ -61,3 +61,5 @@
   новый тайл и остальное — `hez.6`.
 - `seed_k = seed + k`; `spp`, `res`, `seed`, `job_id` задаёт вызывающий. `job_state running` без `position`/`eta_s`;
   завершённый джоб остаётся в памяти (история для Replay).
+
+Эталоны и тайлы (`references`): [coordinator-refs.md](coordinator-refs.md).
