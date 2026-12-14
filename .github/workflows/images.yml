@@ -37,3 +37,14 @@ jobs:
             docker run --rm -v "$PWD/addon:/addon:ro" --entrypoint sh framemesh-worker:dev \
               -c '"${BLENDER_BIN:-/opt/blender/blender}" -b --factory-startup -t 2 --python /addon/test_render.py'
           fi
+      # The web image: static Studio behind a file server on port 80 (the Caddyfile of the stand proxies web:80).
+      - name: Web image serves the Studio and the guide
+        run: |
+          if [ -f apps/web/Dockerfile ]; then
+            docker build -f apps/web/Dockerfile -t framemesh-web:ci .
+            docker run -d --name web -p 8088:80 framemesh-web:ci
+            for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://localhost:8088/ >/dev/null 2>&1 && break; sleep 1; done
+            curl -fsS http://localhost:8088/ | grep -q 'id="root"'
+            curl -fsS http://localhost:8088/guide | grep -q 'id="root"'
+            curl -fsS http://localhost:8088/replay/index.json | grep -q '"default"'
+          fi
