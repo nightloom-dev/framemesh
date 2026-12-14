@@ -17,6 +17,10 @@ export const JOB_MAX_BYTES = 64 * 1024 * 1024;
 export const TOTAL_MAX_BYTES = 1024 * 1024 * 1024;
 /** a record touched this recently is never pruned (it may be copied or read right now); a `.keep` file in it also protects it */
 export const PRUNE_PROTECT_MS = 600_000;
+/** events, metrics and the manifest may outgrow the cap by this fraction of it (blobs and refs stop at the cap itself):
+ *  a record always ends with its normal last events, and can never grow without bound. 1/8 of 64 MB = 8 MiB, far more
+ *  than the events of any real job (24 frames: well under 1 MB) */
+export const EVENTS_MARGIN_DIVISOR = 8;
 /** marker file of a record that is incomplete or damaged: its reader must not trust it as a whole */
 export const DAMAGED_FILE = 'damaged.json';
 
@@ -27,6 +31,8 @@ export interface ReplayFs {
   truncate(path: string, length: number): Promise<unknown>;
   write(path: string, data: string | Uint8Array): Promise<unknown>;
   rename(from: string, to: string): Promise<unknown>;
+  /** removes a file (used for a marker that could not be written whole) */
+  remove?(path: string): Promise<unknown>;
 }
 const nodeFs: ReplayFs = {
   mkdir: (p, recursive) => mkdir(p, { recursive }),
@@ -34,6 +40,7 @@ const nodeFs: ReplayFs = {
   truncate,
   write: (p, d) => writeFile(p, d),
   rename,
+  remove: (p) => rm(p, { force: true }),
 };
 
 export interface ReplayOptions {
@@ -80,6 +87,14 @@ interface JobState {
   /** latest encrypted attempt of each frame that has no verdict yet: a payment that may still end */
   inflight: Map<number, Hex>;
   ended: boolean;
+  /** a blob or references did not fit under the cap: images are skipped from then on, events go on */
+  capped: boolean;
+  /** the fields of `damaged.json` so far */
+  damage: Record<string, unknown>;
+  /** a marker is on disk */
+  marked: boolean;
+  /** blobs written, by payment hash: only their references follow */
+  written: Set<Hex>;
   timer?: ReturnType<typeof setTimeout>;
   hard?: ReturnType<typeof setTimeout>;
 }
@@ -97,6 +112,29 @@ export function createReplayRecorder(o: ReplayOptions) {
   const quietMs = o.graceMs ?? QUIET_MS;
   const tailMs = o.tailMaxMs ?? TAIL_MAX_MS;
 
+  /** events, metrics and the manifest stop here; blobs and references stop at `jobMax` */
+  const evMax = jobMax + Math.floor(jobMax / EVENTS_MARGIN_DIVISOR);
+  /** `damaged.json` beside the record: the fields of every damage so far (an earlier `images_cut` is never lost), written
+   *  through a temporary file and a rename, so a failed rewrite leaves the previous marker whole. When even that fails and
+   *  there is no marker yet, an empty file is tried: it still reads as damaged. Returns the text for the log line. */
+  const mark = async (s: JobState, patch: object) => {
+    if (!s.owned) return '';
+    Object.assign(s.damage, patch);
+    const path = join(s.dir, DAMAGED_FILE);
+    try {
+      await fs.write(`${path}.tmp`, JSON.stringify({ ...s.damage, at: new Date(now()).toISOString() }));
+      await fs.rename(`${path}.tmp`, path);
+      s.marked = true;
+      return `; marked ${DAMAGED_FILE}`;
+    } catch {
+      await Promise.resolve().then(() => fs.remove?.(`${path}.tmp`)).catch(() => {}); // only the temporary file
+      if (s.marked) return `; rewriting ${DAMAGED_FILE} failed, the earlier one stays`;
+      return await fs.write(path, '').then(
+        () => ((s.marked = true), `; marking ${DAMAGED_FILE} failed, an empty one was left`),
+        () => `; marking ${DAMAGED_FILE} failed`,
+      );
+    }
+  };
   /** serialised, never rejects, never runs after a failure */
   const code = (err: unknown) => (err as NodeJS.ErrnoException)?.code ?? 'write failed';
   const enqueue = (id: string, s: JobState, task: () => Promise<unknown>) => {
@@ -107,14 +145,10 @@ export function createReplayRecorder(o: ReplayOptions) {
       } catch (err) {
         s.broken = true;
         const limit = err instanceof LimitError;
-        const reason = limit ? `size limit of ${jobMax} bytes reached` : code(err);
+        const reason = limit ? `size limit of ${evMax} bytes reached` : code(err);
         const cut = (err as { cut?: string }).cut;
         // the record on disk ends early (or holds a cut line): say so beside it, so nobody takes it for a whole one
-        let marked = '';
-        if (s.owned) {
-          const note = JSON.stringify({ reason, ...(cut ? { cut_line: true } : {}), at: new Date(now()).toISOString() });
-          marked = await fs.write(join(s.dir, DAMAGED_FILE), note).then(() => `; marked ${DAMAGED_FILE}`, () => `; marking ${DAMAGED_FILE} failed`);
-        }
+        const marked = await mark(s, { reason, ...(cut ? { cut_line: true } : {}) });
         log(`replay recording of job ${id} stopped: ${reason}${cut ?? ''}${marked}`);
       }
     });
@@ -123,7 +157,7 @@ export function createReplayRecorder(o: ReplayOptions) {
   const appendLine = async (s: JobState, path: string, line: string) => {
     const before = s.size.get(path) ?? 0;
     const len = Buffer.byteLength(line);
-    if (s.bytes + len > jobMax) throw new LimitError();
+    if (s.bytes + len > evMax) throw new LimitError();
     try {
       await fs.append(path, line);
     } catch (err) {
@@ -137,13 +171,27 @@ export function createReplayRecorder(o: ReplayOptions) {
     s.size.set(path, before + len);
     s.bytes += len;
   };
-  /** readers never see half a file */
-  const atomic = async (s: JobState, path: string, data: string | Uint8Array) => {
+  /** the first blob that does not fit under the cap: images stop from here on, events go on (the record must end with its
+   *  normal last events) */
+  const cut = async (s: JobState) => {
+    if (s.capped) return;
+    s.capped = true;
+    const marked = await mark(s, { reason: `size limit of ${jobMax} bytes reached`, images_cut: true });
+    log(`replay recording of job ${s.dir.split('/').pop()}: size limit reached, frames from here on have no image${marked}`);
+  };
+  /** readers never see half a file. `limit`: undefined = the manifest; `cap` = a blob (or references without a blob), under
+   *  `jobMax` and only until the first cut; `margin` = references of a blob that was written, under the events limit, so a
+   *  frame is never left with its blob and no references. Returns whether the file was written. */
+  const atomic = async (s: JobState, path: string, data: string | Uint8Array, limit?: 'cap' | 'margin'): Promise<boolean> => {
     const len = typeof data === 'string' ? Buffer.byteLength(data) : data.length;
-    if (s.bytes + len > jobMax) throw new LimitError();
+    if ((limit === 'cap' && (s.capped || s.bytes + len > jobMax)) || (limit === 'margin' && s.bytes + len > evMax)) {
+      await cut(s);
+      return false;
+    }
     await fs.write(`${path}.tmp`, data);
     await fs.rename(`${path}.tmp`, path);
     s.bytes += len;
+    return true;
   };
   const guard = (fn: () => void) => {
     try {
@@ -224,7 +272,7 @@ export function createReplayRecorder(o: ReplayOptions) {
       guard(() => {
         if (!JOB_ID.test(spec.job_id) || jobs.has(spec.job_id)) return;
         const dir = join(o.dir, spec.job_id);
-        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false };
+        const s: JobState = { dir, queue: Promise.resolve(), broken: false, attempt: new Map(), paid: new Map(), size: new Map(), owned: false, bytes: 0, inflight: new Map(), ended: false, capped: false, damage: {}, marked: false, written: new Set() };
         jobs.set(spec.job_id, s);
         const manifest: ReplayManifest = {
           version: 1,
@@ -265,7 +313,8 @@ export function createReplayRecorder(o: ReplayOptions) {
         enqueue(job_id, s, () => appendLine(s, join(s.dir, 'events.jsonl'), `${JSON.stringify(e)}\n`));
         if (e.type === 'frame_encrypted') {
           s.attempt.set(e.k, { hash: e.payment_hash, worker: e.worker });
-          s.inflight.set(e.k, e.payment_hash);
+          // after the end the core releases such an attempt unpaid and says nothing more: it is never in flight
+          if (!s.ended) s.inflight.set(e.k, e.payment_hash);
         }
         else if (e.type === 'frame_paid') s.paid.set(e.k, { payment_ms: e.payment_ms, fee: e.fee, blob_bytes: 0 });
         else if (e.type === 'frame_verified') {
@@ -302,10 +351,21 @@ export function createReplayRecorder(o: ReplayOptions) {
         const s = jobs.get(job_id);
         if (!s || !PAYMENT_HASH.test(payment_hash) || s.attempt.get(k)?.hash !== payment_hash || !s.paid.has(k)) return;
         s.paid.get(k)!.blob_bytes = blob?.length ?? 0;
-        if (blob) enqueue(job_id, s, () => atomic(s, join(s.dir, 'blobs', `${payment_hash}.bin`), blob));
+        if (blob) {
+          enqueue(job_id, s, async () => {
+            if (await atomic(s, join(s.dir, 'blobs', `${payment_hash}.bin`), blob, 'cap')) s.written.add(payment_hash);
+          });
+        }
         // a failed read of the references is logged by the shell; nothing is written for it
         refs.then(
-          (r) => guard(() => enqueue(job_id, s, () => atomic(s, join(s.dir, 'refs', `${payment_hash}.json`), JSON.stringify(r)))),
+          (r) =>
+            guard(() =>
+              enqueue(job_id, s, async () => {
+                // references follow their blob: both or neither (a blob that was skipped leaves no references either)
+                if (blob && !s.written.has(payment_hash)) return;
+                await atomic(s, join(s.dir, 'refs', `${payment_hash}.json`), JSON.stringify(r), blob ? 'margin' : 'cap');
+              }),
+            ),
           () => {},
         );
       });
