@@ -82,7 +82,7 @@ export function Inspector() {
             <dt>Tile score</dt><dd data-testid="inspector-tile-score">{n(r ? r.tile_score : a.tile_score)}</dd>
             <dt>Laplace ratio</dt><dd data-testid="inspector-laplace">{n(r ? r.laplace_ratio : a.laplace_ratio)}</dd>
             <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
-            <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `error: ${check.error}` : '-')}</dd>
+            <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `cannot verify: ${check.error}` : '-')}</dd>
             <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
             <dt>Circuit breaker</dt><dd data-testid="inspector-cb">{a.cb ? `${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)` : '-'}</dd>
           </dl>
