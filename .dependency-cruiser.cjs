@@ -44,8 +44,16 @@ module.exports = {
       name: 'no-test-imports-in-src',
       comment: 'Прод-код не импортирует тесты и тестовые двойники (fixtures, fake*): иначе прод молча работал бы с поддельной сетью',
       severity: 'error',
-      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '(\\.test\\.tsx?$|/src/(fake[^/]*|fixtures)\\.ts$)' },
-      to: { path: '(^(tests|e2e)/|^(apps|packages)/[^/]+/test/|\\.test\\.tsx?$|^packages/[^/]+/src/(fake[^/]*|fixtures)\\.ts$)' },
+      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: ['\\.test\\.tsx?$', '/(fake[^/]*|fixtures)\\.ts$'] },
+      // двойник — файл fake*.ts или fixtures.ts на любой глубине src/ любого workspace (ADR-0013)
+      to: { path: ['^(tests|e2e)/', '^(apps|packages)/[^/]+/test/', '\\.test\\.tsx?$', '^(apps|packages)/[^/]+/src/(fake[^/]*|fixtures)\\.ts$', '^(apps|packages)/[^/]+/src/.*/(fake[^/]*|fixtures)\\.ts$'] },
+    },
+    {
+      name: 'deps-in-own-manifest',
+      comment: 'Внешний пакет импортирует только workspace, в чьём package.json он записан: поднятый в корневой node_modules пакет иначе доступен всем (ADR-0004, ADR-0013)',
+      severity: 'error',
+      from: { path: '^(apps|packages)/[^/]+/(src|scripts)/', pathNot: '\\.test\\.tsx?$' },
+      to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown'] },
     },
     {
       name: 'not-outside-repo',
