@@ -41,6 +41,9 @@ class Mock(BaseHTTPRequestHandler):
     posts = []
     polls = 0
     fail_status = None
+    post_error = False
+    zip_404 = False
+    network_503 = False
 
     def log_message(self, *a):
         pass
@@ -57,6 +60,8 @@ class Mock(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         Mock.posts.append((self.path, self.headers["Content-Type"], body))
+        if Mock.post_error:
+            return self.send(400, {"error": "spp must be an integer from 1 to 256"})
         self.send(200, {"job_id": "job1", "status": "queued"})
 
     def do_GET(self):
@@ -65,10 +70,14 @@ class Mock(BaseHTTPRequestHandler):
             st = Mock.fail_status or ("done" if Mock.polls >= 3 else "running")
             self.send(200, {"job_id": "job1", "status": st, "frames": FRAMES})
         elif self.path == "/api/jobs/job1/output.zip":
-            if Mock.polls < 3:
+            if Mock.zip_404:
+                self.send(404, {"error": "output is not available"})
+            elif Mock.polls < 3:
                 self.send(409, {"error": "job has not ended"})
             else:
                 self.send(200, output_zip(), "application/zip")
+        elif self.path == "/api/network" and Mock.network_503:
+            self.send(503, {"error": "node rpc is silent"})
         elif self.path == "/api/network":
             self.send(200, {"nodes": [], "channels": [{"ready": True}, {"ready": False}], "hub_peers": [],
                             "explorer_tx_url": ""})
@@ -81,18 +90,22 @@ def check(cond, msg):
         raise AssertionError(msg)
 
 
-def refused(why):
+def refused(why, text="FrameMesh:"):
     """bpy turns report({'ERROR'}) + CANCELLED into RuntimeError when called from Python."""
     try:
         bpy.ops.framemesh.render()
     except RuntimeError as e:
-        check("FrameMesh:" in str(e), f"{why}: {e}")
+        check(text in str(e), f"{why}: {e}")
         return
     raise AssertionError(f"{why}: operator did not refuse")
 
 
 def main():
     work = tempfile.mkdtemp()
+    # never touch the user's Blender installation: addons go to a temp scripts dir
+    os.environ["BLENDER_USER_SCRIPTS"] = os.path.join(work, "scripts")
+    os.makedirs(os.environ["BLENDER_USER_SCRIPTS"])
+    bpy.utils.refresh_script_paths()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     addon_path = os.path.join(HERE, "framemesh_addon.py")
@@ -106,6 +119,9 @@ def main():
         check(hasattr(bpy.types, "RENDER_PT_framemesh") and hasattr(bpy.types, "FRAMEMESH_OT_render"), "not registered")
 
         scene = bpy.context.scene
+        panel = bpy.types.RENDER_PT_framemesh
+        check(panel.bl_context == "render" and panel.bl_space_type == "PROPERTIES", "panel is not in Render Properties")
+        check(scene.framemesh_price == "0.15" and scene.framemesh_url == "http://localhost:8080", "defaults")
         scene.render.engine = "CYCLES"
         scene.cycles.samples = 24
         scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 400, 200, 50
@@ -115,6 +131,10 @@ def main():
         scene.framemesh_url = f"http://127.0.0.1:{srv.server_address[1]}"
         scene.framemesh_price = "0.15"
         mod.POLL_INTERVAL_S = 0.01
+        scene.frame_step = 2
+        refused("frame step 2", "Frame step must be 1")
+        scene.frame_step = 1
+        check(not Mock.posts, "posted with frame step 2")
 
         check(bpy.ops.framemesh.render() == {"FINISHED"}, "render did not finish")
         path, ctype, body = Mock.posts[0]
@@ -124,21 +144,41 @@ def main():
         check(re.search(rb'name="blend"; filename="scene.blend"\r\n.*?\r\n\r\nBLENDER', body, re.S), "blend part")
         check(sorted(os.listdir(out)) == [f"frame_{k:04d}.png" for k in range(1, FRAMES + 1)], os.listdir(out))
         check(open(os.path.join(out, "frame_0001.png"), "rb").read(8) == b"\x89PNG\r\n\x1a\n", "png")
-        check(mod.network_summary(scene.framemesh_url) == "1/2 channels ready", "network")
+        check(scene.framemesh_network == "1/2 channels ready", scene.framemesh_network)
+        scene.framemesh_network = ""
+        check(bpy.ops.framemesh.network() == {"FINISHED"} and scene.framemesh_network == "1/2 channels ready", "network op")
 
         # bad price: refused, nothing posted
         n = len(Mock.posts)
-        for bad in ("abc", "0", "-1", "0.123456789", "nan", "1e20"):
+        for bad in ("abc", "0", "-1", "0.123456789", "nan", "sNaN", "1e999999", "1.00000000000000000000000000001"):
             scene.framemesh_price = bad
             refused(f"price {bad!r}")
         check(len(Mock.posts) == n, "posted with a bad price")
-        scene.framemesh_price = "21.47483648"  # above 2^31 shannons: must be fine
-        check(mod.price_to_shannons(scene.framemesh_price) == 2147483648, "big price")
+        # no float, no IntProperty limit: the server decides what price is too high
+        check(mod.price_to_shannons("21.47483648") == 2147483648, "price above 2^31 shannons")
+
+        # network status down: the render still succeeds, only a warning
+        scene.framemesh_price = "0.15"
+        Mock.polls, Mock.network_503 = 0, True
+        shutil.rmtree(out)
+        check(bpy.ops.framemesh.render() == {"FINISHED"}, "503 on /api/network broke a good render")
+        check(len(os.listdir(out)) == FRAMES and scene.framemesh_network == "unknown", "frames or status after 503")
+        Mock.network_503 = False
+
+        # server refuses the scene: its text reaches the user
+        Mock.post_error = True
+        refused("400 from /api/jobs", "spp must be an integer from 1 to 256")
+        Mock.post_error = False
+
+        # no frames in output.zip
+        Mock.polls, Mock.zip_404 = 0, True
+        refused("zip 404", "404")
+        Mock.zip_404 = False
 
         # failed job
-        scene.framemesh_price = "0.15"
-        Mock.fail_status = "failed"
-        refused("failed job")
+        for st in ("failed", "cancelled"):
+            Mock.fail_status = st
+            refused(f"{st} job", st)
         Mock.fail_status = None
 
         # coordinator down
@@ -149,16 +189,11 @@ def main():
 
         addon_utils.disable(MOD, default_set=False)
         check(not hasattr(bpy.types, "RENDER_PT_framemesh"), "panel left")
-        check(not hasattr(bpy.types, "FRAMEMESH_OT_render"), "operator left")
-        check(not hasattr(bpy.types.Scene, "framemesh_price") and not hasattr(bpy.types.Scene, "framemesh_url"), "props left")
+        check(not hasattr(bpy.types, "FRAMEMESH_OT_render") and not hasattr(bpy.types, "FRAMEMESH_OT_network"), "operator left")
+        check(not any(hasattr(bpy.types.Scene, a) for a in ("framemesh_price", "framemesh_url", "framemesh_network")), "props left")
         print("OK")
     finally:
         shutil.rmtree(work, ignore_errors=True)
-        for p in addon_utils.paths():
-            f = os.path.join(p, MOD + ".py")
-            if os.path.dirname(p).startswith(bpy.utils.user_resource("SCRIPTS")) and os.path.exists(f):
-                os.remove(f)
-
 
 try:
     main()
