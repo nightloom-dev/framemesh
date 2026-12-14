@@ -12,6 +12,7 @@ import http.client  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
+import shutil  # noqa: E402
 import tempfile  # noqa: E402
 import time  # noqa: E402
 import urllib.error  # noqa: E402
@@ -135,8 +136,15 @@ def render_job(base, scene, price, outdir, say=lambda m: None):
             for info in zf.infolist():
                 name = os.path.basename(info.filename)  # no path from the server is trusted
                 if name.lower().endswith(".png"):
-                    with open(os.path.join(outdir, name), "wb") as out:
-                        out.write(zf.read(info))
+                    # stream (memory stays bounded) into a temp name, rename only on success
+                    tmp_png = os.path.join(outdir, f".{name}.{uuid.uuid4().hex}.tmp")
+                    try:
+                        with zf.open(info) as src, open(tmp_png, "wb") as out:
+                            shutil.copyfileobj(src, out)
+                        os.replace(tmp_png, os.path.join(outdir, name))
+                    finally:
+                        if os.path.exists(tmp_png):
+                            os.remove(tmp_png)
                     names.append(name)
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error, EOFError) as e:
         raise FrameMeshError(f"output.zip is broken or unsupported: {e}")

@@ -37,6 +37,19 @@ def output_zip():
     return buf.getvalue()
 
 
+def bomb_zip():
+    """Deflated 4 MiB of zeros whose headers (local and central) claim 10 bytes."""
+    buf = io.BytesIO()
+    import zipfile
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("frame_0001.png", b"\0" * (4 << 20))
+    b = bytearray(buf.getvalue())
+    b[22:26] = struct.pack("<I", 10)
+    c = b.find(b"PK\x01\x02")
+    b[c + 24:c + 28] = struct.pack("<I", 10)
+    return bytes(b)
+
+
 class Mock(BaseHTTPRequestHandler):
     posts = []
     polls = 0
@@ -46,6 +59,7 @@ class Mock(BaseHTTPRequestHandler):
     network_503 = False
     channels = [{"ready": True}, {"ready": False}]
     zip_bad = False
+    zip_bomb = False
 
     def log_message(self, *a):
         pass
@@ -78,6 +92,8 @@ class Mock(BaseHTTPRequestHandler):
                 self.send(409, {"error": "job has not ended"})
             else:
                 z = output_zip()
+                if Mock.zip_bomb:
+                    z = bomb_zip()
                 if Mock.zip_bad:  # flip bytes inside the first stored PNG: CRC mismatch
                     z = z[:60] + bytes(b ^ 0xFF for b in z[60:70]) + z[70:]
                 self.send(200, z, "application/zip")
@@ -178,9 +194,17 @@ def main():
         Mock.channels = [{"ready": True}, {"ready": False}]
 
         # broken entry in output.zip: readable error, not a traceback
+        shutil.rmtree(out)
         Mock.polls, Mock.zip_bad = 0, True
         refused("broken zip", "output.zip is")
         Mock.zip_bad = False
+        check(os.listdir(out) == [], f"leftovers after broken zip: {os.listdir(out)}")
+
+        # zip bomb: small declared size, huge content; nothing (not even an empty png) is left behind
+        Mock.polls, Mock.zip_bomb = 0, True
+        refused("zip bomb", "output.zip is")
+        Mock.zip_bomb = False
+        check(os.listdir(out) == [], f"leftovers after zip bomb: {os.listdir(out)}")
 
         # server refuses the scene: its text reaches the user
         Mock.post_error = True
