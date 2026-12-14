@@ -147,14 +147,14 @@ describe('one job on three workers', () => {
     expect(new Set(hashes).size).toBe(7);
   });
 
-  it('assign carries seed_k, spp, res, scene', async () => {
+  it('assign carries seed_k, spp, res, scene and price', async () => {
     const { c, up, sent } = rig();
-    c.submit(spec('j1', 2));
+    c.submit({ ...spec('j1', 2), price: 4321 });
     up('w1');
     await vi.advanceTimersByTimeAsync(0);
     expect(sent[0]).toEqual({
       w: 'w1',
-      msg: { type: 'assign', job_id: 'j1', k: 0, seed_k: 100, spp: assignFx.spp, res: assignFx.res, scene: 'neon-fiber-crystal' },
+      msg: { type: 'assign', job_id: 'j1', k: 0, seed_k: 100, spp: assignFx.spp, res: assignFx.res, scene: 'neon-fiber-crystal', price: 4321 },
     });
   });
 });

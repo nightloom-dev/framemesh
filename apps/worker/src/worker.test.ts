@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingHttpHeaders, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { decodePng, decryptFrame, encodeAad, hexToBytes, invoiceDescription, sha256 } from '@framemesh/protocol';
+import { decodePng, decryptFrame, encodeAad, hexToBytes, invoiceDescription, isWorkerMessage, sha256 } from '@framemesh/protocol';
 import type { WorkerMessage } from '@framemesh/protocol';
 import { FnnRpcError, FnnTimeoutError, paidPreimage } from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
@@ -100,6 +100,7 @@ beforeEach(async () => {
 afterEach(async () => {
   worker?.stop();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   server.closeAllConnections();
   await new Promise((r) => server.close(r));
 });
@@ -174,6 +175,33 @@ describe('worker', () => {
     const [a, b] = sock.sent as Extract<WorkerMessage, { type: 'frame_ready' }>[];
     expect(a!.nonce).not.toBe(b!.nonce);
     expect(a!.invoice).not.toBe(b!.invoice);
+  });
+
+  it('frame_ready carries render_ms and encrypt_ms from the clock around the render and the encryption', async () => {
+    let now = 5000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const png = await fakeRenderer.render(assign() as never, new AbortController().signal);
+    renderer = { render: async () => ((now += 2100), png) };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    const m = sock.sent[0] as Extract<WorkerMessage, { type: 'frame_ready' }>;
+    expect(m.render_ms).toBe(2100); // from the start of production to its end, nothing else
+    expect(m.encrypt_ms).toBe(1); // the clock did not move during the encryption: the floor
+    expect(isWorkerMessage(m)).toBe(true);
+  });
+
+  it('a clock that does not move still reports exactly 1 ms for both: 0 would mean "not reported"', async () => {
+    vi.spyOn(performance, 'now').mockImplementation(() => 5000);
+    const png = await fakeRenderer.render(assign() as never, new AbortController().signal);
+    renderer = { render: async () => png };
+    make();
+    await connect();
+    sock.receive(assign());
+    await waitSent(1);
+    const m = sock.sent[0] as Extract<WorkerMessage, { type: 'frame_ready' }>;
+    expect([m.render_ms, m.encrypt_ms]).toEqual([1, 1]);
   });
 
   it('price from assign wins over the configuration', async () => {

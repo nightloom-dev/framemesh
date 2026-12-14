@@ -107,6 +107,8 @@ export interface ApiOptions {
   replay?: {
     start(spec: { job_id: string; scene: DemoSceneId | 'upload'; frames: number; price: Shannons }): void;
     event(job_id: string, e: JobEvent): void;
+    /** the worker's own timings from its frame_ready (ms; 0 = not reported) */
+    measured?(job_id: string, k: number, worker: WorkerId, render_ms: number, encrypt_ms: number): void;
     paid(job_id: string, k: number, payment_hash: Hex, blob: Uint8Array | undefined, refs: Promise<FrameRefs>): void;
   };
 }
@@ -824,6 +826,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
         }
         // no blob uploaded: the frame goes back to the queue as a worker error, nothing is paid
         if (claim === 'none') return engine.onWorkerMessage(worker, { type: 'frame_error', job_id: msg.job_id, k: msg.k, error: 'frame_ready without an uploaded blob' });
+        o.replay?.measured?.(msg.job_id, msg.k, worker, msg.render_ms ?? 0, msg.encrypt_ms ?? 0);
         engine.onWorkerMessage(worker, msg);
       } catch (err) {
         log('worker message failed', err);

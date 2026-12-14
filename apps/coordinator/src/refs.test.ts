@@ -471,7 +471,9 @@ describe('references inside the engine', () => {
     expect(sent.some((m) => m.type === 'assign')).toBe(true);
     // exact key sets: only what the contract defines for that message or event type
     const fx = fixtures as unknown as { coordinatorMessages: Record<string, object>; events: Record<string, object> };
-    for (const m of sent) expect(Object.keys(m).sort(), m.type).toEqual(Object.keys(fx.coordinatorMessages[m.type]!).sort());
+    // `price` of assign is in the contract (ADR-0009) and joins the fixture later: the set is the fixture's plus it
+    const keys = (type: string) => [...new Set([...Object.keys(fx.coordinatorMessages[type]!), ...(type === 'assign' ? ['price'] : [])])].sort();
+    for (const m of sent) expect(Object.keys(m).sort(), m.type).toEqual(keys(m.type));
     for (const e of early) {
       const allowed = Object.keys(fx.events[e.type]!);
       const got = Object.keys(e);
