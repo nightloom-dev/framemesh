@@ -138,9 +138,25 @@ export function createBlenderRenderer(o: BlenderRendererOptions): SceneRenderer 
     render: ((req, signal) => {
       // ponytail: a plain cap; queued renders of ended jobs are not aborted (separate task)
       if (pending > maxQueued) return Promise.reject(new Error('render queue full'));
+      if (signal?.aborted) return Promise.reject(new Error('render cancelled'));
       pending++;
-      const p = tail.then(() => run(req, signal));
-      tail = p.then(() => pending--, () => pending--);
+      let started = false;
+      let left = false; // out of the count, by finishing or by being aborted while queued
+      const leave = () => {
+        if (!left) pending--;
+        left = true;
+      };
+      const mine = new Promise<Uint8Array>((resolve, reject) => {
+        // aborted in the queue: gone at once, it does not wait for its turn and no longer counts toward the cap
+        signal?.addEventListener('abort', () => !started && (leave(), reject(new Error('render cancelled'))), { once: true });
+        tail.then(() => {
+          if (left) return;
+          started = true;
+          return run(req, signal).then(resolve, reject);
+        });
+      });
+      const p = mine;
+      tail = tail.then(() => mine).then(leave, leave);
       return p;
     }) as Render,
   };

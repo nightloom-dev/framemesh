@@ -1241,13 +1241,15 @@ describe('the shell and the real references module', () => {
 
   it('the ended job\'s references are dropped after the keep time, in the shell and in the module', async () => {
     const forgotten: string[] = [];
-    const h = await boot({ refsKeepMs: 50, jobForgotten: (id) => forgotten.push(id), refs: { get: async (_j, k) => (forgotten.length ? Promise.reject(new Error('forgotten')) : refsOf(k)) } });
+    const ended: string[] = [];
+    const h = await boot({ refsKeepMs: 50, jobEnded: (id) => ended.push(id), jobForgotten: (id) => forgotten.push(id), refs: { get: async (_j, k) => (forgotten.length ? Promise.reject(new Error('forgotten')) : refsOf(k)) } });
     const { job, w1, k } = await assigned(h);
     await put(h, job, k, 'w1');
     w1.send(readyMsg(job, k, 'w1', 'inv-K1'));
     await (await watch(h, job)).until('job_done');
     const url = `${h.base}/api/jobs/${job}/refs/${k}?h=${hashOf('inv-K1')}`;
-    expect((await fetch(url)).status).toBe(200);
+    expect(ended).toEqual([job]); // the job's renders are told to stop at its end ...
+    expect((await fetch(url)).status).toBe(200); // ... what was paid stays readable
     await vi.waitFor(() => expect(forgotten).toEqual([job]));
     expect((await fetch(url)).status).toBe(404); // the usual not-found answer, no error and no log
     expect(h.logs.join('\n')).not.toContain('references of job');
@@ -1273,5 +1275,17 @@ describe('the retry limit of the references read uses the injected clock', () =>
     now += 1001;
     expect((await fetch(url)).status).toBe(200);
     expect(calls).toBe(3);
+  });
+});
+
+describe('jobEnded', () => {
+  it('is called when a job is cancelled, and for a queued job cancelled before it ran', async () => {
+    const ended: string[] = [];
+    const h = await boot({ jobEnded: (id) => ended.push(id) });
+    const a = await h.submit(1);
+    const b = await h.submit(1); // queued behind a
+    await h.post(`/api/jobs/${b}/cancel`);
+    await h.post(`/api/jobs/${a}/cancel`);
+    expect(ended).toEqual([b, a]);
   });
 });
