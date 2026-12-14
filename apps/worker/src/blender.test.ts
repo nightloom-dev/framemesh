@@ -64,6 +64,12 @@ describe('buildBlenderArgs', () => {
       expect(expr).toContain(part);
     }
   });
+  it('forces off the stamp, the Cycles time limit, the compositor and the sequencer, each guarded by hasattr', () => {
+    const expr = a[a.indexOf('--python-expr') + 1]!;
+    for (const part of ["f(s.render,'use_stamp',False)", "f(c,'time_limit',0)", "f(s.render,'use_compositing',False)", "f(s.render,'use_sequencer',False)", 'hasattr(o,n)']) {
+      expect(expr).toContain(part);
+    }
+  });
   it('forces an opaque 8-bit RGB PNG, format first', () => {
     const expr = a[a.indexOf('--python-expr') + 1]!;
     const at = (x: string): number => expr.indexOf(x);

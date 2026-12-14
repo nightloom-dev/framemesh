@@ -75,6 +75,11 @@ export function buildBlenderArgs(a: BlenderArgsInput): string[] {
       ? `s.render.use_border=True;s.render.use_crop_to_border=True;s.render.border_min_x=${b.min_x};s.render.border_max_x=${b.max_x};s.render.border_min_y=${b.min_y};s.render.border_max_y=${b.max_y}`
       : 's.render.use_border=False',
     's.render.use_file_extension=True',
+    // Settings of an uploaded scene that make an honest frame differ from the reference (a stamp is burned into the pixels and
+    // carries the render time; a time limit makes the sample count depend on machine speed; compositor nodes and the
+    // sequencer work in pixels, so they differ at 128 px, full frame and tile). Guarded: not every build has every attribute.
+    "f=lambda o,n,v:hasattr(o,n) and setattr(o,n,v)", "f(s.render,'use_stamp',False)", "f(c,'time_limit',0)",
+    "f(s.render,'use_compositing',False)", "f(s.render,'use_sequencer',False)",
     // An honest frame is an opaque 8-bit RGB PNG whatever the uploaded scene says (film_transparent, RGBA, 16 bit, EXR):
     // the format goes first, because 8 bit is not valid for every format. Reference and tile take the same path.
     "i=s.render.image_settings;i.file_format='PNG';i.color_mode='RGB';i.color_depth='8'",
