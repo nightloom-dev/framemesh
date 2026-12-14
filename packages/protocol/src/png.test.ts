@@ -129,7 +129,7 @@ describe('png', () => {
   it('строгий разбор: довесок после IEND, второй IHDR, первый чанк не IHDR, обрезанный чанк → throw', async () => {
     const img = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) };
     const good = await encodePng(img);
-    const cat = (...p: ArrayLike<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
+    const cat = (...p: Iterable<number>[]) => Uint8Array.from(p.flatMap((a) => [...a]));
     await expect(decodePng(good)).resolves.toMatchObject({ width: 2, height: 2 });
     await expect(decodePng(cat(good, good))).rejects.toThrow('после IEND');
     await expect(decodePng(cat(good, [0]))).rejects.toThrow();
