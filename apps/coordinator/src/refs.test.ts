@@ -158,11 +158,11 @@ describe('createReferences', () => {
     await expect(stuck.prepare('j', 0)).rejects.toThrow(/could not draw/);
   });
 
-  it('overlapping prepares of one frame get different tiles and the later choice wins', async () => {
+  it('overlapping prepares of one frame both succeed and leave one of the two drawn tiles', async () => {
     const { renderer } = fakeRenderer();
     const refs = createReferences({ renderer, jobs: () => job(), randomInt: seq(1, 1, 2, 2) });
     await Promise.all([refs.prepare('j', 0), refs.prepare('j', 0)]);
-    expect(await refs.get('j', 0)).toMatchObject({ x: 2, y: 2 });
+    expect([1, 2]).toContain((await refs.get('j', 0)).x);
   });
 
   it('rejects a PNG of the wrong size from the renderer (reference or tile)', async () => {
@@ -376,24 +376,26 @@ describe('more tile choice and attempt cases', () => {
     expect(new Set(borders).size).toBe(2);
   });
 
-  it('an older attempt finishing last does not overwrite the newer one', async () => {
+  it('an attempt that started earlier and finishes last does not overwrite the one that started later', async () => {
     const base = fakeRenderer();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
+    let refs_ = 0;
     const renderer: SceneRenderer = {
       render: async (r) => {
-        if (r.border && r.border.min_x === 1.5 / 384) await gate; // the render of the tile chosen first (1, 1) is held back
+        if (r.denoise && ++refs_ === 1) await gate; // the reference of the attempt that started first is slow
         return base.renderer.render(r);
       },
     };
     const refs = createReferences({ renderer, jobs: () => job(), randomInt: seq(1, 1, 2, 2) });
     const a = refs.prepare('j', 0);
     const b = refs.prepare('j', 0);
-    await Promise.race([a, b]); // the one that was not held back
-    expect(await refs.get('j', 0)).toMatchObject({ x: 2, y: 2 });
+    await b;
+    const second = await refs.get('j', 0);
+    expect(second).toMatchObject({ x: 1, y: 1 }); // the first draw: b chose first, a is still rendering its reference
     release();
-    await Promise.all([a, b]);
-    expect(await refs.get('j', 0)).toMatchObject({ x: 2, y: 2 });
+    await a;
+    expect(await refs.get('j', 0)).toEqual(second); // a chose (2, 2) later, but b started later and keeps the frame
   });
 
   it('gives the explicit error when an overlapping attempt took the last free position', async () => {

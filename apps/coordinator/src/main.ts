@@ -1,28 +1,20 @@
+import { statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createFnn } from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
 import type { NodeRole } from '@framemesh/protocol';
-import type { FrameRefs } from '@framemesh/protocol';
 import { createFrameBlobs } from './blobs.ts';
 import { loadConfig, NODE_ROLES } from './config.ts';
 import { isExecutable, NODE_TIMEOUT_MS } from './network.ts';
 import { createPaymentAgent } from './payments.ts';
-import type { FrameReferences } from './payments.ts';
+import { createBlenderRenderer } from './blender-renderer.ts';
+import { createReferences } from './refs.ts';
+import type { RefsJob } from './refs.ts';
 import { createReplayRecorder } from './replay.ts';
 import { createApiServer } from './server.ts';
 
-/**
- * PLACEHOLDER until the references task, kept here and only here: `prepare` rejects, so the engine never assigns a
- * frame, nothing is paid and the job ends `failed` after MAX_REQUEUES attempts; `get` rejects too. Replace this object
- * with the real references (and drop the warning in `start`).
- */
-export const placeholderReferences: FrameReferences & { prepare(job_id: string, k: number): Promise<void> } = {
-  async prepare() {
-    throw new Error('references are not configured (placeholder)');
-  },
-  async get(): Promise<FrameRefs> {
-    throw new Error('references are not configured (placeholder)');
-  },
-};
+const isDirectory = (p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
+const isFile = (p: string) => statSync(p, { throwIfNoEntry: false })?.isFile() === true;
 
 export interface Running {
   address: { port: number; address: string };
@@ -34,13 +26,26 @@ export interface Running {
 export async function start(env: Record<string, string | undefined> = process.env, log: (line: string) => void = console.log): Promise<Running> {
   const cfg = loadConfig(env);
   const logger = (msg: string, err?: unknown) => log(err === undefined ? msg : `${msg}: ${err instanceof Error ? err.message : 'error'}`);
-  log('WARNING: references are not configured: no frame will be assigned or paid until the references task lands');
+  // a wrong path would fail every job at run time: refuse to start instead (messages name the variable, not the path)
+  if (!isExecutable(cfg.blenderBin)) throw new Error('environment variable BLENDER_BIN must name an executable file');
+  if (!isDirectory(cfg.scenesDir)) throw new Error('environment variable SCENES_DIR must name an existing directory');
+  const entry = cfg.renderCli ?? fileURLToPath(new URL('../../worker/src/render-cli.ts', import.meta.url));
+  if (!isFile(entry)) throw new Error('environment variable RENDER_CLI must name the render entry file (the worker\'s render-cli.ts)');
   const blobs = createFrameBlobs();
+  const renderer = createBlenderRenderer({
+    entry,
+    blenderBin: cfg.blenderBin,
+    scenesDir: cfg.scenesDir,
+    renderTimeoutMs: cfg.renderTimeoutMs,
+    log: (m) => log(m),
+  });
+  const jobSpecs = new Map<string, RefsJob>();
+  const references = createReferences({ renderer, jobs: (id) => jobSpecs.get(id) });
   const agent = createPaymentAgent({
     fnn: createFnn(cfg.rpc.artist),
     workerNodes: cfg.workerNodes,
     blobs,
-    refs: placeholderReferences,
+    refs: references,
     maxFeeShannons: cfg.maxFeeShannons,
     price: cfg.price,
     thresholds: cfg.thresholds,
@@ -58,8 +63,10 @@ export async function start(env: Record<string, string | undefined> = process.en
       blenderOk: () => isExecutable(cfg.blenderBin),
     },
     payments: agent,
-    references: placeholderReferences,
-    refs: placeholderReferences,
+    references,
+    refs: references,
+    jobCreated: (id, spec) => jobSpecs.set(id, spec),
+    jobForgotten: (id) => (references.forget(id), jobSpecs.delete(id)),
     blobs,
     tokens: cfg.tokens,
     workerNodes: cfg.workerNodes,
