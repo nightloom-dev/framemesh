@@ -15,7 +15,7 @@ export interface JobSource {
 }
 
 /** Формат payment_hash (Hex из protocol, 32 байта): значение приходит из события и попадает в URL — проверка до запроса. */
-export const PAYMENT_HASH_RE = /^0x[0-9a-f]{64}$/;
+const PAYMENT_HASH_RE = /^0x[0-9a-f]{64}$/;
 export function checkHash(h: string): string {
   if (!PAYMENT_HASH_RE.test(h)) throw new Error('bad payment_hash');
   return h;

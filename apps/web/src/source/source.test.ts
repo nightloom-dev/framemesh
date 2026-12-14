@@ -179,7 +179,7 @@ describe('replay', () => {
   it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
     const fetch = fakeFetch({});
     const s = createReplaySource({ base, fetch });
-    for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}/..`, '']) {
+    for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}/..`, `../${hash}`, hash.slice(0, -2), '']) {
       await expect(s.blob(3, bad), bad).rejects.toThrow('bad payment_hash');
       await expect(s.refs(3, bad), bad).rejects.toThrow('bad payment_hash');
     }
@@ -254,11 +254,23 @@ describe('live', () => {
   it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
     const fetch = fakeFetch({});
     const src = createLiveSource({ jobId: 'j1', createSocket: () => { throw new Error('no socket'); }, fetch });
-    for (const bad of ['../../x', '0xdead', `${hash}&x=1`]) {
+    for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}&x=1`, `../${hash}`, hash.slice(0, -2)]) {
       await expect(src.blob(3, bad), bad).rejects.toThrow('bad payment_hash');
       await expect(src.refs(3, bad), bad).rejects.toThrow('bad payment_hash');
     }
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('jobId в путях кодируется (в сокете и HTTP)', async () => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (u: string) => (urls.push(u), new Response('{}')));
+    const paths: string[] = [];
+    const src = createLiveSource({ jobId: 'a/b', createSocket: (p) => (paths.push(p), { onopen: null, onmessage: null, onclose: null, close() {} }), fetch });
+    src.subscribe(() => {})();
+    await src.blob(1, hash);
+    await src.refs(1, hash);
+    expect(paths).toEqual(['/ws/jobs/a%2Fb']);
+    expect(urls).toEqual([`/api/frames/a%2Fb/1?h=${hash}`, `/api/jobs/a%2Fb/refs/1?h=${hash}`]);
   });
 
   it('HTTP: blob, refs 404 → null, network', async () => {

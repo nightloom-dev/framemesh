@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { badRunMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
+import { badIdMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
 
 describe('session-logic', () => {
   it('повтор /api/network: 5, 10, 20 с, потолок 30 с', () => {
     expect([0, 1, 2, 3, 4, 50].map(networkRetryMs)).toEqual([5000, 10000, 20000, 30000, 30000, 30000]);
   });
   it('режим и run из query', () => {
-    expect(parseSessionQuery('')).toEqual({ mode: 'live', run: null, jobId: null, speed: 1 });
-    expect(parseSessionQuery('?mode=replay&run=r1')).toEqual({ mode: 'replay', run: 'r1', jobId: null, speed: 1 });
+    expect(parseSessionQuery('')).toEqual({ mode: 'live', run: null, jobId: null, badJob: null, speed: 1 });
+    expect(parseSessionQuery('?mode=replay&run=r1')).toEqual({ mode: 'replay', run: 'r1', jobId: null, badJob: null, speed: 1 });
     expect(parseSessionQuery('?mode=bogus').mode).toBe('live');
   });
   it('speed: нет -> 1, число в границах 0.1…100, мусор -> 1', () => {
@@ -30,8 +30,11 @@ describe('session-logic', () => {
     for (const bad of ['..', 'a%2Fb', 'a/b', 'a b', 'x'.repeat(65)]) expect(parseSessionQuery(`?job=${bad}`).jobId, bad).toBeNull();
     expect(parseSessionQuery('?job=job-fake_1').jobId).toBe('job-fake_1');
   });
-  it('текст для негодного ?run=: имя в кавычках, правило и предел', () => {
-    expect(badRunMessage('..')).toBe('Invalid recording name "..": use letters, digits, - and _ (up to 64 characters)');
+  it('негодный ?job= виден в badJob; текст ошибки: имя в кавычках, правило и предел', () => {
+    expect(parseSessionQuery('?job=..').badJob).toBe('..');
+    expect(parseSessionQuery('?job=ok').badJob).toBeNull();
+    expect(badIdMessage('job id', 'a/b')).toBe('Invalid job id "a/b": use letters, digits, - and _ (up to 64 characters)');
+    expect(badIdMessage('recording name', '..')).toBe('Invalid recording name "..": use letters, digits, - and _ (up to 64 characters)');
   });
   it('run: ?run важнее default из index.json', () => {
     expect(resolveRun('mine', { default: 'synthetic' })).toBe('mine');

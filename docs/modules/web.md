@@ -24,7 +24,7 @@
   `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` из protocol), `explorerTxUrl` (только https, tx hex). Прямой `fetch` вне api.ts, session.tsx, source/, verify/, guide/ — нельзя.
 - `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); форматирование только отсюда.
 - `src/source/types.ts` — `checkHash`: `payment_hash` из события перед построением URL (Live и Replay) проверяется по `/^0x[0-9a-f]{64}$/`, иначе ошибка `bad payment_hash` (Studio: «cannot verify: bad payment_hash»), запрос не уходит.
-- `src/session-logic.ts` — чистые функции: `parseSessionQuery` (`?job=` не по `JOB_ID_RE` -> джоб не выбран, стартовый экран Live), `badRunMessage` (текст для негодного `?run=`), `resolveRun` (имя записи из `?run=` и `default` проверяется по `JOB_ID_RE` из protocol, иначе `null` — «записи нет»), `replayBase`, `withJob`.
+- `src/session-logic.ts` — чистые функции: `parseSessionQuery` (`?job=` не по `JOB_ID_RE` -> джоб не выбран, `badJob` + текст ошибки; `live.ts` кодирует id в путях), `badIdMessage` (текст для негодных `?run=` и `?job=`), `resolveRun` (имя записи из `?run=` и `default` проверяется по `JOB_ID_RE` из protocol, иначе `null` — «записи нет»), `replayBase`, `withJob`.
 - `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource` (ещё `manifest()`, `outputs()`), `fetchReplayIndex`
   (`/replay/index.json` → `ReplayIndexResult`: `{index}` с `ReplayIndex` из protocol, `{error}` или `null`; сессия делает один запрос на загрузку, `/guide` — свой), `eventLines`.
   `src/state/job.ts` — `jobReducer`, `JobView`.

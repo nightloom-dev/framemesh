@@ -5,7 +5,7 @@ import { createLiveSource, type SocketLike } from './source/live.ts';
 import { createReplaySource, fetchReplayIndex, indexOf } from './source/replay.ts';
 import type { JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { badRunMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { badIdMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -40,7 +40,7 @@ const createSocket = (path: string) =>
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function JobSessionProvider({ children }: { children: ReactNode }) {
-  const { mode, run: queryRun, speed, jobId: initialJob } = useMemo(() => parseSessionQuery(location.search), []);
+  const { mode, run: queryRun, speed, jobId: initialJob, badJob } = useMemo(() => parseSessionQuery(location.search), []);
   const [view, dispatch] = useReducer(jobReducer, initialJobView);
   const [source, setSource] = useState<JobSource | null>(null);
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
@@ -94,14 +94,17 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
           () => {},
         );
       }
-      else setSource(null);
+      else {
+        setSource(null);
+        if (badJob) setError(badIdMessage('job id', badJob));
+      }
     } else {
       (async () => {
         const index = fetchReplayIndex(realFetch); // один запрос на загрузку: из него и default, и outputs
         const loaded = queryRun ? null : await index;
         if (loaded && 'error' in loaded) throw new Error(`Replay index failed to load: ${loaded.error}`);
         const name = resolveRun(queryRun, indexOf(loaded));
-        if (!name) throw new Error(queryRun ? badRunMessage(queryRun) : 'No recording selected: add ?run=<name> (letters, digits, - and _, up to 64 characters) or publish /replay/index.json');
+        if (!name) throw new Error(queryRun ? badIdMessage('recording name', queryRun) : 'No recording selected: add ?run=<name> (letters, digits, - and _, up to 64 characters) or publish /replay/index.json');
         if (cancelled) return;
         setRun(name);
         const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed, index });
@@ -117,7 +120,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       unsub();
     };
-  }, [mode, queryRun, speed, jobId, replayRun]);
+  }, [mode, queryRun, speed, jobId, replayRun, badJob]);
 
   const startLive = useCallback((id: string) => {
     history.replaceState(null, '', location.pathname + withJob(location.search, id));

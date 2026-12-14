@@ -18,7 +18,8 @@ export interface LiveOptions {
 }
 
 export function createLiveSource(o: LiveOptions): JobSource {
-  const { jobId, fetch } = o;
+  const { fetch } = o;
+  const jobId = encodeURIComponent(o.jobId); // единообразно с ui/*: id в пути всегда закодирован
   return {
     subscribe(onEvent, onError) {
       let sock: SocketLike | null = null;
