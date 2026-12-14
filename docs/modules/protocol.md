@@ -3,12 +3,13 @@
 - Владелец: naezo (см. OWNERS)
 - Пути: `packages/protocol/`
 - Контракты: `docs/architecture/contracts/protocol.md`
-- Связанные ADR: ADR-0003, ADR-0005
+- Связанные ADR: ADR-0003, ADR-0005, ADR-0009
 
 ## Назначение
 
 Контракт и общий код всех сторон: типы HTTP/WS/воркера, константы, `aad`, blob, AES-GCM, SHA-256,
-merkle, PNG-декодер, SSIM и tile-check (`verifyFrame`), фикстуры. Один код в Node и браузере.
+merkle, PNG-декодер, SSIM и tile-check (`verifyFrame`), сводка метрик (`summarizeMetrics`), фикстуры.
+Один код в Node и браузере.
 
 ## Публичный API
 
@@ -23,4 +24,7 @@ merkle, PNG-декодер, SSIM и tile-check (`verifyFrame`), фикстуры
 
 - Новый экспорт или смена сигнатуры = ADR + approve unwinned: создай `decision` и стоп.
 - Только erasable TS, относительные импорты с `.ts`; `node:*` в прод-коде запрещён (`npm run arch`).
-- Тесты: `packages/protocol/src/*.test.ts` (vitest); в тестах `node:fs` можно.
+- Тесты: `packages/protocol/src/*.test.ts` и `test/vectors.test.ts` (векторы AC-2 на кадрах трёх сцен:
+  `test/vectors/`, генератор `test/make-vectors.py`); в тестах `node:fs` можно.
+- Тесты читают файлами (не импортом, INV-7 не нарушают) `packages/fnn/fixtures/live/paid-pair.json`
+  (AC-1, владелец unwinned) и `apps/web/public/replay/synthetic/metrics.jsonl`: переедут — тест упадёт.
