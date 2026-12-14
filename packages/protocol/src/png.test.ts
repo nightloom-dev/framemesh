@@ -152,10 +152,7 @@ describe('png', () => {
     }
   });
 
-  it('прозрачность не принимается, непрозрачный RGBA — да', async () => {
-    await expect(decodePng(build(2, 1, 8, 6, [0, 1, 2, 3, 255, 4, 5, 6, 254]))).rejects.toThrow('прозрачность');
-    await expect(decodePng(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 0xff, 0xfe]))).rejects.toThrow('прозрачность');
-    await expect(decodePng(build(2, 1, 8, 4, [0, 9, 255, 9, 0]))).rejects.toThrow('прозрачность');
+  it('непрозрачный RGBA декодируется, пиксели равны RGB-версии', async () => {
     await expect(decodePng(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 0xff, 0xff]))).resolves.toMatchObject({ width: 1 });
     const a = await decodePng(build(2, 1, 8, 6, [0, 1, 2, 3, 255, 4, 5, 6, 255]));
     const b = await decodePng(build(2, 1, 8, 2, [0, 1, 2, 3, 4, 5, 6]));

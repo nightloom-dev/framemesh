@@ -112,11 +112,6 @@ describe('verifyFrame уровни 1–2', () => {
     expect(r.laplace_ratio).toBeCloseTo(1, 6);
     expect(r.png).toEqual(await encodePng(honest));
   });
-  it('прозрачный кадр с честным RGB → SSIM_FAIL (decodePng отказывает)', async () => {
-    const clear = { ...honest, data: honest.data.map((v, i) => (i % 4 === 3 ? 0 : v)) };
-    const r = await verifyFrame(await mk(clear, refOf(honest), tileOf(honest)));
-    expect(r.verdict).toBe('SSIM_FAIL');
-  });
   it('эталон зашумлён, тайл чистый, кадр честный → PASS', async () => {
     const ref = refOf(rgba(W, H, noisy(T, 40)));
     const r = await verifyFrame(await mk(honest, ref, tileOf(honest)));

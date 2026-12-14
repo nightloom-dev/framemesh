@@ -137,7 +137,6 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     const s = n * bpp;
     const o = n * 4;
     const r = rows[s]!;
-    if ((ch === 2 || ch === 4) && !Array.from({ length: step }, (_, j) => rows[s + (ch - 1) * step + j]).every((v) => v === 255)) throw new Error('png: прозрачность не принимается');
     const gy = ch < 3; // серый (0/4): G и B = первый канал
     data[o] = r;
     data[o + 1] = gy ? r : rows[s + step]!;
