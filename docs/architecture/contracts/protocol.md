@@ -1,6 +1,6 @@
 # Контракт `@framemesh/protocol` v0
 
-ADR-0005. Владелец — naezo; правка экспортов — ADR naezo + approve unwinned. Типы проводов —
+ADR-0005, ADR-0009. Владелец — naezo; правка экспортов — ADR naezo + approve unwinned. Типы проводов —
 `packages/protocol/src/types.ts`, константы — `src/constants.ts` (они и есть контракт; здесь — сводка).
 
 ## Форматы (SPEC §4.7)
@@ -17,6 +17,10 @@ ADR-0005. Владелец — naezo; правка экспортов — ADR na
 | попытка кадра | `GET /api/frames/:job/:k?h=<payment_hash>` и `GET /api/jobs/:id/refs/:k?h=<payment_hash>` — blob и refs именно этой попытки (после CB кадр переназначается); без `h` — последняя попытка |
 | токен воркера | WS — поле `token` в `hello`; HTTP — `Authorization: Bearer <token>` |
 | WS | текстовые JSON-кадры, поле `type`; события джоба — ещё `ts` (мс с эпохи) |
+| `assign.price` | необязательное: сумма инвойса кадра (`Shannons`); coordinator шлёт всегда, без поля воркер берёт свою настройку |
+| `frame_ready.render_ms`, `encrypt_ms` | необязательные: замеры воркера, мс (конечные числа ≥ 0) — идут в `FrameMetrics`; нет поля — в записи 0 («нет замера») |
+| `POST /api/jobs` multipart | `blend` (файл), `frames`, `price` и необязательные `width`, `height`, `spp` (умолчания coordinator 384×216, 16 spp) |
+| `NetworkInfo.simulated` | необязательное: `true` — сеть Fiber подменена (локальный стенд); нет поля — настоящий Pudge Testnet |
 | refs | `FrameRefs`: `x, y` — угол тайла в полном кадре; `ref_png`, `tile_png` — PNG в base64 |
 | эталон и тайл | рендерит coordinator тем же образом Blender: эталон — ширина `REF_WIDTH`, `REF_SPP` = 16, денойз OpenImageDenoise **включён** (A-6); тайл `TILE_SIZE²` и кадр воркера — целевой spp, без денойза, adaptive off, тот же seed. Тайл — border-рендер со сдвигом краёв на полпикселя: `border_min_x, border_max_x = (x+0.5)/w, (x+64+0.5)/w`; `border_min_y, border_max_y = (h−y−64+0.5)/h, (h−y+0.5)/h` (Blender отбрасывает дробную часть границы; без сдвига при части `y` тайл выходит 64×65) |
 
@@ -43,6 +47,10 @@ verifyFrame(input: VerifyInput): Promise<VerifyResult>
 summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95 (nearest-rank), success rate —
                                                           // одна реализация для scripts/metrics.ts и /guide
 ```
+
+`decodePng` строгий (ADR-0009): первый чанк — `IHDR`, `IHDR` один, `IDAT` подряд, `IEND` пустой и последний;
+чанки только `IHDR PLTE tRNS IDAT IEND eXIf oFFs pHYs tEXt zTXt iTXt tIME` (без APNG и `gAMA cHRM iCCP sRGB`).
+Иначе исключение: кадр воркера — `SSIM_FAIL`, такой эталон — исключение.
 
 ## `verifyFrame` (SPEC §4.5, §5.1)
 

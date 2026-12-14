@@ -42,10 +42,10 @@ module.exports = {
     },
     {
       name: 'no-test-imports-in-src',
-      comment: 'Прод-код не импортирует тесты',
+      comment: 'Прод-код не импортирует тесты и тестовые двойники (fixtures, fake*): иначе прод молча работал бы с поддельной сетью',
       severity: 'error',
-      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '\\.test\\.tsx?$' },
-      to: { path: '(^(tests|e2e)/|\\.test\\.tsx?$)' },
+      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '(\\.test\\.tsx?$|/src/(fake[^/]*|fixtures)\\.ts$)' },
+      to: { path: '(^(tests|e2e)/|\\.test\\.tsx?$|^packages/[^/]+/src/(fake[^/]*|fixtures)\\.ts$)' },
     },
     {
       name: 'not-to-unresolvable',

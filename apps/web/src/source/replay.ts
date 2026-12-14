@@ -32,7 +32,7 @@ export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): J
       let timer: ReturnType<typeof setTimeout> | undefined;
       let stopped = false;
       (async () => {
-        const events = (await text('events.jsonl')).split('\n').filter((l) => l.trim()).map((l) => parse<JobEvent>(l));
+        const events = eventLines(await text('events.jsonl')).map((l) => parse<JobEvent>(l));
         if (stopped) return;
         onEvent({ type: 'reset' });
         const play = (i: number) => {
@@ -66,4 +66,16 @@ export function createReplaySource({ base, fetch, speed = 1 }: ReplayOptions): J
       return (await manifest()).network;
     },
   };
+}
+
+/** Непустые строки events.jsonl. Обрезанную последнюю строку (coordinator не дописал запись) пропускает. */
+export function eventLines(raw: string): string[] {
+  const lines = raw.split('\n').filter((l) => l.trim());
+  if (raw.endsWith('\n') || !lines.length) return lines;
+  try {
+    JSON.parse(lines.at(-1)!);
+  } catch {
+    lines.pop();
+  }
+  return lines;
 }
