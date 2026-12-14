@@ -12,6 +12,7 @@ import type {
   ApiError,
   CoordinatorMessage,
   CreateJobResponse,
+  DemoSceneId,
   FrameRefs,
   Hex,
   JobControlResponse,
@@ -64,6 +65,12 @@ export interface ApiOptions {
   fiber?: Omit<NetworkReaderOptions, 'clock' | 'workerConnected' | 'log'>;
   /** a browser socket with more unsent bytes than this is dropped */
   maxBufferedBytes?: number;
+  /** Replay recording (docs/modules/coordinator-replay.md); its methods never throw and never wait for the disk */
+  replay?: {
+    start(spec: { job_id: string; scene: DemoSceneId | 'upload'; frames: number; price: Shannons }): void;
+    event(job_id: string, e: JobEvent): void;
+    paid(job_id: string, k: number, payment_hash: Hex, blob: Uint8Array | undefined, refs: Promise<FrameRefs>): void;
+  };
 }
 
 export interface ApiServer {
@@ -89,9 +96,9 @@ const MAX_UNAUTHENTICATED_SOCKETS = 16;
 const MAX_UNAUTHENTICATED_PER_ADDRESS = 2;
 const MODES: readonly unknown[] = ['garbage', 'upscale', 'wrong_key', null];
 
-const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const FRAME_K = /^(?:0|[1-9]\d{0,5})$/;
-const PAYMENT_HASH = /^0x[0-9a-f]{64}$/;
+export const PAYMENT_HASH = /^0x[0-9a-f]{64}$/;
 const WORKERS: readonly WorkerId[] = ['w1', 'w2', 'w3'];
 
 class HttpError extends Error {
@@ -432,13 +439,16 @@ export function createApiServer(o: ApiOptions): ApiServer {
     const job_id = `j${randomBytes(15).toString('base64url')}`;
     const r = engine.submit({ job_id, scene: scene.scene_id, frames: frames as number, price: price as number, spp: scene.spp, res: scene.res, seed: (o.drawSeed ?? ((max) => randomInt(0, max)))(MAX_SEED + 1 - (frames as number)) });
     const onBalances = balances?.track(job_id);
+    o.replay?.start({ job_id, scene: scene.scene_id, frames: frames as number, price: price as number });
     engine.subscribe(job_id, (e) => {
+      o.replay?.event(job_id, e);
       onBalances?.(e);
       if (e.type === 'frame_paid') {
         // the attempt that was just paid is the frame's latest one; its references are taken now, once
         const a = engine.latestAttempt(job_id, e.k);
         if (!a?.paid || paidRefs.has(a.payment_hash)) return;
-        takeRefs(job_id, e.k, a.payment_hash);
+        const entry = takeRefs(job_id, e.k, a.payment_hash);
+        o.replay?.paid(job_id, e.k, a.payment_hash, o.blobs.read(job_id, e.k, a.payment_hash), entry.refs);
         paidByFrame.set(`${job_id}|${e.k}`, a.payment_hash);
       } else if (e.type === 'job_state' && FINAL.includes(e.status)) {
         // nothing of an ended job stays pinned or waits for a frame_ready; paid blobs stay readable, evictable

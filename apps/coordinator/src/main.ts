@@ -7,6 +7,7 @@ import { loadConfig, NODE_ROLES } from './config.ts';
 import { isExecutable, NODE_TIMEOUT_MS } from './network.ts';
 import { createPaymentAgent } from './payments.ts';
 import type { FrameReferences } from './payments.ts';
+import { createReplayRecorder } from './replay.ts';
 import { createApiServer } from './server.ts';
 
 /**
@@ -45,6 +46,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     thresholds: cfg.thresholds,
     log: (m) => log(m),
   });
+  const replay = cfg.replayDir ? createReplayRecorder({ dir: cfg.replayDir, network: cfg.network, log }) : undefined;
   // separate clients with a short timeout: a slow node must not hold a health or network answer for the default 10 s
   const nodes = Object.fromEntries(NODE_ROLES.map((r) => [r, createFnn(cfg.rpc[r], { timeout_ms: NODE_TIMEOUT_MS })])) as Record<NodeRole, Fnn>;
   const server = createApiServer({
@@ -64,6 +66,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     price: cfg.price,
     maxFeeShannons: cfg.maxFeeShannons,
     log: logger,
+    replay,
   });
   try {
     const address = await server.listen(cfg.port, cfg.host);
@@ -73,6 +76,7 @@ export async function start(env: Record<string, string | undefined> = process.en
       async stop() {
         await server.close();
         agent.close();
+        await replay?.close();
       },
     };
   } catch (err) {

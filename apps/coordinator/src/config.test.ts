@@ -40,6 +40,11 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...env, ARTIST_MIN_BALANCE_SHANNONS: '7', HUB_WORKER_MIN_BALANCE_SHANNONS: '9' }, read)).toMatchObject({ artistMinBalance: 7, hubWorkerMinBalance: 9 });
     expect(loadConfig({ ...env, COORDINATOR_PORT: '0', SSIM_MIN: '0.8' }, read)).toMatchObject({ port: 0, thresholds: { ssim_min: 0.8 } });
   });
+  it('REPLAY_DIR: unset or empty = recording off, an absolute path is kept', () => {
+    expect(loadConfig(env, read).replayDir).toBeUndefined();
+    expect(loadConfig({ ...env, REPLAY_DIR: '  ' }, read).replayDir).toBeUndefined();
+    expect(loadConfig({ ...env, REPLAY_DIR: '/var/replays' }, read).replayDir).toBe('/var/replays');
+  });
   it.each([
     ['FNN_ARTIST_RPC', { FNN_ARTIST_RPC: '' }],
     ['FNN_ARTIST_RPC', { FNN_ARTIST_RPC: 'ftp://x' }],
@@ -58,6 +63,8 @@ describe('loadConfig', () => {
     ['PRICE_PER_FRAME_SHANNONS', { PRICE_PER_FRAME_SHANNONS: '0' }],
     ['COORDINATOR_PORT', { COORDINATOR_PORT: '70000' }],
     ['SSIM_MIN', { SSIM_MIN: '2' }],
+    ['REPLAY_DIR', { REPLAY_DIR: 'replays' }],
+    ['REPLAY_DIR', { REPLAY_DIR: './replays' }],
   ])('a bad %s is a start error that names it and never prints a value', (name, patch) => {
     const bad = { ...env, ...patch };
     let msg = '';
