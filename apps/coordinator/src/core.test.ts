@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import type { CoordinatorMessage, Hex, JobEvent, Verdict, WorkerId } from '@framemesh/protocol';
-import { MAX_REQUEUES, createCoordinator } from './core.ts';
+import { TILE_SIZE, encodePng } from '@framemesh/protocol';
+import { createReferences } from './refs.ts';
+import { MAX_REQUEUES, MAX_WORKER_FAULTS, createCoordinator } from './core.ts';
 import type { JobSpec, Payments } from './core.ts';
 
 const W: WorkerId[] = ['w1', 'w2', 'w3'];
@@ -31,7 +33,7 @@ interface Rig {
   /** ms for a worker to render, pay, verify; verdict per attempt */
   render?: (w: WorkerId, k: number) => number;
   pay?: () => number;
-  verify?: (hash: Hex) => { ms: number; verdict: Verdict } | 'throw';
+  verify?: (hash: Hex, worker: WorkerId) => { ms: number; verdict: Verdict } | 'throw';
   checkOk?: (w: WorkerId) => boolean;
   /** ms the invoice check takes */
   checkMs?: () => number;
@@ -39,6 +41,8 @@ interface Rig {
   payOk?: (hash: Hex, n: number) => boolean;
   /** references.prepare of frame k, nth call for it (1-based) */
   prepare?: (k: number, n: number) => Promise<void>;
+  /** the worker answers this assign (n = 1-based assign count of the worker, over all jobs) with frame_error instead of rendering */
+  fault?: (w: WorkerId, n: number, job: string) => boolean;
 }
 
 function rig(r: Rig = {}) {
@@ -46,6 +50,7 @@ function rig(r: Rig = {}) {
   const sent: { w: WorkerId; msg: CoordinatorMessage }[] = [];
   const online = new Set<WorkerId>();
   const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
+  const assigns = new Map<WorkerId, number>();
   const calls = { check: 0, pay: new Map<Hex, number>(), prepare: new Map<number, number>() };
   const logs: string[] = [];
   const payments: Payments = {
@@ -62,7 +67,7 @@ function rig(r: Rig = {}) {
       return { ok: true, preimage: fixtures.events.frame_paid.preimage, fee: 5, payment_ms: 10 };
     },
     verify: async (a) => {
-      const v = r.verify?.(a.payment_hash) ?? { ms: 10, verdict: 'PASS' as Verdict };
+      const v = r.verify?.(a.payment_hash, a.worker) ?? { ms: 10, verdict: 'PASS' as Verdict };
       if (v === 'throw') throw new Error('bad reference');
       await wait(v.ms);
       return { verdict: v.verdict, ssim: 0.9, tile_score: 0.9, laplace_ratio: 0.9, verify_ms: v.ms };
@@ -75,6 +80,12 @@ function rig(r: Rig = {}) {
         sent.push({ w, msg });
         if (msg.type !== 'assign') return;
         // fake worker: renders, then announces frame_ready if still online
+        const nth = (assigns.get(w) ?? 0) + 1;
+        assigns.set(w, nth);
+        if (r.fault?.(w, nth, msg.job_id)) {
+          setTimeout(() => c.onWorkerMessage(w, { type: 'frame_error', job_id: msg.job_id, k: msg.k, error: 'boom' }), 5);
+          return;
+        }
         setTimeout(() => {
           if (online.has(w)) {
             c.onWorkerMessage(w, { ...frame_ready, job_id: msg.job_id, k: msg.k });
@@ -454,7 +465,7 @@ describe('race paths', () => {
     expect([...r2.calls.pay.values()]).toEqual([1, 1, 1]);
   });
 
-  it('frame_error: frame re-queued, worker not banned and used again', async () => {
+  it('frame_error: frame re-queued, the failing worker is not banned and works on later frames', async () => {
     let w1Calls = 0;
     const { c, up } = rig({ render: (w) => (w === 'w1' && ++w1Calls === 1 ? 1e9 : 20) });
     c.submit(spec('a', 3));
@@ -464,7 +475,11 @@ describe('race paths', () => {
     await settle();
     expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(0);
     expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });
-    expect(ev(c, 'a', 'frame_assigned').filter((e) => e.type === 'frame_assigned' && e.worker === 'w1').length).toBeGreaterThan(1);
+    const f0 = ev(c, 'a', 'frame_assigned').filter((e) => e.type === 'frame_assigned' && e.k === 0).map((e) => e.type === 'frame_assigned' && e.worker);
+    expect(f0).toHaveLength(2);
+    c.submit(spec('b', 3));
+    await settle();
+    expect(ev(c, 'b', 'frame_assigned').some((e) => e.type === 'frame_assigned' && e.worker === 'w1')).toBe(true);
   });
 
   it('references are prepared before assign; a failed preparation re-queues the frame, nothing is sent', async () => {
@@ -598,30 +613,30 @@ describe('preparation, failure cap, stop on fail', () => {
     expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });
   });
 
-  it('the cap: MAX_REQUEUES - 1 innocent re-queues of one frame keep the job running, the next one fails it', async () => {
-    const { c, up } = rig({ render: () => 1e9 });
+  it('the cap: MAX_REQUEUES - 1 non-worker re-queues of one frame keep the job running, the next one fails it', async () => {
+    let fails = 0;
+    let gate!: () => void;
+    const { c, up } = rig({ prepare: () => (++fails <= MAX_REQUEUES - 1 ? Promise.reject(new Error('no ref')) : new Promise<void>((r) => (gate = r))) });
     c.submit(spec('a', 1));
     up('w1');
-    for (let i = 1; i <= MAX_REQUEUES; i++) {
-      await vi.advanceTimersByTimeAsync(1);
-      expect(c.info('a')?.status).toBe('running');
-      c.onWorkerMessage('w1', { ...fe, job_id: 'a', k: 0 });
-    }
-    expect(c.info('a')?.status).toBe('failed');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(fails).toBe(MAX_REQUEUES);
+    expect(c.info('a')?.status).toBe('running'); // the third preparation is pending
+    gate();
+    await settle();
+    expect(c.info('a')?.status).toBe('done');
+    const r2 = rig({ prepare: () => Promise.reject(new Error('no ref')) });
+    r2.c.submit(spec('b', 1));
+    r2.up('w1');
+    await settle();
+    expect(r2.c.info('b')?.status).toBe('failed');
   });
 
-  it('the cap counts per frame: two frames with 2 re-queues each do not fail the job', async () => {
-    const seen = new Map<number, number>();
-    const { c, up } = rig({ render: (_w, k) => (seen.set(k, (seen.get(k) ?? 0) + 1), seen.get(k)! <= 2 ? 1e9 : 20) });
+  it('the cap counts per frame: two frames with 2 non-worker re-queues each do not fail the job', async () => {
+    const { c, up } = rig({ prepare: (_k, n) => (n <= 2 ? Promise.reject(new Error('no ref')) : Promise.resolve()) });
     c.submit(spec('a', 2));
     up('w1');
-    for (const k of [0, 1]) {
-      for (let i = 0; i < 2; i++) {
-        await vi.advanceTimersByTimeAsync(1);
-        c.onWorkerMessage('w1', { ...fe, job_id: 'a', k });
-      }
-      await vi.advanceTimersByTimeAsync(100);
-    }
+    await settle();
     expect(c.info('a')).toMatchObject({ status: 'done', verified: 2 });
   });
 
@@ -718,6 +733,7 @@ describe('invariant: no worker holds two paid-unverified frames', () => {
 
 describe('a payment that stays in flight (the node has not settled it yet)', () => {
   const MIN = 60_000;
+  const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
   const assignsOf = (sent: { w: WorkerId; msg: CoordinatorMessage }[]) =>
     sent.filter((s) => s.msg.type === 'assign').map((s) => `${s.w}:${(s.msg as { job_id: string; k: number }).job_id}:${(s.msg as { k: number }).k}`);
 
@@ -750,21 +766,287 @@ describe('a payment that stays in flight (the node has not settled it yet)', () 
   });
 
   it('a job failing on the re-queue cap does not free a worker whose payment is in flight', async () => {
-    const { c, up, sent } = rig({ pay: () => 30 * MIN, render: (w) => (w === 'w2' ? 2e9 : 20) });
+    const { c, up, sent } = rig({ pay: () => 30 * MIN, prepare: (k, n) => (k === 1 && n <= 3 ? wait(100).then(() => Promise.reject(new Error('no ref'))) : Promise.resolve()) });
     c.submit(spec('a', 2));
     c.submit(spec('b', 2));
     up('w1');
     up('w2');
-    await vi.advanceTimersByTimeAsync(100); // w1: frame 0 paying; w2: frame 1 rendering for ever
-    for (let i = 0; i < 3; i++) {
-      c.onWorkerMessage('w2', { type: 'frame_error', job_id: 'a', k: 1, error: 'x' });
-      await vi.advanceTimersByTimeAsync(5);
-    }
+    await vi.advanceTimersByTimeAsync(100); // w1: frame 0 paying; w2: frame 1 is being prepared
+    await vi.advanceTimersByTimeAsync(400);
     expect(c.info('a')?.status).toBe('failed');
     await vi.advanceTimersByTimeAsync(10 * MIN);
     expect(assignsOf(sent).filter((s) => s.startsWith('w1:'))).toEqual(['w1:a:0']); // w1 is still held by its payment
     await vi.advanceTimersByTimeAsync(40 * MIN);
     expect(ev(c, 'a', 'frame_paid')).toHaveLength(1);
     expect(assignsOf(sent).filter((s) => s.startsWith('w1:')).length).toBeGreaterThan(1);
+  });
+});
+
+const assignedTo = (c: ReturnType<typeof rig>['c'], job: string, k?: number) =>
+  c.history(job).flatMap((e) => (e.type === 'frame_assigned' && (k === undefined || e.k === k) ? [e.worker] : []));
+
+describe('a worker that keeps failing its own frames (rule A)', () => {
+  it('one faulting worker cannot fail a job two honest workers can finish; it is excluded after 3 faults, logged once', async () => {
+    const { c, up, logs } = rig({ fault: (w) => w === 'w1' });
+    c.submit(spec('a', 6));
+    W.forEach(up);
+    await settle();
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 6 });
+    expect(MAX_WORKER_FAULTS).toBe(3);
+    expect(assignedTo(c, 'a').filter((w) => w === 'w1')).toHaveLength(3); // excluded on exactly the 3rd fault
+    expect(logs.filter((l) => l.includes('excluded'))).toHaveLength(1);
+    expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(0);
+  });
+
+  it('a frame goes to another worker after a fault; with a single connected worker it returns to it', async () => {
+    const two = rig({ fault: (w, n) => w === 'w1' && n === 1 });
+    two.c.submit(spec('a', 1));
+    two.up('w1');
+    two.up('w2');
+    await settle();
+    expect(assignedTo(two.c, 'a', 0)).toEqual(['w1', 'w2']);
+
+    const one = rig({ fault: (_w, n) => n <= 2 });
+    one.c.submit(spec('a', 1));
+    one.up('w1');
+    await settle();
+    expect(assignedTo(one.c, 'a', 0)).toEqual(['w1', 'w1', 'w1']);
+    expect(one.c.info('a')?.status).toBe('done');
+  });
+
+  it('a disconnect while holding a frame counts as a fault of that worker', async () => {
+    const { c, up, down, logs } = rig({ render: () => 1e9 });
+    c.submit(spec('a', 6));
+    W.forEach(up);
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(5);
+      down('w1');
+      up('w1');
+    }
+    await vi.advanceTimersByTimeAsync(5);
+    expect(logs.filter((l) => l.includes('w1 excluded'))).toHaveLength(1);
+    expect(assignedTo(c, 'a').filter((w) => w === 'w1')).toHaveLength(3);
+  });
+
+  it('a job where all three workers always fault ends as failed after exactly 9 attempts', async () => {
+    const { c, up, sent } = rig({ fault: () => true });
+    c.submit(spec('a', 3));
+    W.forEach(up);
+    await settle();
+    expect(c.info('a')?.status).toBe('failed');
+    expect(assignsOf(sent, 'a')).toHaveLength(9);
+    expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(0);
+  });
+
+  it('two banned and one excluded workers fail the job', async () => {
+    const { c, up } = rig({ fault: (w) => w === 'w3', verify: (_h, w) => ({ ms: 10, verdict: w === 'w3' ? 'PASS' : 'SSIM_FAIL' }) });
+    c.submit(spec('a', 6));
+    W.forEach(up);
+    await settle();
+    expect(c.info('a')?.status).toBe('failed');
+    expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(2);
+  });
+
+  it('exclusion is per job: the next job uses the worker again', async () => {
+    const { c, up } = rig({ fault: (w, _n, job) => w === 'w1' && job === 'a' });
+    c.submit(spec('a', 4));
+    c.submit(spec('b', 6));
+    W.forEach(up);
+    await settle();
+    expect(c.info('a')?.status).toBe('done');
+    expect(c.info('b')).toMatchObject({ status: 'done', verified: 6 });
+    expect(assignedTo(c, 'b')).toContain('w1');
+  });
+
+  it('worker faults do not eat the per-frame cap, which still counts faults that are not a worker\'s', async () => {
+    // frame 0: w1 and w2 fault once each, then the preparation fails twice (2 < MAX_REQUEUES): still done
+    const { c, up } = rig({
+      fault: (w, n) => n === 1 && w !== 'w3',
+      prepare: (k, n) => (k === 0 && (n === 3 || n === 4) ? Promise.reject(new Error('no ref')) : Promise.resolve()),
+    });
+    c.submit(spec('a', 1));
+    W.forEach(up);
+    await settle();
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 1 });
+  });
+});
+
+describe('eligibility of the other worker, per-job counters, disconnects (review round)', () => {
+  it('a frame only the one healthy worker may take is not left waiting for an excluded worker', async () => {
+    const { c, up } = rig({ render: (w) => (w === 'w1' ? 1000 : 20), fault: (w, n) => w === 'w2' || (w === 'w1' && n === 2) });
+    c.submit(spec('a', 4));
+    up('w1');
+    up('w2');
+    await settle();
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 4 });
+  });
+
+  it('the fault counter is per job: 2 faults in job a and 2 in job b never exclude the worker', async () => {
+    const seen: Record<string, number> = {};
+    const { c, up, logs } = rig({ fault: (_w, _n, job) => (seen[job] = (seen[job] ?? 0) + 1) <= 2 });
+    c.submit(spec('a', 1));
+    c.submit(spec('b', 1));
+    up('w1');
+    await settle();
+    expect(c.info('a')?.status).toBe('done');
+    expect(c.info('b')?.status).toBe('done');
+    expect(logs.filter((l) => l.includes('excluded'))).toHaveLength(0);
+  });
+
+  it('a frame that faulted goes straight back to its worker when the only other worker is held by an unsettled payment', async () => {
+    let first = true;
+    const { c, up } = rig({ pay: () => (first ? ((first = false), 30 * 60_000) : 10), fault: (w, n, job) => w === 'w2' && job === 'b' && n === 1 });
+    c.submit(spec('a', 1));
+    up('w1'); // w1 holds job a's payment
+    await vi.advanceTimersByTimeAsync(100);
+    c.cancel('a');
+    c.submit(spec('b', 1));
+    up('w2');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(assignedTo(c, 'b', 0)).toEqual(['w2', 'w2']);
+    expect(c.info('b')?.status).toBe('done');
+  });
+
+  it('a disconnect during reference preparation is a plain re-queue, not a fault', async () => {
+    const { c, up, down, logs } = rig({ prepare: (_k, n) => (n <= 3 ? new Promise<void>((r) => setTimeout(r, 50)) : Promise.resolve()) });
+    c.submit(spec('a', 1));
+    up('w1');
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(10);
+      down('w1');
+      up('w1');
+    }
+    await settle();
+    expect(logs.filter((l) => l.includes('excluded'))).toHaveLength(0);
+    expect(c.info('a')?.status).toBe('done');
+  });
+
+  it('a worker that leaves while paying does not stall the others', async () => {
+    let first = true;
+    const { c, up, down } = rig({ pay: () => (first ? ((first = false), 1000) : 10), fault: (w, n) => w === 'w2' && n === 1 });
+    c.submit(spec('a', 3));
+    W.forEach(up);
+    await vi.advanceTimersByTimeAsync(100);
+    down('w1'); // w1 is paying frame 0
+    await settle();
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });
+  });
+});
+
+describe('payment and breaker guarantees (rules B and C)', () => {
+  it.each(['GCM_AUTH_FAIL', 'SSIM_FAIL', 'TILE_FAIL'] as const)('%s: loss is price plus the routing fee actually paid', async (verdict) => {
+    const { c, up } = rig({ verify: () => ({ ms: 10, verdict }) });
+    c.submit(spec('a', 3));
+    W.forEach(up);
+    await settle();
+    const cb = ev(c, 'a', 'circuit_breaker');
+    const fees = ev(c, 'a', 'frame_paid').map((e) => (e.type === 'frame_paid' ? e.fee : -1));
+    expect(cb).toHaveLength(3);
+    expect(fees).toEqual([5, 5, 5]);
+    for (const e of cb) expect(e).toMatchObject({ reason: verdict, loss: 1000 + 5 });
+  });
+
+  it('INVOICE_FAIL: loss 0, nothing paid', async () => {
+    const { c, up, calls } = rig({ checkOk: () => false });
+    c.submit(spec('a', 3));
+    W.forEach(up);
+    await settle();
+    for (const e of ev(c, 'a', 'circuit_breaker')) expect(e).toMatchObject({ reason: 'INVOICE_FAIL', loss: 0 });
+    expect(ev(c, 'a', 'frame_paid')).toHaveLength(0);
+    expect(calls.pay.size).toBe(0);
+  });
+
+  it('a worker with a paid, unverified frame gets no new frame until the verdict, and never holds two', async () => {
+    const { c, up } = rig({ verify: () => ({ ms: 500, verdict: 'PASS' }) });
+    c.submit(spec('a', 9));
+    const open: Record<WorkerId, number> = { w1: 0, w2: 0, w3: 0 };
+    const holder = new Map<number, WorkerId>();
+    let assignedWhileOpen = 0;
+    let peak = 0;
+    c.subscribe('a', (e) => {
+      if (e.type === 'frame_assigned') {
+        holder.set(e.k, e.worker);
+        if (open[e.worker] > 0) assignedWhileOpen++;
+      }
+      if (e.type === 'frame_paid') peak = Math.max(peak, ++open[holder.get(e.k)!]);
+      if (e.type === 'frame_verified') open[holder.get(e.k)!]--;
+    });
+    W.forEach(up);
+    await settle();
+    expect(c.info('a')?.status).toBe('done');
+    expect(peak).toBe(1);
+    expect(assignedWhileOpen).toBe(0);
+  });
+});
+
+describe('circuit breaker with the real references', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); // PNG coding is real async work
+    vi.setSystemTime(1_765_000_000_000);
+  });
+  // drive until the job ends; the wall bound only stops a hung test
+  async function drive(c: ReturnType<typeof rig>['c']) {
+    for (const t0 = Date.now(); !['done', 'failed'].includes(c.info('a')?.status ?? '') && Date.now() - t0 < 60_000; ) {
+      await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(10);
+    }
+  }
+  const RES = { width: 384, height: 216 };
+  const noise = (w: number, h: number) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) data.set([(Math.imul(i, 2654435761) >>> 24) & 255, (Math.imul(i + 7, 40503) >>> 20) & 255, 90, 255], i * 4);
+    return encodePng({ width: w, height: h, data });
+  };
+  function seam(verdict: (w: WorkerId, k: number) => Verdict) {
+    const refs = createReferences({
+      renderer: { render: async (r) => (r.border ? noise(TILE_SIZE, TILE_SIZE) : noise(r.width, r.height)) },
+      jobs: () => ({ scene: 'neon-fiber-crystal', spp: 12, res: RES, seed: 100 }),
+    });
+    let n = 0;
+    const tiles = new Map<number, string[]>();
+    const c = createCoordinator({
+      clock: { now: () => Date.now() },
+      workers: {
+        send(w, msg) {
+          if (msg.type === 'assign') setTimeout(() => c.onWorkerMessage(w, { ...frame_ready, job_id: msg.job_id, k: msg.k }), 20);
+        },
+      },
+      payments: {
+        check: async () => ({ ok: true, payment_hash: `0x${(++n).toString(16).padStart(64, '0')}` }),
+        pay: async () => ({ ok: true, preimage: fixtures.events.frame_paid.preimage, fee: 5, payment_ms: 10 }),
+        verify: async (a) => {
+          const { x, y } = await refs.get(a.job_id, a.k);
+          tiles.set(a.k, [...(tiles.get(a.k) ?? []), `${x},${y}`]);
+          return { verdict: verdict(a.worker, a.k), ssim: 0.9, tile_score: 0.9, laplace_ratio: 0.9, verify_ms: 1 };
+        },
+      },
+      references: refs,
+    });
+    const s: JobSpec = { ...spec('a', 6), res: RES };
+    return { c, tiles, s, up: (w: WorkerId) => c.workerConnected(w) };
+  }
+
+  it('after a failing verdict the worker gets no frame until the job ends; the frame goes elsewhere with a new tile', async () => {
+    const { c, tiles, s, up } = seam((w, k) => (w === 'w2' && k === 1 ? 'TILE_FAIL' : 'PASS'));
+    c.submit(s);
+    W.forEach(up);
+    await drive(c);
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 6 });
+    expect(ev(c, 'a', 'circuit_breaker')).toMatchObject([{ k: 1, worker: 'w2', reason: 'TILE_FAIL', loss: 1005 }]);
+    expect(assignedTo(c, 'a').filter((w) => w === 'w2')).toHaveLength(1);
+    expect(assignedTo(c, 'a', 1)).toHaveLength(2);
+    expect(assignedTo(c, 'a', 1)[1]).not.toBe('w2');
+    const t = tiles.get(1)!;
+    expect(t).toHaveLength(2);
+    expect(t[0]).not.toBe(t[1]);
+  });
+
+  it('three bans fail the job', async () => {
+    const { c, s, up } = seam(() => 'SSIM_FAIL');
+    c.submit(s);
+    W.forEach(up);
+    await drive(c);
+    expect(c.info('a')?.status).toBe('failed');
+    expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(3);
   });
 });
