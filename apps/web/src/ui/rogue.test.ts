@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CircuitBreakerEvent } from '@framemesh/protocol';
-import { activeMode, arm, CB_REASON_TEXT, isRogueUnavailable, postRogue, ROGUE_MODES } from './rogue.ts';
+import { ROGUE_MODES, type CircuitBreakerEvent } from '@framemesh/protocol';
+import { activeMode, arm, CB_REASON_TEXT, isRogueUnavailable, postRogue, ROGUE_OPTIONS } from './rogue.ts';
 
 describe('rogue', () => {
+  it('кнопки покрывают все ROGUE_MODES protocol без повторов', () => {
+    expect(ROGUE_OPTIONS.map((o) => o.mode).sort()).toEqual([...ROGUE_MODES].sort());
+  });
   afterEach(() => vi.unstubAllGlobals());
   it('тело запроса для каждого режима', async () => {
-    for (const { mode } of ROGUE_MODES) {
+    for (const { mode } of ROGUE_OPTIONS) {
       const f = vi.fn().mockResolvedValue(new Response('{}'));
       vi.stubGlobal('fetch', f);
       await postRogue(mode);
@@ -25,7 +28,7 @@ describe('rogue', () => {
     expect((e409 as Error).message).toBe('no worker');
   });
   it('подписи', () => {
-    expect(ROGUE_MODES.map((m) => m.label)).toEqual(['Corrupted / Garbage Frame', 'Low-Sample / Upscale Cheat', 'Wrong AES Key']);
+    expect(ROGUE_OPTIONS.map((m) => m.label)).toEqual(['Corrupted / Garbage Frame', 'Low-Sample / Upscale Cheat', 'Wrong AES Key']);
     expect(CB_REASON_TEXT.INVOICE_FAIL).toBe('Invalid Invoice');
   });
   it('режим действует до первого CB на W2 после включения, в том числе через смену джоба', () => {

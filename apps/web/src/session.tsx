@@ -101,7 +101,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
         const loaded = queryRun ? null : await index;
         if (loaded && 'error' in loaded) throw new Error(`Replay index failed to load: ${loaded.error}`);
         const name = resolveRun(queryRun, indexOf(loaded));
-        if (!name) throw new Error('No recording selected: add ?run=<name> or publish /replay/index.json');
+        if (!name) throw new Error('No recording selected: add ?run=<name> (letters, digits, - and _, up to 64) or publish /replay/index.json');
         if (cancelled) return;
         setRun(name);
         const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed, index });

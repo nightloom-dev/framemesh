@@ -1,3 +1,5 @@
+import { JOB_ID_RE } from '@framemesh/protocol';
+
 export type Mode = 'live' | 'replay';
 
 export interface SessionQuery {
@@ -20,10 +22,10 @@ export function parseSessionQuery(search: string): SessionQuery {
   return { mode: q.get('mode') === 'replay' ? 'replay' : 'live', run: q.get('run') || null, jobId: q.get('job') || null, speed };
 }
 
-/** run из ?run=, иначе default из /replay/index.json; null — выбрать нечего. */
+/** run из ?run=, иначе default из /replay/index.json; null — выбрать нечего или имя не по JOB_ID_RE (иначе `..` уводит запрос из /replay/). */
 export function resolveRun(run: string | null, index: { default?: unknown } | null): string | null {
-  if (run) return run;
-  return typeof index?.default === 'string' && index.default ? index.default : null;
+  const name = run || index?.default;
+  return typeof name === 'string' && JOB_ID_RE.test(name) ? name : null;
 }
 
 /** Мета джоба (JobInfo / manifest) годится, только если она загружена для текущего джоба: после смены джоба чужая мета не показывается. */

@@ -16,6 +16,6 @@ describe('константы контракта', () => {
   it('JOB_ID_RE: id из фикстур проходит, обход пути, пустая и длинная строки — нет', () => {
     expect(JOB_ID_RE.test(fixtures.createJobResponse.job_id)).toBe(true);
     expect(JOB_ID_RE.test('a'.repeat(64))).toBe(true);
-    for (const bad of ['../x', '', 'a'.repeat(65)]) expect(JOB_ID_RE.test(bad), bad).toBe(false);
+    for (const bad of ['../x', 'a/b', 'a.b', '', 'a'.repeat(65)]) expect(JOB_ID_RE.test(bad), bad).toBe(false);
   });
 });

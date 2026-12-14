@@ -31,7 +31,15 @@ describe('session-logic', () => {
     expect(resolveRun(null, { default: 'synthetic' })).toBe('synthetic');
     expect(resolveRun(null, {})).toBeNull();
     expect(resolveRun(null, null)).toBeNull();
+    expect(resolveRun('pudge-1', null)).toBe('pudge-1');
+    expect(resolveRun(null, { default: 'pudge-1' })).toBe('pudge-1');
     expect(replayBase('a b')).toBe('/replay/a%20b');
+  });
+  it('имя записи не по JOB_ID_RE -> null (из ?run= и из default), без выхода из /replay/', () => {
+    for (const bad of ['..', 'a/b', 'a b', '%2e%2e', '']) {
+      expect(resolveRun(bad, { default: 'synthetic' }), bad).toBe(bad === '' ? 'synthetic' : null);
+      expect(resolveRun(null, { default: bad }), bad).toBeNull();
+    }
   });
   it('withJob сохраняет остальные параметры', () => {
     expect(withJob('', 'j1')).toBe('?job=j1');
