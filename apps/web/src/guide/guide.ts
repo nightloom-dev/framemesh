@@ -48,13 +48,13 @@ export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise
   return rows && { run, rows };
 }
 
-/** Add-on steps for the judge; `origin` is what to paste into Coordinator URL (the page's own address). */
+/** Add-on steps for the judge; `origin` is what to paste into Coordinator URL (the page's own address, right only when this page is served by a live stand). */
 export function addonSteps(origin: string): string[] {
   return [
     'Download the add-on (link above).',
     'In Blender: Edit → Preferences → Add-ons → Install from Disk, pick framemesh_addon.py, enable it.',
     'Open Render Properties → FrameMesh.',
-    `Paste ${origin} into Coordinator URL.`,
+    `Paste ${origin} into Coordinator URL if this page is served by a live FrameMesh stand. A Replay-only copy (no backend) has no coordinator: paste the address of a live stand instead.`,
     'Press Render on FrameMesh.',
   ];
 }

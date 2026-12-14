@@ -67,7 +67,8 @@ describe('stageCells', () => {
 describe('addonSteps', () => {
   it('puts the page origin into the Coordinator URL step', () => {
     const steps = addonSteps('https://stand.example');
-    expect(steps.filter((t) => t.includes('https://stand.example'))).toEqual(['Paste https://stand.example into Coordinator URL.']);
+    expect(steps.filter((t) => t.includes('https://stand.example'))).toHaveLength(1);
+    expect(steps.some((t) => t.includes('live FrameMesh stand') && t.includes('Replay-only'))).toBe(true);
     expect(steps.some((t) => t.includes('Install from Disk'))).toBe(true);
     expect(ADDON_LIMITS).toMatch(/48 frames.*256/);
   });

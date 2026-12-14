@@ -11,7 +11,7 @@ Blender Add-on (SPEC §8.5): тонкий клиент на `urllib`, панел
 
 ## Публичный API
 
-- Установка: Blender → Edit → Preferences → Add-ons → Install → `addon/framemesh_addon.py` → включить.
+- Установка: Blender → Edit → Preferences → Add-ons → Install from Disk → `addon/framemesh_addon.py` → включить.
 - Панель `RENDER_PT_framemesh` (Render Properties → FrameMesh). Настройки сцены: `framemesh_url`
   (по умолчанию `http://localhost:8080`), `framemesh_price` — строка в CKB (по умолчанию `0.15`),
   переводится в целые shannons через `Decimal` (1 CKB = 10^8; не float, не IntProperty: лимит 2^31).

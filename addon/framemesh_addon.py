@@ -101,9 +101,9 @@ def network_summary(base):
 HINTS = (
     ("spp", lambda f: f"the scene has {f['spp']} Cycles samples (Render Properties \u2192 Sampling \u2192 Render \u2192 Max Samples; switch Render Engine to Cycles to see it)"),
     ("frames", lambda f: f"the scene has {f['frames']} frames (Output Properties \u2192 Frame Range)"),
-    ("price", lambda f: f"the price is {f['price'] / 10**8:g} CKB per frame (Render Properties \u2192 FrameMesh \u2192 Price per frame)"),
-    ("resolution", lambda f: f"the render size is {f['width']}\u00d7{f['height']} (Output Properties \u2192 Resolution)"),
-    ("width and height", lambda f: f"the render size is {f['width']}\u00d7{f['height']} (Output Properties \u2192 Resolution)"),
+    ("price", lambda f: f"the price is {format(decimal.Decimal(f['price']).scaleb(-8).normalize(), 'f')} CKB per frame (Render Properties \u2192 FrameMesh \u2192 Price per frame)"),
+    ("resolution", lambda f: f"the render size is {f['width']}\u00d7{f['height']} (Output Properties \u2192 Format \u2192 Resolution X/Y and %)"),
+    ("width and height", lambda f: f"the render size is {f['width']}\u00d7{f['height']} (Output Properties \u2192 Format \u2192 Resolution X/Y and %)"),
 )
 
 

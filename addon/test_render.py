@@ -212,6 +212,7 @@ def main():
             ("spp must be an integer from 1 to 256", "the scene has 24 Cycles samples (Render Properties"),
             ("frames must be an integer from 1 to 48", "the scene has 3 frames (Output Properties"),
             ("resolution must be at least 128x64", "the render size is 200\u00d7100 (Output Properties"),
+            ("price must be an integer from 1 to 1000000000", "the price is 0.15 CKB per frame (Render Properties"),
             ("something the add-on has never heard of", None),
         ):
             Mock.post_error = text
