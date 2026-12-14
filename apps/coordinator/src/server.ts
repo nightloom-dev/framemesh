@@ -22,6 +22,7 @@ import type {
   NetworkInfo,
   RogueMode,
   Shannons,
+  RogueRequest,
   WorkerId,
 } from '@framemesh/protocol';
 import { bindBlobs, MAX_BLOB_BYTES } from './blobs.ts';
@@ -192,6 +193,12 @@ export function createApiServer(o: ApiOptions): ApiServer {
   const balances = reader && createBalancesPublisher({ read: () => reader.balances(), publish: (id, e) => engine.publish(id, e), log: (m) => log(m) });
   const rogue = new Map<WorkerId, RogueMode>();
   const rogueMsg = (w: WorkerId): CoordinatorMessage => ({ type: 'rogue', mode: rogue.get(w) ?? null });
+  const setRogue = (w: WorkerId, mode: RogueMode | null) => {
+    if (!MODES.includes(mode)) throw new Error('bad rogue mode');
+    if (mode) rogue.set(w, mode);
+    else rogue.delete(w);
+    sendTo(w, rogueMsg(w));
+  };
   const sendTo = (w: WorkerId, msg: CoordinatorMessage) => {
     const ws = conns.get(w);
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -308,7 +315,39 @@ export function createApiServer(o: ApiOptions): ApiServer {
     return entry;
   };
 
+  /** the JSON body of a POST: content type, size and syntax are checked here */
+  const readJson = async (req: IncomingMessage): Promise<unknown> => {
+    if (!/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) refuse(415, 'send application/json');
+    const raw = await readBody(req, MAX_JSON_BYTES);
+    if (!raw) return refuse(413, 'body too large');
+    try {
+      return JSON.parse(raw.toString('utf8'));
+    } catch {
+      return refuse(400, 'body is not JSON');
+    }
+  };
+
   const routes: [RegExp, Record<string, Handler>][] = [
+    [
+      /^\/api\/demo\/rogue$/,
+      {
+        // SPEC 5.4: the worker defaults to w2; the mode lasts until the first circuit breaker on that worker
+        async POST({ req, res, query }) {
+          noQuery(query);
+          // SPEC 6.4: rate limit per IP on this route too (its own bucket); the contract defines no other access check
+          if (o.rateLimit && !o.rateLimit.take(`rogue:${clientKey(req, o.trustProxy ?? false)}`)) {
+            res.setHeader('Retry-After', '60');
+            return refuse(429, 'too many requests, try again later');
+          }
+          const b = (await readJson(req)) as { worker?: unknown; mode?: unknown } | null;
+          const worker = b?.worker ?? 'w2';
+          if (!WORKERS.includes(worker as WorkerId)) refuse(400, 'worker must be w1, w2 or w3');
+          if (!MODES.includes(b?.mode)) refuse(400, 'mode must be garbage, upscale, wrong_key or null');
+          setRogue(worker as WorkerId, b!.mode as RogueMode | null);
+          json(res, 200, { worker: worker as WorkerId, mode: b!.mode as RogueMode | null } satisfies RogueRequest);
+        },
+      },
+    ],
     [
       /^\/api\/network$/,
       {
@@ -360,16 +399,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
               throw err;
             }
           }
-          if (!/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) refuse(415, 'send application/json');
-          const raw = await readBody(req, MAX_JSON_BYTES);
-          if (!raw) return refuse(413, 'body too large');
-          let body: unknown;
-          try {
-            body = JSON.parse(raw.toString('utf8'));
-          } catch {
-            return refuse(400, 'body is not JSON');
-          }
-          json(res, 200, (await createJob(body)) satisfies CreateJobResponse);
+          json(res, 200, (await createJob(await readJson(req))) satisfies CreateJobResponse);
         },
       },
     ],
@@ -801,11 +831,6 @@ export function createApiServer(o: ApiOptions): ApiServer {
       server.closeAllConnections();
       await new Promise<void>((r) => server.close(() => r()));
     },
-    setRogue(w, mode) {
-      if (!MODES.includes(mode)) throw new Error('bad rogue mode');
-      if (mode) rogue.set(w, mode);
-      else rogue.delete(w);
-      sendTo(w, rogueMsg(w));
-    },
+    setRogue,
   };
 }
