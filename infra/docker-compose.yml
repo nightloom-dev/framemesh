@@ -42,7 +42,7 @@ x-fnn: &fnn
     retries: 3
     start_period: 60s
 
-# PLACEHOLDER services: the next tasks replace image, healthcheck and environment (see "PLACEHOLDER" below).
+# PLACEHOLDER service: only `web` is left (the web task replaces image, healthcheck and port 80).
 x-placeholder: &placeholder
   image: alpine:3.21
   command: ["sleep", "infinity"]
@@ -64,12 +64,47 @@ x-rpc-url:
   w2: &rpc_w2 ${FNN_W2_RPC:-http://10.77.4.2:8227}
   w3: &rpc_w3 ${FNN_W3_RPC:-http://10.77.5.2:8227}
 
+# Coordinator and render workers (SPEC 8.2): read-only root, /tmp is a tmpfs, no extra privileges, memory and CPU
+# limits (the SPEC gives no numbers; see docs/modules/infra.md for the reasoning). Profile `app`: start them only
+# after infra/net/network.json exists (the channel setup, profile `setup`).
+x-sandbox: &sandbox
+  init: true
+  restart: unless-stopped
+  logging: *logging
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  profiles: ["app"]
+
+x-worker: &worker
+  <<: *sandbox
+  build:
+    context: ..
+    dockerfile: apps/worker/Dockerfile
+  image: framemesh-worker:dev
+  # Blender runs with `-t 2` (SPEC 8.1): two CPUs; 2 GiB covers the demo scenes and a 25 MB upload with margin.
+  cpus: 2
+  mem_limit: 2g
+  memswap_limit: 2g
+  pids_limit: 256
+  # The worker creates /tmp/job/<id> itself (owned by uid 10001); frames are small PNGs.
+  tmpfs:
+    - /tmp:size=256m,mode=1777,nosuid,nodev
+  healthcheck:
+    # No port of its own: liveness only, the coordinator answers on the worker's network (200, or 503 while not all workers are connected).
+    test: ["CMD", "node", "-e", "fetch(process.env.COORDINATOR_URL+'/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.status===200||r.status===503?0:1),()=>process.exit(1))"]
+    interval: 30s
+    timeout: 6s
+    retries: 3
+    start_period: 30s
+
 services:
   fnn-artist:
     <<: *fnn
     environment:
       FNN_CONFIG: /etc/fnn/config.yml
       RPC_LISTENING_ADDR: 10.77.1.2:8227
+      FIBER_LISTENING_ADDR: /ip4/10.77.10.2/tcp/8228
       RUST_LOG: info
       FIBER_SECRET_KEY_PASSWORD: ${FNN_ARTIST_KEY_PASSWORD}
     volumes:
@@ -118,6 +153,7 @@ services:
     environment:
       FNN_CONFIG: /etc/fnn/config.yml
       RPC_LISTENING_ADDR: 10.77.3.2:8227
+      FIBER_LISTENING_ADDR: /ip4/10.77.11.3/tcp/8228
       RUST_LOG: info
       FIBER_SECRET_KEY_PASSWORD: ${FNN_W1_KEY_PASSWORD}
     volumes:
@@ -139,6 +175,7 @@ services:
     environment:
       FNN_CONFIG: /etc/fnn/config.yml
       RPC_LISTENING_ADDR: 10.77.4.2:8227
+      FIBER_LISTENING_ADDR: /ip4/10.77.12.3/tcp/8228
       RUST_LOG: info
       FIBER_SECRET_KEY_PASSWORD: ${FNN_W2_KEY_PASSWORD}
     volumes:
@@ -160,6 +197,7 @@ services:
     environment:
       FNN_CONFIG: /etc/fnn/config.yml
       RPC_LISTENING_ADDR: 10.77.5.2:8227
+      FIBER_LISTENING_ADDR: /ip4/10.77.13.3/tcp/8228
       RUST_LOG: info
       FIBER_SECRET_KEY_PASSWORD: ${FNN_W3_KEY_PASSWORD}
     volumes:
@@ -199,15 +237,71 @@ services:
       start_period: 10s
     networks: [ingress, edge]
 
-  # PLACEHOLDER (replace in the coordinator task): image, healthcheck on /api/health, environment, limits.
   coordinator:
-    <<: *placeholder
+    <<: *sandbox
+    build:
+      context: ..
+      dockerfile: apps/coordinator/Dockerfile
+    image: framemesh-coordinator:dev
+    # Reference frames and tiles render in a Blender child (`-t 2`, one at a time), plus up to 256 MiB of decrypted
+    # frames (OUTPUT_MAX_BYTES), an upload parse of ~200 MiB peak and ffmpeg: 3 GiB, 2 CPUs.
+    cpus: 2
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 512
+    tmpfs:
+      - /tmp:size=512m,mode=1777,nosuid,nodev
+    # No ports: Caddy reaches it as coordinator:8080 on `edge`; /ws/worker is not routed by Caddy.
     environment:
+      COORDINATOR_HOST: ${COORDINATOR_HOST:-0.0.0.0}
+      COORDINATOR_PORT: "8080"
       FNN_ARTIST_RPC: *rpc_artist
       FNN_HUB_RPC: *rpc_hub
       FNN_W1_RPC: *rpc_w1
       FNN_W2_RPC: *rpc_w2
       FNN_W3_RPC: *rpc_w3
+      NETWORK_JSON: /etc/framemesh/network.json
+      # One token per worker (w1, w2, w3 in this order), the same values the workers get below.
+      WORKER_TOKENS: ${WORKER_W1_TOKEN:-},${WORKER_W2_TOKEN:-},${WORKER_W3_TOKEN:-}
+      PRICE_PER_FRAME_SHANNONS: ${PRICE_PER_FRAME_SHANNONS:-}
+      MAX_FEE_SHANNONS: ${MAX_FEE_SHANNONS:-}
+      ARTIST_MIN_BALANCE_SHANNONS: ${ARTIST_MIN_BALANCE_SHANNONS:-}
+      HUB_WORKER_MIN_BALANCE_SHANNONS: ${HUB_WORKER_MIN_BALANCE_SHANNONS:-}
+      SSIM_MIN: ${SSIM_MIN:-}
+      TILE_SSIM_MIN: ${TILE_SSIM_MIN:-}
+      LAPLACE_RATIO_MIN: ${LAPLACE_RATIO_MIN:-}
+      CUSTOM_MAX_RES: ${CUSTOM_MAX_RES:-}
+      CUSTOM_MAX_SPP: ${CUSTOM_MAX_SPP:-}
+      RENDER_TIMEOUT_MS: ${RENDER_TIMEOUT_MS:-}
+      BLENDER_BIN: ${BLENDER_BIN:-/opt/blender/blender}
+      SCENES_DIR: ${SCENES_DIR:-/opt/framemesh/scenes}
+      RENDER_CLI: ${RENDER_CLI:-/app/apps/worker/src/render-cli.ts}
+      REPLAY_DIR: /var/lib/framemesh/replays
+      UPLOAD_DIR: /var/lib/framemesh/uploads
+      # Only reachable through Caddy, which sets X-Forwarded-For: the client address comes from it.
+      TRUST_PROXY: "1"
+      # Variables of coordinator branches not merged yet; the defaults are the coordinator's own.
+      JOB_RATE_PER_MIN: ${JOB_RATE_PER_MIN:-10}
+      MAX_QUEUED_JOBS: ${MAX_QUEUED_JOBS:-16}
+      OUTPUT_MAX_BYTES: ${OUTPUT_MAX_BYTES:-268435456}
+      FFMPEG_BIN: ${FFMPEG_BIN:-/usr/bin/ffmpeg}
+      FFMPEG_TIMEOUT_MS: ${FFMPEG_TIMEOUT_MS:-120000}
+      MP4_MAX_BYTES: ${MP4_MAX_BYTES:-67108864}
+    volumes:
+      - type: bind
+        source: ./net
+        target: /etc/framemesh
+        read_only: true
+        bind:
+          create_host_path: false
+      - replays:/var/lib/framemesh/replays
+      - uploads:/var/lib/framemesh/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.status===200||r.status===503?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 40s
     depends_on:
       fnn-artist: {condition: service_healthy}
       fnn-hub: {condition: service_healthy}
@@ -225,35 +319,109 @@ services:
     <<: *placeholder
     networks: [edge]
 
-  # PLACEHOLDER (replace in the worker task): image, healthcheck, sandbox limits (SPEC 8.2: read-only root, tmpfs /tmp, memory and CPU).
   worker-1:
-    <<: *placeholder
+    <<: *worker
     environment:
+      WORKER_ID: w1
+      WORKER_TOKEN: ${WORKER_W1_TOKEN:-}
+      COORDINATOR_URL: http://10.77.3.3:8080
+      PRICE_PER_FRAME_SHANNONS: ${PRICE_PER_FRAME_SHANNONS:-}
       FNN_W1_RPC: *rpc_w1
+      BLENDER_BIN: ${BLENDER_BIN:-/opt/blender/blender}
+      SCENES_DIR: ${SCENES_DIR:-/opt/framemesh/scenes}
     depends_on:
       fnn-w1: {condition: service_healthy}
+      coordinator: {condition: service_started}
+    # Only the network to the coordinator and to its own node; no route to the internet.
     networks:
       rpc_w1: {ipv4_address: 10.77.3.4}
 
-  # PLACEHOLDER (replace in the worker task): image, healthcheck, sandbox limits (SPEC 8.2: read-only root, tmpfs /tmp, memory and CPU).
   worker-2:
-    <<: *placeholder
+    <<: *worker
     environment:
+      WORKER_ID: w2
+      WORKER_TOKEN: ${WORKER_W2_TOKEN:-}
+      COORDINATOR_URL: http://10.77.4.3:8080
+      PRICE_PER_FRAME_SHANNONS: ${PRICE_PER_FRAME_SHANNONS:-}
       FNN_W2_RPC: *rpc_w2
+      BLENDER_BIN: ${BLENDER_BIN:-/opt/blender/blender}
+      SCENES_DIR: ${SCENES_DIR:-/opt/framemesh/scenes}
     depends_on:
       fnn-w2: {condition: service_healthy}
+      coordinator: {condition: service_started}
+    # Only the network to the coordinator and to its own node; no route to the internet.
     networks:
       rpc_w2: {ipv4_address: 10.77.4.4}
 
-  # PLACEHOLDER (replace in the worker task): image, healthcheck, sandbox limits (SPEC 8.2: read-only root, tmpfs /tmp, memory and CPU).
   worker-3:
-    <<: *placeholder
+    <<: *worker
     environment:
+      WORKER_ID: w3
+      WORKER_TOKEN: ${WORKER_W3_TOKEN:-}
+      COORDINATOR_URL: http://10.77.5.3:8080
+      PRICE_PER_FRAME_SHANNONS: ${PRICE_PER_FRAME_SHANNONS:-}
       FNN_W3_RPC: *rpc_w3
+      BLENDER_BIN: ${BLENDER_BIN:-/opt/blender/blender}
+      SCENES_DIR: ${SCENES_DIR:-/opt/framemesh/scenes}
     depends_on:
       fnn-w3: {condition: service_healthy}
+      coordinator: {condition: service_started}
+    # Only the network to the coordinator and to its own node; no route to the internet.
     networks:
       rpc_w3: {ipv4_address: 10.77.5.4}
+
+  # One-off channel setup (SPEC 3.3): `docker compose --profile setup run --rm channels`. Writes infra/net/network.json on
+  # the host (only infra/net is mounted, create it first; run as the host user, STAND_UID/STAND_GID) and exits. Not started by `up`.
+  channels:
+    image: framemesh-coordinator:dev
+    build:
+      context: ..
+      dockerfile: apps/coordinator/Dockerfile
+    profiles: ["setup"]
+    init: true
+    restart: "no"
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "${STAND_UID:-1000}:${STAND_GID:-1000}"
+    command: ["node", "packages/fnn/scripts/setup-channels.ts"]
+    environment:
+      FNN_ARTIST_RPC: *rpc_artist
+      FNN_HUB_RPC: *rpc_hub
+      FNN_W1_RPC: *rpc_w1
+      FNN_W2_RPC: *rpc_w2
+      FNN_W3_RPC: *rpc_w3
+      FNN_HUB_P2P: ${FNN_HUB_P2P:-}
+      FNN_W1_P2P: ${FNN_W1_P2P:-}
+      FNN_W2_P2P: ${FNN_W2_P2P:-}
+      FNN_W3_P2P: ${FNN_W3_P2P:-}
+      HUB_FEE_PPM: ${HUB_FEE_PPM:-}
+      CHANNEL_ARTIST_HUB_SHANNONS: ${CHANNEL_ARTIST_HUB_SHANNONS:-}
+      CHANNEL_HUB_WORKER_SHANNONS: ${CHANNEL_HUB_WORKER_SHANNONS:-}
+      CHANNEL_READY_TIMEOUT_MS: ${CHANNEL_READY_TIMEOUT_MS:-}
+      PEER_READY_TIMEOUT_MS: ${PEER_READY_TIMEOUT_MS:-}
+      NETWORK_JSON: /out/network.json
+    volumes:
+      - type: bind
+        source: ./net
+        target: /out
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    depends_on:
+      fnn-artist: {condition: service_healthy}
+      fnn-hub: {condition: service_healthy}
+      fnn-w1: {condition: service_healthy}
+      fnn-w2: {condition: service_healthy}
+      fnn-w3: {condition: service_healthy}
+    networks:
+      rpc_artist: {ipv4_address: 10.77.1.5}
+      rpc_hub: {ipv4_address: 10.77.2.5}
+      rpc_w1: {ipv4_address: 10.77.3.5}
+      rpc_w2: {ipv4_address: 10.77.4.5}
+      rpc_w3: {ipv4_address: 10.77.5.5}
 
 networks:
   # Public side: only Caddy, with the route out for certificates.
@@ -315,3 +483,6 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  # Replay recordings (REPLAY_DIR) and uploaded scenes (UPLOAD_DIR) of the coordinator.
+  replays:
+  uploads:

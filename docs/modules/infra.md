@@ -1,6 +1,6 @@
 # infra: compose-стенд
 
-Стенд целиком на одном сервере под Docker Compose: `infra/docker-compose.yml`. Здесь есть пять нод fnn, Caddy и заглушки. Заглушки: coordinator, `worker-1..3`, web. Их заменят следующие задачи.
+Стенд целиком на одном сервере под Docker Compose: `infra/docker-compose.yml`. Здесь пять нод fnn, Caddy, coordinator, `worker-1..3` (образы `apps/*/Dockerfile`, контекст — корень репо) и одноразовый `channels`. Заглушка осталась одна: web. Порядок первого запуска — `infra/README.md`.
 
 ## Что лежит в infra/
 
@@ -11,7 +11,7 @@
 | `fnn/entrypoint.sh` | запуск `fnn -c <конфиг> -d /fiber`; без пароля или без `ckb/key` нода не стартует; сам ничего не создаёт |
 | `fnn/config.hub.yml`, `fnn/config.leaf.yml` | `config/testnet/config.yml` тега v0.10.1 с правками, помеченными `framemesh:`. Hub оставил bootnode-ы Pudge. У Artist и W1..W3 bootnode-ов нет |
 | `Caddyfile` | один сайт `FRAMEMESH_DOMAIN`, HTTPS, `/api/*` и `/ws/jobs/*` на coordinator:8080, остальное на web:80; `/ws/worker` наружу не отдаётся |
-| `test/compose.test.ts` | разбор вывода `docker compose config` и проверка файлов; корневой vitest его пока не берёт (в `vitest.config.ts` нет `infra/`) |
+| `apps/coordinator/test/infra-compose.test.ts` | разбор `docker compose config` и проверка файлов; лежит в путях coordinator, чтобы его брал корневой vitest |
 
 ## Сети: кто кого видит
 
@@ -64,10 +64,11 @@ sudo install -d -m 0700 -o 10001 -g 10001 /srv/framemesh /srv/framemesh/fnn /srv
 # положить ckb/key каждой ноды (см. выше), chown 10001:10001, chmod 600
 docker compose -f infra/docker-compose.yml --env-file .env config -q
 docker compose -f infra/docker-compose.yml --env-file .env up -d --build          # ноды и Caddy
-docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d    # плюс заглушки (после задач coordinator, worker, web)
+docker compose -f infra/docker-compose.yml --env-file .env --profile setup run --rm channels  # каналы, пишет infra/net/network.json (ноды пополнены; адреса — `packages/fnn/scripts/funding-address.ts`, см. README)
+docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d --build   # coordinator, воркеры, web
 ```
 
-`install -d` создаёт недостающие родительские каталоги владельцем root, поэтому каждый уровень (`/srv/framemesh`, `fnn`, каталог ноды, `ckb`) назван явно. `/srv` должен уже существовать; если каталог данных другой, перечислить все его уровни ниже существующего.
+`install -d` создаёт недостающие родители владельцем root, поэтому каждый уровень назван явно; `/srv` должен существовать; для другого каталога данных перечислить все уровни ниже существующего.
 
 ## Health check, перезапуск, логи
 
@@ -75,16 +76,17 @@ docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d  
 - Caddy: `wget` на admin API `127.0.0.1:2019`.
 - coordinator ждёт здоровых Artist и Hub, `worker-i` — свою ноду (`depends_on: service_healthy`).
 - Все сервисы: `restart: unless-stopped`, логи `json-file` 10 МБ x 3.
-- Лимитов памяти и CPU для нод нет: в SPEC для них чисел нет.
 - Rate limit — в coordinator (SPEC §6.4), не в Caddy.
 
-## Что осталось заглушкой
+## coordinator, воркеры, channels
 
-Профиль `app` (образ `alpine:3.21`, `sleep infinity`, healthcheck `true`): `coordinator` (задача coordinator: образ, healthcheck `/api/health`, переменные, порт 8080), `worker-1..3` (образ Blender, песочница по §8.2: read-only корень, tmpfs `/tmp`, лимиты), `web` (образ, порт 80). Размещение сетей у них уже настоящее.
+Профиль `app`: `coordinator`, `worker-1..3`, `web`; профиль `setup`: `channels` (`docker compose --profile setup run --rm channels` пишет `infra/net/network.json` на хост, смонтирован только `infra/net` (его читает coordinator, read-only), запуск от `STAND_UID`). Песочница (SPEC §8.2): `read_only`, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges`. Лимиты (в SPEC чисел нет, выбраны здесь): воркер 2 CPU (Blender `-t 2`) и 2 ГБ; coordinator 2 CPU и 3 ГБ (эталоны в Blender, до 256 МБ кадров `OUTPUT_MAX_BYTES`, пик разбора загрузки ~200 МБ, ffmpeg). Тома `replays` и `uploads`. Воркер только в `rpc_wi`: к coordinator (10.77.x.3:8080) и своей ноде; `channels` сидит на всех `rpc_*` (одноразовый, без слушателя). `TRUST_PROXY=1`. Healthcheck воркера - ответ coordinator `/api/health`. Ноды Artist, W1..W3 слушают p2p только на адресе своей `p2p_*` (`FIBER_LISTENING_ADDR`); у Hub четыре сети, адрес не задан.
+
+Риск: эталонные рендеры загруженных сцен идут внутри контейнера coordinator, у которого есть выход в интернет и доступ к платёжному RPC ноды Artist; скрипты в `.blend` выключены `--disable-autoexec`, отдельный контейнер-песочница для рендеров - задача на потом.
 
 ## Не проверено без запуска
 
-Сборка образа, имена файлов в архиве (`fnn`, `fnn-cli`, `config/` по `package-release.sh` тега), код выхода `fnn-cli` при недоступной ноде, формат вывода `pubkey`, запуск от uid 10001 с бинарём `portable`, теги `debian:bookworm-slim`, `caddy:2-alpine`, `alpine:3.21` (без закрепления по digest).
+Сборка образов, запуск Blender и Node при read-only корне, `FIBER_LISTENING_ADDR`, адрес из `funding-address.ts` на живой ноде, имена файлов в архиве fnn, `fnn-cli` при недоступной ноде, uid 10001 с бинарём `portable`; теги без digest. См. `infra/README.md`.
 
 ## Каналы
 
