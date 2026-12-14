@@ -1,3 +1,4 @@
+import { postJson } from '../api.ts';
 import type { JobStatus } from '@framemesh/protocol';
 
 export type JobAction = 'pause' | 'resume' | 'cancel';
@@ -13,12 +14,7 @@ export function availableActions(status: JobStatus | null): JobAction[] {
   return (status && BY_STATUS[status]) || [];
 }
 
-/** POST /api/jobs/:id/<action>; ошибка API — исключение с текстом ответа. */
-export async function postJobAction(
-  fetchFn: typeof fetch,
-  jobId: string,
-  action: JobAction,
-): Promise<void> {
-  const res = await fetchFn(`/api/jobs/${encodeURIComponent(jobId)}/${action}`, { method: 'POST' });
-  if (!res.ok) throw new Error((await res.text().catch(() => '')) || `${action} failed: HTTP ${res.status}`);
+/** POST /api/jobs/:id/<action>; ошибка API — исключение с её текстом. */
+export async function postJobAction(jobId: string, action: JobAction): Promise<void> {
+  await postJson(`/api/jobs/${encodeURIComponent(jobId)}/${action}`);
 }

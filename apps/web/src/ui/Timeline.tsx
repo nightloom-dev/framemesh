@@ -63,7 +63,8 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
         </div>
       )}
       {past.map((p, i) => {
-        const reason = p.verdict ?? p.cb?.reason ?? 'FAILED';
+        // причина: сначала браузерный вердикт, потом серверный
+        const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
         return (
           <div key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
             {p.worker}: {reason}
@@ -79,10 +80,11 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
 }
 
 export function Timeline() {
-  const { view } = useJobSession();
+  const { view, totalFrames } = useJobSession();
   useFrameVerification();
   useCheckVersion(); // прогресс зависит от браузерных вердиктов
-  const { done, total } = progress(view.frames, (h) => checkStore.get(h)?.result?.verdict);
+  const { done, total: seen } = progress(view.frames, (h) => checkStore.get(h)?.result?.verdict);
+  const total = totalFrames ?? seen;
   const ks = Object.keys(view.frames).map(Number).sort((a, b) => a - b);
   return (
     <section className="panel area-timeline timeline" data-testid="timeline" data-status={view.status ?? ''}>
