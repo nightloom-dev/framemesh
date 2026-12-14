@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { DEMO_SCENES, bytesToHex, encodeAad, invoiceDescription } from '@framemesh/protocol';
 import type { AssignMessage, Hex, RogueMode, Shannons, WorkerId, WorkerMessage } from '@framemesh/protocol';
+import * as fnnPackage from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
 import type { Renderer } from './renderer.ts';
 import { MAX_SEED, inRange, validRes } from './limits.ts';
@@ -50,13 +51,22 @@ function parseAssign(m: Record<string, unknown>): { a: AssignMessage; price?: Sh
   return { a, price: price as Shannons | undefined };
 }
 
-const KNOWN_ERROR_NAME = /^(Fnn[A-Za-z]{0,30}Error|Error|TypeError|RangeError|AbortError|TimeoutError)$/;
+/** The error classes `@framemesh/fnn` exports, derived from the package so the list cannot drift, plus the built-ins a fetch can throw. */
+const KNOWN_ERROR_NAMES: ReadonlySet<string> = new Set([
+  ...(Object.values(fnnPackage) as unknown[])
+    .filter((v): v is new (...a: never[]) => Error => typeof v === 'function' && v.prototype instanceof Error)
+    .map((c) => c.name),
+  'Error', 'TypeError', 'RangeError', 'AbortError', 'TimeoutError',
+]);
+
+/** JSON-RPC reserved error codes (-32768..-32000: what fnn answers, e.g. -32000, -32601, -32602), and 0, the client's code for a non-numeric one. */
+const validRpcCode = (c: unknown): c is number => typeof c === 'number' && Number.isInteger(c) && (c === 0 || (c >= -32768 && c <= -32000));
 
 /** A node error reduced to its name or code: the node's own text may echo the request, and so the key. */
 function nodeErrorLabel(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
-  if (typeof code === 'number' && Number.isInteger(code)) return String(code);
-  return e instanceof Error && KNOWN_ERROR_NAME.test(e.name) ? e.name : 'unknown';
+  if (validRpcCode(code)) return String(code);
+  return e instanceof Error && KNOWN_ERROR_NAMES.has(e.name) ? e.name : 'unknown';
 }
 
 export function createWorker(o: WorkerOptions): Worker {
@@ -162,9 +172,6 @@ export function createWorker(o: WorkerOptions): Worker {
 
   async function runFrame(ws: WebSocket, a: AssignMessage, { ac }: Run, amount: Shannons): Promise<void> {
     const { signal } = ac;
-    const secrets: string[] = [];
-    const scrub = (s: string): string =>
-      secrets.reduce((acc, h) => acc.replace(new RegExp(h, 'gi'), '[redacted]'), s);
     try {
       log(`assign ${a.job_id}:${a.k}`);
       // The mode is read once, here: a `rogue` message that arrives during this frame applies from the next one.
@@ -173,23 +180,23 @@ export function createWorker(o: WorkerOptions): Worker {
 
       // Fresh preimage and nonce per attempt: the node refuses a payment hash it already has.
       const preimage = bytesToHex(randomBytes(32));
-      secrets.push(preimage.slice(2));
       const aad = encodeAad(a.job_id, a.k, nodeId!);
       const enc = await sealFrame(out, aad, preimage, bytesToHex(randomBytes(12)));
-      secrets.push(enc.key.slice(2));
       signal.throwIfAborted();
 
-      const invoice = await o.fnn
-        .new_invoice({
+      // try/catch, not `.catch`: a synchronous throw takes the same labelling path as a rejection.
+      let invoice;
+      try {
+        invoice = await o.fnn.new_invoice({
           amount,
           currency: 'Fibt',
           payment_preimage: preimage,
           hash_algorithm: 'sha256',
           description: invoiceDescription(a.job_id, a.k),
-        })
-        .catch((e: unknown) => {
-          throw new Error(`invoice failed: ${nodeErrorLabel(e)}`);
         });
+      } catch (e) {
+        throw new Error(`invoice failed: ${nodeErrorLabel(e)}`, { cause: e });
+      }
       signal.throwIfAborted();
 
       const res = await doFetch(`${base}/api/frames/${encodeURIComponent(a.job_id)}/${a.k}`, {
@@ -206,7 +213,7 @@ export function createWorker(o: WorkerOptions): Worker {
       log(`frame_ready ${a.job_id}:${a.k}`);
     } catch (e) {
       if (signal.aborted) return;
-      const error = scrub(e instanceof Error ? e.message : 'unknown error');
+      const error = e instanceof Error ? e.message : 'unknown error';
       log(`frame ${a.job_id}:${a.k} failed: ${error}`);
       send(ws, { type: 'frame_error', job_id: a.job_id, k: a.k, error });
     }
