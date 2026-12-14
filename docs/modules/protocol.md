@@ -16,6 +16,9 @@ merkle, PNG-декодер, SSIM и tile-check (`verifyFrame`), сводка м�
 `@framemesh/protocol` (`src/index.ts`) и `@framemesh/protocol/fixtures` (`src/fixtures.ts`) — сигнатуры в
 контракте. Всё, что не реэкспортирует `index.ts`, — внутреннее.
 
+Общие константы (ADR-0015): `WORKER_IDS`, `ROGUE_MODES`, `JOB_ID_RE`, `MAX_BLEND_BYTES`, `MAX_FRAME_SIDE`;
+тип `ReplayIndex` (файл `/replay/index.json`). Модули берут их отсюда, а не копируют.
+
 ## Зависит от
 
 Ни от чего: WebCrypto и `DecompressionStream` — глобальные в Node 22 и браузере.

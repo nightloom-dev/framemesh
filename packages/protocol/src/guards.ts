@@ -1,9 +1,10 @@
+import { JOB_ID_RE } from "./constants.ts";
 import type { WorkerMessage } from "./types.ts";
 
 const isHex = (v: unknown): boolean =>
   typeof v === "string" && /^0x(?:[0-9a-f]{2})+$/.test(v);
 const isJobId = (v: unknown): boolean =>
-  typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+  typeof v === "string" && JOB_ID_RE.test(v);
 const isStr = (v: unknown): boolean => typeof v === "string";
 const isInt = (v: unknown): boolean =>
   Number.isInteger(v) && (v as number) >= 0;

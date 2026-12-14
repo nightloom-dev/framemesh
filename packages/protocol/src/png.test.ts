@@ -174,7 +174,7 @@ describe('png', () => {
     for (const [name, end] of [['IHDR', 33], ['IDAT', good.length - 12], ['IEND', good.length]] as const) {
       const bad = good.slice();
       bad[end - 1]! ^= 1;
-      await expect(decodePng(bad), name).rejects.toThrow(`CRC of chunk ${name}`);
+      await expect(decodePng(bad), name).rejects.toThrow(`CRC mismatch in chunk ${name}`);
     }
   });
 

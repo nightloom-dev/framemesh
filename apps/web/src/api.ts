@@ -1,6 +1,4 @@
-import { DEFAULT_JOB_FRAMES, type ApiError, type CreateJobRequest, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
-
-export const MAX_BLEND_BYTES = 25 * 1024 * 1024;
+import { DEFAULT_JOB_FRAMES, MAX_BLEND_BYTES, type ApiError, type CreateJobRequest, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
 
 /** Тело POST /api/jobs для демо-сцены. */
 export const sceneBody = (sceneId: DemoSceneId): CreateJobRequest => ({ scene_id: sceneId, frames: DEFAULT_JOB_FRAMES });
