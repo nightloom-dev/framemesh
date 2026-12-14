@@ -156,6 +156,7 @@ describe('png', () => {
     const no = (b: Uint8Array) => expect(decodePng(b)).rejects.toThrow('прозрачность не принимается');
     await no(build(2, 1, 8, 6, [0, 1, 2, 3, 255, 4, 5, 6, 254]));
     await no(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 0xff, 0xfe])); // старший байт 255, младший нет
+    await no(build(1, 1, 16, 6, [0, 1, 0, 2, 0, 3, 0, 0xfe, 0xff])); // младший байт 255, старший нет
     await no(build(2, 1, 8, 4, [0, 9, 255, 9, 0]));
     await no(build(1, 1, 16, 4, [0, 9, 9, 0xff, 0xfe]));
   });

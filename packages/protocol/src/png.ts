@@ -139,7 +139,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     data[o] = r;
     data[o + 1] = gy ? r : rows[s + step]!;
     data[o + 2] = gy ? r : rows[s + 2 * step]!;
-    data[o + 3] = ch === 2 ? rows[s + step]! : ch === 4 ? rows[s + 3 * step]! : 255;
+    data[o + 3] = 255; // прозрачность отклонена выше
   }
   return { width, height, data };
 }
