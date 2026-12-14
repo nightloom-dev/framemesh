@@ -16,6 +16,7 @@ import type { FrameRefs, Hex, JobEvent, Verdict, WorkerId } from '@framemesh/pro
 import { createFrameBlobs, MAX_BLOB_BYTES } from './blobs.ts';
 import { createApiServer } from './server.ts';
 import type { ApiOptions } from './server.ts';
+import { MAX_REQUEUES } from './core.ts';
 import type { Payments } from './core.ts';
 import { createPaymentAgent } from './payments.ts';
 import { createOutput } from './output.ts';
@@ -1209,10 +1210,14 @@ describe('references that are not configured (a failing prepare)', () => {
     const h = await boot({ references: placeholderReferences });
     const job = await h.submit(1);
     const w1 = await worker(h, 'w1');
+    const got: unknown[] = [];
+    w1.ws.on('message', (d: RawData) => got.push(JSON.parse(d.toString()).type));
     const ev = await watch(h, job);
     for (;;) if ((await ev.until('job_state')).status === 'failed') break;
     expect(h.pay.cfg.checks + h.pay.cfg.pays).toBe(0);
-    expect(h.api.coordinator.history(job).map((e) => e.type)).toEqual(['job_state', 'job_state']);
+    expect(got).not.toContain('assign');
+    // each failed preparation announced the frame (MAX_REQUEUES attempts), none reached the worker
+    expect(h.api.coordinator.history(job).map((e) => e.type)).toEqual(['job_state', ...Array(MAX_REQUEUES).fill('frame_assigned'), 'job_state']);
     w1.ws.close();
     expect(h.logs.join('\n')).toContain('references are not configured');
   });

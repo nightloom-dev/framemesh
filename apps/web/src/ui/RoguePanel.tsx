@@ -5,7 +5,7 @@ import { activeMode, arm, isRogueUnavailable, postRogue, ROGUE_MODES, ROGUE_UNAV
 import './rogue-panel.css';
 
 export function RoguePanel() {
-  const { mode: sessionMode, view } = useJobSession();
+  const { mode: sessionMode, view, networkDown } = useJobSession();
   const [armed, setArmed] = useState<Armed | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -40,8 +40,8 @@ export function RoguePanel() {
             type="button"
             data-testid={`rogue-${mode}`}
             aria-pressed={active === mode}
-            disabled={replay || unavailable}
-            title={replay ? 'Unavailable in Replay: the recording is fixed' : unavailable ? 'Not available on this stand' : `Make W2 misbehave: ${label}`}
+            disabled={replay || unavailable || networkDown}
+            title={replay ? 'Unavailable in Replay: the recording is fixed' : networkDown ? 'Coordinator is unreachable' : unavailable ? 'Not available on this stand' : `Make W2 misbehave: ${label}`}
             onClick={() => void pick(mode)}
           >
             {label}

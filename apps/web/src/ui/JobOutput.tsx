@@ -6,22 +6,26 @@ import { explorerTxUrl, postJson } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { progress } from '../verify/logic.ts';
-import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
+import { mp4Plan, pollAnchor } from './anchor.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// key=jobId: локальное состояние (tx, status, err) пересоздаётся в том же рендере, что и смена джоба
 export function JobOutput() {
-  const { mode, view, network, jobId, run, anchor: savedAnchor } = useJobSession();
+  return <JobOutputBody key={useJobSession().jobId} />;
+}
+
+function JobOutputBody() {
+  const { mode, view, network, jobId, run, anchor: savedAnchor, outputs } = useJobSession();
   const replay = mode === 'replay';
+  const files = { mp4: !replay || outputs.includes('mp4'), zip: !replay || outputs.includes('zip') };
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
-  const [files, setFiles] = useState({ mp4: !replay, zip: !replay });
   const [tx, setTx] = useState<string | null>(null);
   const [status, setStatus] = useState<'pending' | 'committed' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
-  const jobRef = useRef(jobId);
-  jobRef.current = jobId;
+  const alive = useRef(false); // false после размонтирования (в т.ч. смены джоба): поздний ответ POST не стартует опрос
   const stopPoll = useRef<() => void>(() => {});
 
   const startPoll = (id: string) => {
@@ -29,14 +33,14 @@ export function JobOutput() {
     stopPoll.current = pollAnchor(id, (a) => setStatus(a.status), (e) => setErr(msg(e)));
   };
 
-  // смена джоба и размонтирование: стоп опроса, сброс anchor
+  // размонтирование (в том числе смена джоба по key): стоп опроса
   useEffect(() => {
-    setTx(null);
-    setStatus(null);
-    setErr(null);
-    setVideoFailed(false);
-    return () => stopPoll.current();
-  }, [jobId, replay]);
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      stopPoll.current();
+    };
+  }, []);
 
   // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
   useEffect(() => {
@@ -49,18 +53,13 @@ export function JobOutput() {
   useEffect(() => {
     if (!replay) return setBase(jobId && `/api/jobs/${encodeURIComponent(jobId)}`);
     if (!run) return setBase(null);
-    let live = true;
     setBase(replayBase(run));
-    replayOutputs(replayBase(run)).then((f) => live && setFiles(f));
-    return () => {
-      live = false;
-    };
   }, [replay, jobId, run]);
 
   useCheckVersion();
   const passCount = progress(view.frames, (h) => checkStore.get(h)).done;
-  const plan = replay ? (files.mp4 ? 'player' : 'unavailable') : mp4Plan(passCount, videoFailed);
-  const showMp4 = plan === 'player' && (!replay || files.mp4);
+  const plan = mp4Plan(replay ? Number(files.mp4) : passCount, videoFailed);
+  const showMp4 = plan === 'player';
   const noFrames = !replay && plan === 'none';
 
   const anchor = async () => {
@@ -68,12 +67,12 @@ export function JobOutput() {
     setErr(null);
     try {
       const { tx_hash } = await postJson<AnchorResponse>(`/api/jobs/${encodeURIComponent(jobId)}/anchor`);
-      if (jobRef.current !== jobId) return;
+      if (!alive.current) return;
       setTx(tx_hash);
       setStatus('pending');
       startPoll(jobId);
     } catch (e) {
-      if (jobRef.current === jobId) setErr(msg(e));
+      if (alive.current) setErr(msg(e));
     }
   };
 
@@ -83,7 +82,7 @@ export function JobOutput() {
       {view.done && base && (
         <>
           {showMp4 && <video controls preload="none" src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
-          {!replay && plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available on this stand</p>}
+          {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available on this stand</p>}
           {noFrames && <p className="hint">No verified frames — nothing to download</p>}
           {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
           <p className="links">

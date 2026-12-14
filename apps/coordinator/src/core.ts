@@ -250,20 +250,24 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
     }
   }
 
-  /** the slot is taken at once; frame_assigned and `assign` go out when the references are ready */
+  /**
+   * The slot is taken and frame_assigned is emitted at once (the frame is reserved for the worker: AC-23 measures the
+   * time to this event); `assign` goes out only when the references are ready. If the frame goes back to the queue
+   * before that (pause, disconnect, prepare failure) a later frame_assigned follows, like after any re-queue.
+   */
   function assign(job: Job, frame: Frame, worker: WorkerId) {
     const { spec } = job;
     frame.state = 'assigned';
     const slot: Slot = { job, frame, worker, sent: false, ready: false, paying: false, pays: 0 };
     busy.set(worker, slot);
+    emit(job, { type: 'frame_assigned', k: frame.k, worker });
     guarded(slot, 'prepare_failed', async () => {
       await ports.references.prepare(spec.job_id, frame.k);
       if (busy.get(worker) !== slot) return; // worker left or job stopped meanwhile
-      // Pause: no new frames; the frame is assigned again on resume (references prepared twice), no re-queue counted.
+      // Pause: no new frames; the frame is assigned again on resume (a second frame_assigned, references prepared twice), no re-queue counted.
       // Other statuses: stop() already freed unsent slots, this is only a fail-safe.
       if (job.status !== 'running') return release(slot);
       slot.sent = true;
-      emit(job, { type: 'frame_assigned', k: frame.k, worker });
       ports.workers.send(worker, {
         type: 'assign',
         job_id: spec.job_id,

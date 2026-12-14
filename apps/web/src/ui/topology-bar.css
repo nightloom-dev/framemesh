@@ -4,3 +4,8 @@
 .topology-bar .channels li { font-size: 13px; }
 .topology-bar .badge { display: inline-block; margin: 0 0 8px; }
 .topology-bar .muted { color: var(--muted); }
+.topology-bar .channels { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 4px 24px; }
+.topology-bar .channels li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+@media (max-width: 600px) {
+  .topology-bar .channels, .topology-bar .channels li { display: flex; flex-wrap: wrap; gap: 0 12px; }
+}

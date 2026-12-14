@@ -5,10 +5,11 @@ import { useJobSession } from '../session.tsx';
 import './scene-picker.css';
 
 export function ScenePicker() {
-  const { view, mode, error, startLive, startReplay } = useJobSession();
+  const { view, mode, error, networkDown, startLive, startReplay } = useJobSession();
   const [busy, setBusy] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateJobResponse | null>(null);
+  const off = networkDown ? 'Coordinator is unreachable' : undefined;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const run = async (body: object | FormData) => {
@@ -42,14 +43,14 @@ export function ScenePicker() {
       <h2>Scene</h2>
       <div className="scenes">
         {DEMO_SCENES.map((s) => (
-          <button key={s.scene_id} type="button" data-testid={`scene-${s.scene_id}`} disabled={busy} onClick={() => pick(s.scene_id)}>
+          <button key={s.scene_id} type="button" data-testid={`scene-${s.scene_id}`} disabled={busy || networkDown} title={off} onClick={() => pick(s.scene_id)}>
             {s.title}
           </button>
         ))}
       </div>
       <label className="upload">
         Upload custom .blend (max 25 MB){' '}
-        <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy || mode === 'replay'} onChange={(e) => upload(e.target.files?.[0])} />
+        <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy || mode === 'replay' || networkDown} title={mode === 'replay' ? 'Not available in Replay' : off} onChange={(e) => upload(e.target.files?.[0])} />
       </label>
       {queued && (
         <p data-testid="queue-info">

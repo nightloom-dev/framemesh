@@ -44,15 +44,15 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
   return out;
 }
 
-// ADR-0009: остальные чанки (APNG, gAMA, cHRM, iCCP, sRGB...) браузер показал бы иначе, чем проверка
-const CHUNKS = new Set('IHDR PLTE tRNS IDAT IEND eXIf oFFs pHYs tEXt zTXt iTXt tIME'.split(' '));
+// ADR-0009: только IHDR IDAT IEND — их пишет Blender и оставляет stripPng. Всё прочее (eXIf, pHYs, APNG, gAMA...)
+// браузер или ffmpeg показал бы иначе, чем проверка; PLTE не читаем, tRNS Chromium применяет и к цвету 0/2.
+const CHUNKS = new Set('IHDR IDAT IEND'.split(' '));
 
 export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
   if (png.length < 8 || SIG.some((s, i) => png[i] !== s)) throw new Error('png: нет сигнатуры');
   let ihdr: Uint8Array | null = null;
   let iend = false;
-  let idatDone = false;
   const idat: Uint8Array[] = [];
   for (let p = 8, first = true; p < png.length; first = false) {
     if (iend) throw new Error('png: данные после IEND');
@@ -63,18 +63,15 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
     const body = png.subarray(p + 8, p + 8 + len);
     if (first && type !== 'IHDR') throw new Error(`png: первый чанк ${type}, а не IHDR`);
     if (!CHUNKS.has(type)) throw new Error(`png: чанк ${type} не из списка`);
+    if (crc32(png.subarray(p + 4, p + 8 + len)) !== dv.getUint32(p + 8 + len)) throw new Error(`png: CRC чанка ${type}`);
     if (type === 'IHDR') {
       if (ihdr) throw new Error('png: второй IHDR');
       ihdr = body;
     } else if (type === 'IDAT') {
-      if (idatDone) throw new Error('png: IDAT не подряд');
-      idat.push(body);
+      idat.push(body); // IDAT всегда подряд: между ними мог бы встать только чанк не из списка
     } else {
-      if (idat.length) idatDone = true;
-      if (type === 'IEND') {
-        if (len) throw new Error('png: IEND не пустой');
-        iend = true;
-      }
+      if (len) throw new Error('png: IEND не пустой');
+      iend = true;
     }
     p += 12 + len;
   }
@@ -87,6 +84,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   const ch = CHANNELS[color!];
   if (!ch) throw new Error(`png: цвет ${color} не поддержан`);
   if (depth !== 8 && depth !== 16) throw new Error(`png: глубина ${depth} не поддержана`);
+  if (ihdr[10] !== 0 || ihdr[11] !== 0) throw new Error('png: метод сжатия/фильтра не 0');
   if (interlace !== 0) throw new Error('png: interlace не поддержан');
   if (!width || !height || width > MAX_SIDE || height > MAX_SIDE) throw new Error(`png: размер ${width}x${height}`);
   if (width * height > maxPixels) throw new Error(`png: ${width}x${height} больше лимита ${maxPixels} пикселей`);

@@ -45,7 +45,14 @@ module.exports = {
       comment: 'Прод-код не импортирует тесты и тестовые двойники (fixtures, fake*): иначе прод молча работал бы с поддельной сетью',
       severity: 'error',
       from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '(\\.test\\.tsx?$|/src/(fake[^/]*|fixtures)\\.ts$)' },
-      to: { path: '(^(tests|e2e)/|\\.test\\.tsx?$|^packages/[^/]+/src/(fake[^/]*|fixtures)\\.ts$)' },
+      to: { path: '(^(tests|e2e)/|^(apps|packages)/[^/]+/test/|\\.test\\.tsx?$|^packages/[^/]+/src/(fake[^/]*|fixtures)\\.ts$)' },
+    },
+    {
+      name: 'not-outside-repo',
+      comment: 'Импорт разрешился за пределы каталога (чужой node_modules у worktree): остальные правила на таких рёбрах слепы (ADR-0011)',
+      severity: 'error',
+      from: {},
+      to: { path: '^\\.\\./', pathNot: '/node_modules/' },
     },
     {
       name: 'not-to-unresolvable',

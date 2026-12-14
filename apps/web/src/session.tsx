@@ -2,10 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import type { AnchorInfo, JobInfo, NetworkInfo, Shannons } from '@framemesh/protocol';
 import { getJson } from './api.ts';
 import { createLiveSource, type SocketLike } from './source/live.ts';
-import { createReplaySource } from './source/replay.ts';
+import { createReplaySource, fetchReplayIndex } from './source/replay.ts';
 import type { JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { metaFor, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -21,8 +21,12 @@ export interface JobSession {
   price: Shannons | null;
   /** anchor из JobInfo (Live), восстановление после перезагрузки; null — нет или JobInfo недоступен */
   anchor: AnchorInfo | null;
+  /** Replay: файлы результата записи (`mp4`, `zip`) из /replay/index.json; пусто — нет или не известно */
+  outputs: readonly string[];
   selectedK: number | null;
   error: string | null;
+  /** Live: /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит) */
+  networkDown: boolean;
   startLive(jobId: string): void;
   startReplay(): void;
   select(k: number | null): void;
@@ -43,14 +47,29 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
   const [jobId, setJobId] = useState<string | null>(mode === 'live' ? initialJob : null);
   const [replayRun, setReplayRun] = useState(0); // растёт на каждом startReplay
   const [run, setRun] = useState<string | null>(null);
-  const [meta, setMeta] = useState<{ jobId: string | null; totalFrames: number; price: Shannons; anchor: AnchorInfo | null } | null>(null);
+  const [meta, setMeta] = useState<{ jobId: string | null; totalFrames: number; price: Shannons; anchor: AnchorInfo | null; outputs: string[] } | null>(null);
   const [selectedK, select] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [networkDown, setNetworkDown] = useState(false);
 
   // network: Live — всегда при монтировании (источник без job только для /api/network)
   useEffect(() => {
     if (mode !== 'live') return;
-    createLiveSource({ jobId: '', createSocket, fetch: realFetch }).network().then(setNetwork, (e) => setError(msg(e)));
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let attempt = 0;
+    // молчащий coordinator не должен вешать страницу: по таймауту — тот же путь networkDown
+    const timed = (url: string) => fetch(url, { signal: AbortSignal.timeout(8000) });
+    const load = () =>
+      createLiveSource({ jobId: '', createSocket, fetch: timed }).network().then(
+        (n) => !stopped && (setNetwork(n), setNetworkDown(false)),
+        () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, networkRetryMs(attempt++)))),
+      );
+    void load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [mode]);
 
   // источник и подписка: пересоздаются при смене job / перезапуске Replay, отписка в cleanup
@@ -71,24 +90,24 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
         attach(createLiveSource({ jobId, createSocket, fetch: realFetch }));
         // нет JobInfo (старый coordinator, сбой) — число кадров вычислится по событиям
         getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`).then(
-          (i) => !cancelled && i && setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null }),
+          (i) => !cancelled && i && setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
           () => {},
         );
       }
       else setSource(null);
     } else {
       (async () => {
-        const index = queryRun ? null : await getJson<{ default?: unknown }>('/replay/index.json').catch(() => null);
-        const name = resolveRun(queryRun, index);
+        const index = fetchReplayIndex(realFetch); // один запрос на загрузку: из него и default, и outputs
+        const name = resolveRun(queryRun, queryRun ? null : await index);
         if (!name) throw new Error('Replay: запись не выбрана (?run= или /replay/index.json)');
         if (cancelled) return;
         setRun(name);
-        const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed });
+        const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed, index });
         attach(src);
         // один manifest.json на старт: из него и счётчики, и сеть
-        const m = await src.manifest();
+        const [m, outputs] = await Promise.all([src.manifest(), src.outputs()]);
         if (cancelled) return;
-        setMeta({ jobId: null, totalFrames: m.frames, price: m.price, anchor: null });
+        setMeta({ jobId: null, totalFrames: m.frames, price: m.price, anchor: null, outputs });
         setNetwork(m.network);
       })().catch((e) => !cancelled && setError(msg(e)));
     }
@@ -100,14 +119,15 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
 
   const startLive = useCallback((id: string) => {
     history.replaceState(null, '', location.pathname + withJob(location.search, id));
+    if (id !== jobId) dispatch({ type: 'reset' }); // тем же рендером, что и setJobId: ни одного кадра с view прежнего джоба
     setJobId(id);
-  }, []);
+  }, [jobId]);
   const startReplay = useCallback(() => setReplayRun((n) => n + 1), []);
 
   const cur = metaFor(meta, mode === 'live' ? jobId : null);
   const value = useMemo<JobSession>(
-    () => ({ mode, view, source, network, jobId, run, totalFrames: cur?.totalFrames ?? null, price: cur?.price ?? null, anchor: cur?.anchor ?? null, selectedK, error, startLive, startReplay, select }),
-    [mode, view, source, network, jobId, run, cur, selectedK, error, startLive, startReplay],
+    () => ({ mode, view, source, network, jobId, run, totalFrames: cur?.totalFrames ?? null, price: cur?.price ?? null, anchor: cur?.anchor ?? null, outputs: cur?.outputs ?? [], selectedK, error, networkDown, startLive, startReplay, select }),
+    [mode, view, source, network, jobId, run, cur, selectedK, error, networkDown, startLive, startReplay],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

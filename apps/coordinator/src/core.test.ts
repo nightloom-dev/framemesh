@@ -490,11 +490,13 @@ describe('race paths', () => {
     c.submit(spec('a', 1));
     up('w1');
     await vi.advanceTimersByTimeAsync(100);
+    // frame_assigned = the frame is reserved for w1, emitted at once; `assign` waits for the references
     expect(sent).toHaveLength(0);
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(0);
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(1);
     release0();
     await settle();
     expect(c.info('a')?.status).toBe('done');
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(1);
 
     const bad = rig({ prepare: (_k, n) => (n === 1 ? Promise.reject(new Error('no ref')) : Promise.resolve()) });
     bad.c.submit(spec('b', 1));
@@ -502,6 +504,8 @@ describe('race paths', () => {
     await settle();
     expect(assignsOf(bad.sent, 'b')).toHaveLength(1);
     expect(bad.c.info('b')?.status).toBe('done');
+    // the failed preparation announced the frame once, the re-queue announced it again (as after any re-queue)
+    expect(ev(bad.c, 'b', 'frame_assigned')).toHaveLength(2);
     expect(bad.logs.some((l) => l.includes('prepare_failed'))).toBe(true);
   });
 
@@ -577,11 +581,13 @@ describe('preparation, failure cap, stop on fail', () => {
     c.pause('a');
     await vi.advanceTimersByTimeAsync(100);
     expect(sent).toHaveLength(0);
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(0);
+    // the three frames were announced when the slots were taken, before the pause
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3);
     c.resume('a');
     await settle();
     expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3);
+    // after resume each frame is announced a second time (the first announcement was never followed by assign)
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(6);
     expect(logs.filter((l) => l.includes('re-queued'))).toHaveLength(0);
     expect([...calls.prepare.values()].every((n) => n >= 2)).toBe(true);
   });
@@ -595,9 +601,78 @@ describe('preparation, failure cap, stop on fail', () => {
     c.cancel('a');
     await vi.advanceTimersByTimeAsync(100);
     expect(sent.filter((s) => 'job_id' in s.msg && s.msg.job_id === 'a')).toHaveLength(0);
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(0);
+    // announced before the cancel; nothing follows them except the cancelled state
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3);
+    expect(c.history('a').at(-1)).toMatchObject({ type: 'job_state', status: 'cancelled' });
     await settle();
     expect(c.info('b')?.status).toBe('done');
+  });
+
+  it('frame_assigned is emitted with job_state running, before the references are ready; assign follows the preparation', async () => {
+    let ready!: () => void;
+    const gate = new Promise<void>((res) => (ready = res));
+    const { c, up, sent } = rig({ prepare: () => gate });
+    c.submit(spec('a', 3));
+    W.forEach(up);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.history('a').map((e) => e.type === 'job_state' ? `job_state:${e.status}` : `${e.type}:${'worker' in e ? e.worker : ''}`)).toEqual([
+      'job_state:running',
+      'frame_assigned:w1',
+      'frame_assigned:w2',
+      'frame_assigned:w3',
+    ]);
+    expect(sent).toHaveLength(0);
+    ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(assignsOf(sent, 'a').map((s) => s.w)).toEqual(['w1', 'w2', 'w3']);
+    await settle();
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3); // no second announcement without a re-queue
+    expect(c.info('a')?.status).toBe('done');
+  });
+
+  it('a long preparation does not delay the event: first frame_assigned follows running by 0 ms with a 8 s preparation', async () => {
+    const { c, up, sent } = rig({ prepare: () => wait(8_000) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(0);
+    const evs = c.history('a');
+    const [running, assigned] = evs;
+    expect(types(evs)).toEqual(['job_state', 'frame_assigned']);
+    expect(assigned!.ts - running!.ts).toBe(0);
+    expect(sent).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(assignsOf(sent, 'a')).toHaveLength(1);
+  });
+
+  it('a preparation failure after the event is handled as prepare_failed: logged, counted per frame, announced again', async () => {
+    let fail!: (e: Error) => void;
+    const { c, up, sent, logs } = rig({
+      prepare: (_k, n) => (n === 1 ? new Promise<void>((_, rej) => (fail = rej)) : Promise.resolve()),
+    });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(1);
+    fail(new Error('no ref'));
+    await settle();
+    expect(logs.some((l) => l.includes('prepare_failed') && l.includes(`1/${MAX_REQUEUES}`))).toBe(true);
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(2);
+    expect(assignsOf(sent, 'a')).toHaveLength(1);
+    expect(c.info('a')?.status).toBe('done');
+  });
+
+  it('pause during preparation: the second frame_assigned after resume is neither a re-queue nor a worker fault', async () => {
+    const { c, up, logs } = rig({ prepare: (_k, n) => (n === 1 ? wait(50) : Promise.resolve()) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(10);
+    c.pause('a');
+    await vi.advanceTimersByTimeAsync(100);
+    c.resume('a');
+    await settle();
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(2);
+    expect(c.info('a')?.status).toBe('done');
+    expect(logs.filter((l) => l.includes('re-queued') || l.includes('fault') || l.includes('excluded'))).toHaveLength(0);
   });
 
   it('disconnect during preparation: the stale preparation sends nothing to the gone worker', async () => {
@@ -608,6 +683,8 @@ describe('preparation, failure cap, stop on fail', () => {
     down('w2');
     await vi.advanceTimersByTimeAsync(100);
     expect(sent.filter((s) => s.w === 'w2')).toHaveLength(0);
+    // w2's frame was announced to w2, never sent; the re-queue announces it again to another worker
+    expect(assignedTo(c, 'a', 1)).toEqual(['w2', expect.stringMatching(/^w[13]$/)]);
     up('w2');
     await settle();
     expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });

@@ -1,5 +1,4 @@
 /* Job: стили области; общие переменные темы — в ../styles.css */
 .job-controls-buttons { display: flex; gap: 8px; }
-.job-controls-buttons button:disabled { opacity: 0.45; cursor: not-allowed; }
 .job-controls-error { color: var(--danger); }
 .job-controls-paused { color: var(--muted); }

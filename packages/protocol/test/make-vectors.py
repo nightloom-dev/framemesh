@@ -3,12 +3,36 @@
   blender -b --disable-autoexec scenes/<id>.blend -t 2 --python packages/protocol/test/make-vectors.py -- <id> <k> <outdir> <tmpdir>
 Параметры сцен (res, spp) — DEMO_SCENES в packages/protocol/src/constants.ts; REF_WIDTH 128, REF_SPP 16, TILE 64.
 Рендер — как SPEC §8.1: CYCLES CPU, seed 7, adaptive выключен, denoise выключен везде, кроме эталона (OIDN).
+Без Blender: python3 packages/protocol/test/make-vectors.py --strip [dir] — очищает уже лежащие PNG до IHDR/IDAT/IEND.
 Выход: <id>-{honest,ref,tile,fake-frame,fake-upscale,fake-upscale8,fake-spp}.png,
 (проба §5.2: border-тайл против кропа — max|Δ| печатается здесь, SSIM — в vectors.test.ts), vectors.json.
 """
+import glob
 import json
 import os
+import struct
 import sys
+
+KEEP = (b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND")  # как stripPng воркера; decodePng (ADR-0009) принимает только их
+
+
+def strip_chunks(path):
+    """Убирает из PNG все чанки, кроме KEEP (eXIf, oFFs, pHYs...) без перекодирования IDAT: байты и CRC оставшихся прежние."""
+    b = open(path, "rb").read()
+    out, p = [b[:8]], 8
+    while p < len(b):
+        n = struct.unpack(">I", b[p : p + 4])[0]
+        if b[p + 4 : p + 8] in KEEP:
+            out.append(b[p : p + 12 + n])
+        p += 12 + n
+    open(path, "wb").write(b"".join(out))
+
+
+if "--strip" in sys.argv:  # python3 packages/protocol/test/make-vectors.py --strip [dir]: очистить лежащие файлы, без Blender
+    d = sys.argv[sys.argv.index("--strip") + 1 :]
+    for f in sorted(glob.glob(os.path.join(d[0] if d else os.path.join(os.path.dirname(os.path.abspath(__file__)), "vectors"), "*.png"))):
+        strip_chunks(f)
+    sys.exit(0)
 
 import bpy
 import numpy as np
@@ -58,6 +82,7 @@ def save(path, a):  # a: (h, w, 3) сверху вниз
     im.filepath_raw, im.file_format = path, "PNG"
     im.save()
     bpy.data.images.remove(im)
+    strip_chunks(path)
 
 
 def cubic(a, n, axis):  # бикубика Catmull-Rom (a=-0.5), центры пикселей, зажатые края

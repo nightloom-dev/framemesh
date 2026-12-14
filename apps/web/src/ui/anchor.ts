@@ -1,5 +1,5 @@
 import type { AnchorInfo, JobInfo } from '@framemesh/protocol';
-import { fileExists, getJson } from '../api.ts';
+import { getJson } from '../api.ts';
 
 export type OutputPlan = 'none' | 'player' | 'unavailable';
 
@@ -32,10 +32,4 @@ export function pollAnchor(
     clearInterval(timer);
   };
   return stop;
-}
-
-/** Файлы записи Replay, которые реально лежат рядом (HEAD). */
-export async function replayOutputs(base: string): Promise<{ mp4: boolean; zip: boolean }> {
-  const [mp4, zip] = await Promise.all([fileExists(`${base}/output.mp4`), fileExists(`${base}/output.zip`)]);
-  return { mp4, zip };
 }

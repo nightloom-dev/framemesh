@@ -1,5 +1,6 @@
 // npm run export-replay -- <run> — копирует запись прогона replays/<run>/ в apps/web/public/replay/<run>/
-// и делает её записью по умолчанию для режима Replay (SPEC §9.4). Формат записи — contracts/protocol.md.
+// и делает её записью по умолчанию для режима Replay (SPEC §9.4); в index.json — какие файлы результата есть у
+// записей. Формат записи — contracts/protocol.md.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReplayManifest } from '@framemesh/protocol';
@@ -27,7 +28,14 @@ export function exportReplay(run: string, from = join(ROOT, 'replays'), to = joi
   const dst = join(to, run);
   rmSync(dst, { recursive: true, force: true });
   cpSync(src, dst, { recursive: true });
-  writeFileSync(join(to, 'index.json'), `${JSON.stringify({ default: run })}\n`);
+  // какие файлы результата есть у каждой записи: web берёт это отсюда и не проверяет их запросами (404 — ошибка в Console)
+  const outputs = Object.fromEntries(
+    readdirSync(to, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => [d.name, ['mp4', 'zip'].filter((x) => existsSync(join(to, d.name, `output.${x}`)))] as const)
+      .filter(([, files]) => files.length),
+  );
+  writeFileSync(join(to, 'index.json'), `${JSON.stringify({ default: run, ...(Object.keys(outputs).length ? { outputs } : {}) })}\n`);
   return bytes;
 }
 

@@ -17,7 +17,8 @@ export function readMetrics(file: string): FrameMetrics[] {
 
 /** Markdown-таблица: её же вставляют в README. */
 export function metricsTable(s: MetricsSummary): string {
-  const ms = (v: { p50: number; p95: number }) => `${Math.round(v.p50)} | ${Math.round(v.p95)}`;
+  // coordinator пишет 0, когда замера нет (воркер его не прислал): показываем прочерк, а не ноль
+  const ms = (v: { p50: number; p95: number }) => (v.p95 === 0 ? '— | —' : `${Math.round(v.p50)} | ${Math.round(v.p95)}`);
   return [
     '| Metric | p50 | p95 |',
     '| --- | ---: | ---: |',

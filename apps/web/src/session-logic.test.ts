@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { metaFor, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
+import { metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob } from './session-logic.ts';
 
 describe('session-logic', () => {
+  it('повтор /api/network: 5, 10, 20 с, потолок 30 с', () => {
+    expect([0, 1, 2, 3, 4, 50].map(networkRetryMs)).toEqual([5000, 10000, 20000, 30000, 30000, 30000]);
+  });
   it('режим и run из query', () => {
     expect(parseSessionQuery('')).toEqual({ mode: 'live', run: null, jobId: null, speed: 1 });
     expect(parseSessionQuery('?mode=replay&run=r1')).toEqual({ mode: 'replay', run: 'r1', jobId: null, speed: 1 });

@@ -14,11 +14,14 @@ const bin = process.env.BLENDER_BIN;
 const scenesDir = new URL('../../../scenes', import.meta.url).pathname;
 const CLI = new URL('./render-cli.ts', import.meta.url).pathname;
 
-/** SHA-256 of the worker's honest frame (k=12, seed 7, demo spp and size), recorded with the code before the entry existed. */
+/**
+ * SHA-256 of the worker's honest frame (k=12, seed 7, demo spp and size), re-recorded with framemesh-hez.19 (opaque 8-bit RGB
+ * output; before it the demo frames were RGBA with full alpha, same pixels).
+ */
 const BASELINE: Record<string, string> = {
-  'neon-fiber-crystal': '432002f270cd4e2e2f1561f1ae99fa6513d111ddf42decbe0b183f6b52c64b45',
-  'architectural-loft': '9ae8974ef52307aed23529581f8f08bcd7e53fcdb08fdcc95370f27fcde7f899',
-  'low-poly-cyber-rover': 'f86d5f704bb254347cdbfa64d56bde15c4e9cd0e582637f24ae08dd0ef2c96c6',
+  'neon-fiber-crystal': '2d45f2ec8fc27ff173baea90ea7a413302c01e1f6763c973b39b24624ac01d45',
+  'architectural-loft': 'c75edd2e612debdba3844ff42b3e92dd048929c314ed805fd807d9f11495d2f9',
+  'low-poly-cyber-rover': 'e42d960c20ad9fdb23210bd2fd4c3d75cb6b00c7141fd19fcb1d69582793606e',
 };
 
 /** The caller's side of ADR-0006, in short: stdin request, PNG from stdout. */

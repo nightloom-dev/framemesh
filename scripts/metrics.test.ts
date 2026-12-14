@@ -13,3 +13,8 @@ test('таблица метрик синтетической записи: ст�
   expect(table).toContain(`Frames: ${rows.length}, verified: ${rows.filter((r) => r.verdict === 'PASS').length}`);
   expect(table).toContain(`| Render, ms | ${Math.round(s.render_ms.p50)} | ${Math.round(s.render_ms.p95)} |`);
 });
+
+test('этап без замера (нули) печатается прочерком', () => {
+  const rows = readMetrics(SYNTHETIC).map((r) => ({ ...r, render_ms: 0 }));
+  expect(metricsTable(summarizeMetrics(rows))).toContain('| Render, ms | — | — |');
+});

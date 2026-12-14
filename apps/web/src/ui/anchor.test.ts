@@ -1,6 +1,6 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mp4Plan, pollAnchor, replayOutputs } from './anchor.ts';
+import { mp4Plan, pollAnchor } from './anchor.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.anchorResponse.tx_hash, status } });
@@ -50,17 +50,5 @@ describe('anchor', () => {
     await vi.advanceTimersByTimeAsync(2000);
     stop();
     expect(errs).toHaveLength(2);
-  });
-
-  it('replayOutputs: SPA-fallback (text/html) не считается файлом', async () => {
-    const f = vi.fn(async () => new Response('', { headers: { 'content-type': 'text/html' } }));
-    vi.stubGlobal('fetch', f);
-    expect(await replayOutputs('/replay/r')).toEqual({ mp4: false, zip: false });
-  });
-
-  it('replayOutputs: HEAD по файлам', async () => {
-    const f = vi.fn(async (url: string) => new Response('', { status: url.endsWith('.mp4') ? 200 : 404 }));
-    vi.stubGlobal('fetch', f);
-    expect(await replayOutputs('/replay/r')).toEqual({ mp4: true, zip: false });
   });
 });

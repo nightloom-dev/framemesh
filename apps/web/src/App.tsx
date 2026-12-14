@@ -14,10 +14,10 @@ import { TopologyBar } from './ui/TopologyBar.tsx';
 
 /** Единственный значок сети/режима (SPEC §9.1). На /guide сессии и сети нет — значка нет. */
 function SessionBadge() {
-  const { mode, network } = useJobSession();
-  const { text, simulated } = networkBadge(mode, network);
+  const { mode, network, networkDown } = useJobSession();
+  const { text, simulated, muted } = networkBadge(mode, network, networkDown);
   return (
-    <span className={mode === 'replay' ? 'badge replay' : simulated ? 'badge simulated' : 'badge live'} data-testid="mode-badge" data-simulated={simulated ? 'true' : undefined}>
+    <span className={mode === 'replay' ? 'badge replay' : muted ? 'badge muted' : 'badge live'} data-testid="mode-badge" data-simulated={simulated ? 'true' : undefined}>
       <span data-testid="network-badge">{text}</span>
     </span>
   );
