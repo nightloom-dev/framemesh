@@ -132,9 +132,14 @@ export async function setupChannels(cfg: SetupConfig): Promise<NetworkInfo> {
       // Another unfinished channel of either node (left by an earlier run) holds its cell as well: wait until it is settled.
       const busyUntil = Date.now() + cfg.timeout_ms;
       for (;;) {
-        const busy = (await Promise.all([p.from, p.to].map(async (r) => (await cfg.nodes[r].list_channels()).some(isPending) ? r : undefined))).find((r) => r !== undefined);
+        const busy = (await Promise.all([p.from, p.to].map(async (r) => ({ r, c: (await cfg.nodes[r].list_channels()).find(isPending) })))).find((x) => x.c);
         if (busy === undefined) break;
-        if (Date.now() >= busyUntil) throw new SetupError(`timeout after ${cfg.timeout_ms} ms: node ${busy} still has a channel negotiating, so ${name} was not opened (its funding cell is busy); run the setup again later`);
+        if (Date.now() >= busyUntil) {
+          const id = busy.c!.channel_id; // printed short: enough to find it in list_channels, never the whole identifier
+          throw new SetupError(
+            `timeout after ${cfg.timeout_ms} ms: node ${busy.r} still has channel ${id.slice(0, 8)}…${id.slice(-4)} (${busy.c!.state}) unfinished, so ${name} was not opened (its funding cell is busy); wait for it, or if it is stuck abandon it on that node (RPC abandon_channel), then run the setup again`,
+          );
+        }
         await sleep(cfg.poll_ms ?? 5000);
       }
       const fee = p.from === 'hub' ? cfg.hub_fee_ppm : undefined;

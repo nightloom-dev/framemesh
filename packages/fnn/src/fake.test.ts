@@ -400,3 +400,16 @@ describe('FakeFnn error texts equal the live fixtures', () => {
     expect(liveTexts('send_payment')).toContain(norm(await message(a.send_payment({ invoice: k.invoice_address, max_fee_amount: 750_000 }))));
   });
 });
+
+describe('FakeFnn singleCell', () => {
+  it('a cell held by an accepted channel is busy too: the acceptor cannot fund its own open meanwhile', async () => {
+    const fake = new FakeFnn({ singleCell: true });
+    const [artist, hub] = ['artist', 'hub', 'w1'].map((r) => fake.addNode(r));
+    const dial = (n: Fnn, to: string) => n.connect_peer({ address: `/ip4/10.0.0.1/tcp/1/p2p/${peerIdOf(fake.nodeId(to))}` });
+    await dial(artist!, 'hub');
+    await dial(hub!, 'w1');
+    await artist!.open_channel({ node_id: fake.nodeId('hub'), funding_amount: 300 * 100_000_000 }); // the hub accepts: its cell is held
+    await hub!.open_channel({ node_id: fake.nodeId('w1'), funding_amount: 300 * 100_000_000 });
+    expect(fake.channels.map((c) => c.state)).toEqual(['NegotiatingFunding', 'Closed']);
+  });
+});

@@ -175,7 +175,7 @@ export async function startStand(o: StandOptions = {}): Promise<Stand> {
   const step = <T>(p: Promise<T>): Promise<T> => Promise.race([p, aborted, died]);
   const pick = () => freePort(o.pickPort);
   try {
-    if (o.realRpc) await step(assertPudgeNodes(o.realRpc)); // before the directory, the ports and every child
+    if (o.realRpc) await step(assertPudgeNodes(o.realRpc)); // after the temp directory (stop() removes it), before the network file, the ports and every child
     mkdirSync(replayDir);
 
     let fake: FakeFnn | undefined;
