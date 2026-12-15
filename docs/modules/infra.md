@@ -1,6 +1,6 @@
 # infra: compose-стенд
 
-Стенд целиком на одном сервере под Docker Compose: `infra/docker-compose.yml`. Здесь пять нод fnn, Caddy, coordinator, `worker-1..3`, web (образы `apps/*/Dockerfile`, контекст — корень репо) и одноразовый `channels`. Порядок первого запуска и замеры первой установки (14.12) — `infra/README.md`.
+Стенд целиком на одном сервере под Docker Compose: `infra/docker-compose.yml`. Здесь пять нод fnn, Caddy, coordinator, `worker-1..3`, web (образы `apps/*/Dockerfile`, контекст — корень репо), одноразовый `channels`. Первый запуск и замеры первой установки (14.12) — `infra/README.md`.
 
 ## Что лежит в infra/
 
@@ -8,14 +8,14 @@
 | --- | --- |
 | `docker-compose.yml` | сервисы, сети, тома, healthcheck, лимиты логов |
 | `fnn/Dockerfile` | образ ноды из релизного архива `fnn_v0.10.1-x86_64-linux-portable.tar.gz` (nervosnetwork/fiber), sha256 закреплён, при расхождении сборка падает |
-| `fnn/entrypoint.sh` | запуск `fnn -c <конфиг> -d /fiber`; без пароля или без `ckb/key` нода не стартует; сам ничего не создаёт |
+| `fnn/entrypoint.sh` | запуск `fnn -c <конфиг> -d /fiber`; без пароля или `ckb/key` нода не стартует; ничего не создаёт |
 | `fnn/config.hub.yml`, `fnn/config.leaf.yml` | `config/testnet/config.yml` тега v0.10.1 с правками, помеченными `framemesh:`. Hub оставил bootnode-ы Pudge. У Artist и W1..W3 bootnode-ов нет |
 | `Caddyfile` | один сайт `FRAMEMESH_DOMAIN`, HTTPS, `/api/*` и `/ws/jobs/*` на coordinator:8080, остальное на web:80; `/ws/worker` наружу не отдаётся |
 | `apps/coordinator/test/infra-compose.test.ts` | разбор `docker compose config` и проверка файлов; лежит в путях coordinator, чтобы его брал корневой vitest |
 
 ## Сети: кто кого видит
 
-Все сети, кроме `ingress` и `egress`, `internal: true` (выхода наружу нет). Подсети: 10.77.0.0/16, по одной /29 на сеть, адреса заданы в compose.
+Все сети, кроме `ingress` и `egress`, `internal: true` (выхода наружу нет). Подсети: 10.77.0.0/16, по /29 на сеть, адреса заданы в compose.
 
 | Сеть | Подсеть | Участники (адрес) |
 | --- | --- | --- |
@@ -28,11 +28,11 @@
 | `p2p_artist_hub` | 10.77.10.0/29 | fnn-artist .2, fnn-hub .3 |
 | `p2p_hub_w1`, `_w2`, `_w3` | 10.77.11.0/29, .12.0/29, .13.0/29 | fnn-hub .2, fnn-wi .3 |
 
-Порты нод на хост не публикуются. Входящих соединений снаружи не нужно: Hub сам ходит к публичной ноде Pudge через `egress`.
+Порты нод на хост не публикуются. Входящие снаружи не нужны: Hub сам ходит к публичной ноде Pudge через `egress`.
 
 ### Адреса нод (порт RPC 8227, p2p 8228)
 
-Везде, где ноду набирают, только статические адреса, не имена сервисов: имя может ответить адресом из `egress`, а там трафик между контейнерами отключён. Скрипт каналов набирает пиров по этим адресам.
+Ноду набирают только по статическому адресу, не по имени сервиса: имя может ответить адресом из `egress`, а там трафик между контейнерами отключён. Скрипт каналов берёт пиров по ним.
 
 | Нода | RPC | P2P |
 | --- | --- | --- |
@@ -42,18 +42,18 @@
 | fnn-w2 | 10.77.4.2:8227 | 10.77.12.3:8228 |
 | fnn-w3 | 10.77.5.2:8227 | 10.77.13.3:8228 |
 
-Coordinator на `rpc_*` имеет адрес .3, `worker-i` на `rpc_wi` — .4. RPC слушает только на своём адресе (`RPC_LISTENING_ADDR`, переменная окружения, её читает fnn: `crates/fiber-lib/src/rpc/config.rs` тега v0.10.1). Конфиги держат `127.0.0.1:8227`: адрес `0.0.0.0` или публичный fnn без `rpc.biscuit_public_key` не принимает и не стартует. Токена нет; адрес 10.x для fnn не публичный. Переменные `FNN_*_RPC` у coordinator и воркеров заданы один раз в compose (блок `x-rpc-url`).
+Coordinator на `rpc_*` имеет адрес .3, `worker-i` на `rpc_wi` — .4. RPC слушает только на своём адресе (`RPC_LISTENING_ADDR`, переменная окружения, её читает fnn: `crates/fiber-lib/src/rpc/config.rs` тега v0.10.1). Конфиги держат `127.0.0.1:8227`: адрес `0.0.0.0` или публичный fnn без `rpc.biscuit_public_key` не принимает и не стартует. Токена нет; 10.x для fnn не публичный адрес. `FNN_*_RPC` у coordinator и воркеров заданы один раз в compose (блок `x-rpc-url`).
 
 ## Ключи и пароли: кладёт человек на сервере
 
-Репозиторий ключей не создаёт и не хранит. По исходникам тега v0.10.1:
+Репозиторий ключей не создаёт и не хранит. По исходникам v0.10.1:
 
-- Ключ кошелька: `<каталог данных>/ckb/key`. Это hex без `0x` (с `0x` fnn отказывает); при первом старте с паролем нода шифрует файл на месте. Файла нет — нода останавливается с ошибкой, сама его не создаёт.
+- Ключ кошелька: `<каталог данных>/ckb/key`. Это hex без `0x` (с `0x` fnn отказывает); при первом старте с паролем нода шифрует файл на месте. Файла нет — нода останавливается с ошибкой.
 - Пароль: переменная `FIBER_SECRET_KEY_PASSWORD`, без неё нода не стартует. Пароль после первого старта не менять и не терять.
-- `fiber/sk` (идентичность ноды в сети, от неё `node_id`) нода при отсутствии создаёт сама. Хранить копию вместе с `ckb/key`, иначе после потери `node_id` сменится.
-- Каталог данных: `$FNN_DATA_DIR/<artist|hub|w1|w2|w3>` (по умолчанию `/srv/framemesh/fnn`), монтируется в `/fiber`. Создаёт человек, compose сам его не создаст.
+- `fiber/sk` (идентичность ноды в сети, от неё `node_id`) нода при отсутствии создаёт сама. Хранить копию с `ckb/key`, иначе `node_id` сменится.
+- Каталог данных: `$FNN_DATA_DIR/<artist|hub|w1|w2|w3>` (по умолчанию `/srv/framemesh/fnn`), монтируется в `/fiber`. Создаёт человек, compose не создаст.
 - Владелец каталога на всех уровнях: uid 10001 (пользователь `fnn` в образе), права `0700`, `ckb/key` `0600`. Нода пишет в каталог (`fiber/store`, `fiber/sk`), он не read-only.
-- Пароли: `FNN_ARTIST_KEY_PASSWORD`, `FNN_HUB_KEY_PASSWORD`, `FNN_W1_KEY_PASSWORD`, `FNN_W2_KEY_PASSWORD`, `FNN_W3_KEY_PASSWORD` в `.env` у корня репозитория на сервере (`chmod 600`). `.env` в `.gitignore`, в git только `.env.example` без значений.
+- Пароли: `FNN_ARTIST_KEY_PASSWORD`, `FNN_HUB_KEY_PASSWORD`, `FNN_W1_KEY_PASSWORD`, `FNN_W2_KEY_PASSWORD`, `FNN_W3_KEY_PASSWORD` в `.env` у корня репозитория на сервере (`chmod 600`). `.env` в `.gitignore`, в git только `.env.example`.
 - `docker compose config` печатает значения переменных; вывод с настоящим `.env` никуда не вставлять.
 
 ## Запуск на сервере (команды для человека)
@@ -70,7 +70,7 @@ docker compose -f infra/docker-compose.yml --env-file .env --profile app build w
 docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d   # coordinator, воркеры, web
 ```
 
-`install -d` создаёт недостающие родители владельцем root, поэтому каждый уровень назван явно; `/srv` должен существовать; для другого каталога данных перечислить все уровни ниже существующего.
+`install -d` создаёт недостающие родители владельцем root, поэтому каждый уровень назван явно; `/srv` должен существовать; для другого каталога перечислить все уровни ниже существующего.
 
 ## Health check, перезапуск, логи
 
@@ -78,17 +78,17 @@ docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d  
 - Caddy: `wget` на admin API `127.0.0.1:2019`.
 - coordinator ждёт здоровых Artist и Hub, `worker-i` — свою ноду (`depends_on: service_healthy`).
 - Все сервисы: `restart: unless-stopped`, логи `json-file` 10 МБ x 3.
-- Rate limit — в coordinator (SPEC §6.4), не в Caddy.
+- Rate limit — в coordinator (SPEC §6.4).
 
 ## coordinator, воркеры, channels
 
-Профиль `app`: `coordinator`, `worker-1..3`, `web`; профиль `setup`: `channels` (`docker compose --profile setup run --rm channels` пишет `infra/net/network.json` на хост, смонтирован только `infra/net` (его читает coordinator, read-only), запуск от `STAND_UID`). Песочница (SPEC §8.2): `read_only`, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges`. Лимиты (в SPEC чисел нет, выбраны здесь): воркер 2 CPU (Blender `-t 2`) и 2 ГБ; coordinator 2 CPU и 3 ГБ (эталоны в Blender, до 256 МБ кадров `OUTPUT_MAX_BYTES`, пик разбора загрузки ~200 МБ, ffmpeg). Тома `replays` и `uploads`. Воркер только в `rpc_wi`: к coordinator (10.77.x.3:8080) и своей ноде; `channels` сидит на всех `rpc_*` (одноразовый, без слушателя). `TRUST_PROXY=1`. Healthcheck воркера - ответ coordinator `/api/health`. Ноды Artist, W1..W3 слушают p2p только на адресе своей `p2p_*` (`FIBER_LISTENING_ADDR`); у Hub четыре сети, адрес не задан.
+Профиль `app`: `coordinator`, `worker-1..3`, `web`; профиль `setup`: `channels` (пишет `infra/net/network.json` на хост; смонтирован только `infra/net`, его читает coordinator read-only; запуск от `STAND_UID`). Песочница (SPEC §8.2): `read_only`, `cap_drop: ALL`, `no-new-privileges`; tmpfs `/tmp` у coordinator, воркеров и `channels`, у web его нет. Лимиты (в SPEC чисел нет): воркер 2 CPU (Blender `-t 2`) и 2 ГБ; coordinator 2 CPU и 3 ГБ (эталоны в Blender, до 256 МБ кадров `OUTPUT_MAX_BYTES`, разбор загрузки ~200 МБ, ffmpeg). Тома `replays` и `uploads`. Воркер только в `rpc_wi`: к coordinator (10.77.x.3:8080) и своей ноде; `channels` сидит на всех `rpc_*` (одноразовый, без слушателя). `TRUST_PROXY=1`. Healthcheck воркера - ответ coordinator `/api/health`. У Artist и W1..W3 `FIBER_LISTENING_ADDR` — адрес своей `p2p_*`, но что fnn читает эту переменную, не проверено (конфиги слушают 0.0.0.0, каналы этого не доказывают); у Hub четыре сети, адрес не задан. `REBALANCE_INTERVAL_MS` включает таймер ребаланса coordinator (пусто — выключен), вручную — команда в `infra/README.md`.
 
-Риск: эталонные рендеры загруженных сцен идут внутри контейнера coordinator, у которого есть выход в интернет и доступ к платёжному RPC ноды Artist; скрипты в `.blend` выключены `--disable-autoexec`, отдельный контейнер-песочница для рендеров - задача на потом.
+Риск: эталонные рендеры загруженных сцен идут внутри контейнера coordinator, у которого есть выход в интернет и доступ к платёжному RPC ноды Artist; скрипты в `.blend` выключены `--disable-autoexec`; отдельный контейнер для рендеров - на потом.
 
 ## Что проверено запуском
 
-Первая установка на сервере 14.12 (образы, read-only корень, адреса `funding-address.ts`, каналы, джобы 8 и 24 кадра): замеры и непроверенное — `infra/README.md`.
+Первая установка 14.12 (образы, read-only корень, адреса `funding-address.ts`, каналы, джобы 8 и 24 кадра): замеры и непроверенное — `infra/README.md`.
 
 ## Каналы
 
