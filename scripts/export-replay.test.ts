@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -21,6 +21,16 @@ test('копирует запись целиком и делает её запи
   expect(bytes).toBe(dirSize(SYNTHETIC));
   expect(dirSize(join(to, 'run-1'))).toBe(bytes);
   expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'run-1' });
+});
+
+test('недописанный файл результата (*.tmp) в экспорт не попадает', () => {
+  const from = dir();
+  const to = dir();
+  cpSync(SYNTHETIC, join(from, 'cut'), { recursive: true });
+  writeFileSync(join(from, 'cut', 'output.zip.tmp'), 'half a zip');
+  expect(exportReplay('cut', from, to)).toBe(dirSize(SYNTHETIC));
+  expect(existsSync(join(to, 'cut', 'output.zip.tmp'))).toBe(false);
+  expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'cut' });
 });
 
 test('index.json перечисляет файлы результата каждой записи, у записей без них — ничего', () => {
