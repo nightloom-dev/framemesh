@@ -18,3 +18,4 @@
 - **INV-11** Web не импортирует клиент fnn: RPC нод браузеру недоступен (SPEC §3.3). check: depcruise:web-no-fnn
 - **INV-12** Ни один импорт не разрешается за пределы каталога проверки: иначе INV-6…INV-11 слепы (ADR-0011). check: depcruise:not-outside-repo
 - **INV-13** Прод-код workspace импортирует внешний пакет только из своего `package.json` (ADR-0004, ADR-0013). check: depcruise:deps-in-own-manifest
+- **INV-14** В web `fetch` вызывается только в `api.ts`, `session.tsx`, `source/*.ts` и `guide/guide.ts`, и каждый вызов получает `signal` срока от `withTimeout` (ADR-0019). check: test:apps/web/src/requests.arch.test.ts

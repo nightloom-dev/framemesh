@@ -3,7 +3,7 @@
 - Owner: naezo (see OWNERS)
 - Paths: apps/web/
 - Contracts: docs/architecture/contracts/protocol.md
-- Related ADRs: ADR-0007, ADR-0005 (`verifyFrame` in the browser), ADR-0009 (`NetworkInfo.simulated`), ADR-0015 (shared constants)
+- Related ADRs: ADR-0007, ADR-0005 (`verifyFrame` in the browser), ADR-0009 (`NetworkInfo.simulated`), ADR-0015 (shared constants), ADR-0019 (deadlines)
 
 ## Purpose
 
@@ -20,7 +20,7 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
   (Live, `GET /api/jobs/:id`), `null` until known. `anchor` comes from the same `JobInfo` (restored after a reload); in Replay `manifest.json` is read once: counters and network both come from it; `outputs` are the recording's result files (`mp4`, `zip`) from `/replay/index.json` (`outputs[<run>]`), no requests to `output.*`. The only place that creates `WebSocket` and source requests. A change of source resets `view`, `selectedK`, `error`.
 - `src/api.ts` — all area requests to /api: `postJson<T>(path, body?, timeoutMs?)` (30 s, FormData `UPLOAD_TIMEOUT_MS` 5 min, anchor `ANCHOR_TIMEOUT_MS` 5 min: queued behind the previous anchor; no retry, text "No answer from the coordinator…"), `getJson<T>(path, signal?)` (object -> JSON, FormData ->
   multipart; errors `ApiError.error`, 429, network -> `HttpError` (`status`) / `Error` with a readable text),
-  `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` from protocol), `explorerTxUrl` (https only, tx hex). `fetch` is allowed only in api.ts, session.tsx, source/*.ts, guide/guide.ts, always with a `signal` (`requests.arch.test.ts`).
+  `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` from protocol), `explorerTxUrl` (https only, tx hex). `fetch` is allowed only in api.ts, session.tsx, source/*.ts, guide/guide.ts, always with a `signal` (INV-14).
 - `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); formatting only from here.
 - `src/source/types.ts` — `checkHash`: the event's `payment_hash` is checked against `/^0x[0-9a-f]{64}$/` before a URL is built (Live and Replay); otherwise the error is `bad payment_hash` (Studio: "cannot verify: bad payment_hash") and no request is sent. Also here: `withTimeout(ms, run, parent?)` (the one deadline wrapper in web: "request timed out", then abort; `parent` aborted -> `AbortedError`), `SOURCE_TIMEOUT_MS` (30 s for each blob and refs request, counted from the actual request start), `INFO_TIMEOUT_MS` (8 s for `/api/network` and JobInfo), `INFO_RETRY_MS` (5 s), `ok` (error text `<path>: HTTP <status>`, no host or query) and `createLimiter`: each source runs at most `MAX_CONCURRENT_REQUESTS` (4) blob/refs requests at once, FIFO.
 - `src/session-logic.ts` — pure functions: `parseSessionQuery` (`?job=` not matching `JOB_ID_RE` -> no job selected, `badJob` + error text; `live.ts` encodes the id in paths), `badIdMessage` (text for bad `?run=` and `?job=`), `resolveRun` (the recording name from `?run=` and `default` is checked against `JOB_ID_RE` from protocol, else `null` — "no recording"), `metaFor`, `networkRetryMs`, `jobNotFoundMessage`, `replayBase`, `withJob`.
