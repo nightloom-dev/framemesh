@@ -106,6 +106,62 @@ describe('dev stand: the start', () => {
     expect(leftovers().length).toBe(before);
   });
 
+  it('the error of a child that exits before it is ready carries its last output line (colours removed, 200 characters)', async () => {
+    const dir = scratch();
+    try {
+      const err = await start({ workers: 0, entries, env: { STANDIN_COORDINATOR: 'diemsg', STANDIN_PIDFILE: join(dir, 'pids') } }).then(() => undefined, (e: Error) => e);
+      expect(err?.message).toBe(`coordinator exited (code 1) before it was ready: boom: ${'x'.repeat(200 - 'boom: '.length)}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a coordinator whose port was taken is started once more on a newly picked port, and nothing leaks', async () => {
+    const dir = scratch();
+    try {
+      const picked: number[] = [];
+      const stand = await start({ workers: 0, entries, env: { STANDIN_COORDINATOR: 'busyonce', STANDIN_PIDFILE: join(dir, 'pids') }, pickPort: async () => {
+        const p = await freePort();
+        picked.push(p);
+        return p;
+      } });
+      expect(picked).toHaveLength(7); // five fake nodes, the coordinator, its second port
+      expect(Number(new URL(stand.coordinatorUrl).port)).toBe(picked[6]);
+      const pids = pidsOf(join(dir, 'pids'));
+      expect(pids).toHaveLength(2);
+      expect(stand.pids).toEqual([pids[1]]);
+      expect(alive(pids[0]!)).toBe(false);
+      await stand.stop();
+      expect(pids.some(alive)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a second taken port is reported, an early exit for another cause is not retried', async () => {
+    const dir = scratch();
+    try {
+      await expect(start({ workers: 0, entries, env: { STANDIN_COORDINATOR: 'busy', STANDIN_PIDFILE: join(dir, 'pids') } })).rejects.toThrow(/coordinator exited \(code 1\) before it was ready: Error: listen EADDRINUSE: address already in use 127\.0\.0\.1:\d+$/);
+      expect(pidsOf(join(dir, 'pids'))).toHaveLength(2);
+      await expect(start({ workers: 0, entries, env: { STANDIN_COORDINATOR: 'diemsg', STANDIN_PIDFILE: join(dir, 'pids2') } })).rejects.toThrow(/boom/);
+      expect(pidsOf(join(dir, 'pids2'))).toHaveLength(1);
+      expect(pidsOf(join(dir, 'pids')).some(alive)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the Studio gets the same retry', async () => {
+    const dir = scratch();
+    try {
+      const stand = await start({ workers: 0, web: true, entries, env: { STANDIN_WEB: 'busyonce', STANDIN_PIDFILE: join(dir, 'pids') } });
+      expect(stand.webUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      expect(stand.pids).toHaveLength(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('an abort during the start stops everything and removes the directory', async () => {
     const before = leftovers().length;
     const ac = new AbortController();
@@ -155,10 +211,12 @@ describe('dev stand: the start', () => {
     const lines: string[] = [];
     let report!: (s: string) => void;
     const seen = new Promise<string>((r) => (report = r));
-    const stand = await start({ workers: 0, env, log: (l) => lines.push(l), onChildExit: (name, status) => report(`${name}: ${status}`) });
+    const stand = await start({ workers: 0, env, log: (l) => lines.push(l), onChildExit: (name, status) => report(`${name}: ${status}`) }).catch((e: Error) => {
+      throw new Error(`${e.message}\nthe stand's output:\n${lines.join('\n')}`, { cause: e });
+    });
     process.kill(stand.pids[0]!, 'SIGKILL');
     expect(await seen).toBe('coordinator: signal SIGKILL');
-    expect(lines.some((l) => l.includes('[stand] coordinator exited on its own (signal SIGKILL)'))).toBe(true);
+    expect(lines.some((l) => l.includes('[stand] coordinator exited on its own (signal SIGKILL)')), `output of the stand:\n${lines.join('\n')}`).toBe(true);
   });
 });
 

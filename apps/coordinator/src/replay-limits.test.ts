@@ -146,6 +146,16 @@ describe('the size limit of a record', () => {
   });
 
   describe('a frame keeps its blob and references together', () => {
+    // After the blob is on disk close() has nothing left to do but wait for the references: within some turns of the
+    // event loop (no timer) `p` has settled unless it is waiting for them.
+    const turn = () => new Promise<void>((r) => setImmediate(r));
+    const stillWaiting = async (p: Promise<unknown>, blobFile: string) => {
+      let done = false;
+      void p.then(() => (done = true));
+      while (!existsSync(blobFile)) await turn();
+      for (let i = 0; i < 200 && !done; i++) await turn(); // a close() that does not wait settles within a few turns of file I/O
+      return !done;
+    };
     const refsOf = (pad: number) => ({ k: 0, x: 0, y: 0, ref_png: 'A'.repeat(pad), tile_png: 'AA==' });
     const hashA = fixtures.events.frame_encrypted.payment_hash;
     const run = async (blob: number | undefined, refsPad: number) => {
@@ -171,9 +181,13 @@ describe('the size limit of a record', () => {
       rec.start(spec('jobA'));
       rec.event('jobA', ev('frame_encrypted'));
       rec.event('jobA', ev('frame_paid'));
-      const late = new Promise<ReturnType<typeof refsOf>>((r) => setTimeout(() => r(refsOf(9000)), 40));
+      let deliver!: () => void;
+      const late = new Promise<ReturnType<typeof refsOf>>((r) => (deliver = () => r(refsOf(9000))));
       rec.paid('jobA', 0, hashA, new Uint8Array(15_000), late);
-      await rec.close(); // the references are still on their way here
+      const closing = rec.close(); // the references are still on their way here
+      expect(await stillWaiting(closing, join(dir, 'jobA', 'blobs', `${hashA}.bin`))).toBe(true);
+      deliver(); // by hand, after close() was called and is waiting for it
+      await closing;
       expect(existsSync(join(dir, 'jobA', 'refs', `${hashA}.json`))).toBe(false);
       expect(existsSync(join(dir, 'jobA', DAMAGED_FILE))).toBe(true); // the skip is already marked, not still being written
       const dir2 = tmp();
@@ -181,8 +195,12 @@ describe('the size limit of a record', () => {
       rec2.start(spec('jobA'));
       rec2.event('jobA', ev('frame_encrypted'));
       rec2.event('jobA', ev('frame_paid'));
-      rec2.paid('jobA', 0, hashA, new Uint8Array(15_000), new Promise((r) => setTimeout(() => r(refsOf(4000)), 40)));
-      await rec2.close();
+      let deliver2!: () => void;
+      rec2.paid('jobA', 0, hashA, new Uint8Array(15_000), new Promise((r) => (deliver2 = () => r(refsOf(4000)))));
+      const closing2 = rec2.close();
+      expect(await stillWaiting(closing2, join(dir2, 'jobA', 'blobs', `${hashA}.bin`))).toBe(true);
+      deliver2();
+      await closing2;
       expect(existsSync(join(dir2, 'jobA', 'refs', `${hashA}.json`))).toBe(true);
     });
     it('a blob that does not fit leaves no references either', async () => {

@@ -110,18 +110,21 @@ const ESC = String.fromCharCode(27);
 const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, 'g');
 
 /** `ready` must match one whole output line (colour codes removed); no match within `timeoutMs` or an exit first = the start fails. */
-function launch(name: string, args: string[], env: Record<string, string | undefined>, cwd: string, log: (l: string) => void, ready: RegExp, timeoutMs: number, onExit: (status: string) => void): { child: ChildProcess; exited: Promise<void>; seen: Promise<string> } {
+function launch(name: string, args: string[], env: Record<string, string | undefined>, cwd: string, log: (l: string) => void, ready: RegExp, timeoutMs: number, onExit: (status: string) => void): { child: ChildProcess; exited: Promise<void>; seen: Promise<string>; lines: string[] } {
   const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = new Promise<void>((r) => child.once('exit', () => r()));
   let buf = '';
+  const lines: string[] = []; // every non-empty output line, colour codes removed
   const waiters: ((line: string) => void)[] = [];
   const feed = (c: Buffer) => {
     buf += c.toString();
-    const lines = buf.split('\n');
-    buf = lines.pop() ?? '';
-    for (const l of lines) {
+    const got = buf.split('\n');
+    buf = got.pop() ?? '';
+    for (const l of got) {
       log(`[${name}] ${l}`);
-      waiters.forEach((w) => w(l.replace(ANSI, '').trim()));
+      const clean = l.replace(ANSI, '').trim();
+      if (clean) lines.push(clean);
+      waiters.forEach((w) => w(clean));
     }
   };
   child.stdout!.on('data', feed);
@@ -130,11 +133,16 @@ function launch(name: string, args: string[], env: Record<string, string | undef
   const seen = new Promise<string>((res, rej) => {
     const timer = setTimeout(() => rej(new Error(`${name} printed no ready line in ${timeoutMs} ms`)), timeoutMs);
     waiters.push((l) => ready.test(l) && (clearTimeout(timer), res(l)));
-    child.once('exit', (code, sig) => (clearTimeout(timer), rej(new Error(`${name} exited (${status(code, sig)}) before it was ready`))));
+    child.once('exit', (code, sig) => {
+      clearTimeout(timer);
+      // the cause, when the child said one: a crash of Node ends with its version line, the error line is above it
+      const said = (lines.findLast((l) => /^\w*Error\b/.test(l)) ?? lines.at(-1))?.slice(0, 200);
+      rej(new Error(`${name} exited (${status(code, sig)}) before it was ready${said ? `: ${said}` : ''}`));
+    });
   });
   seen.catch(() => undefined);
   child.once('exit', (code, sig) => onExit(status(code, sig)));
-  return { child, exited, seen };
+  return { child, exited, seen, lines };
 }
 
 export async function startStand(o: StandOptions = {}): Promise<Stand> {
@@ -219,8 +227,6 @@ export async function startStand(o: StandOptions = {}): Promise<Stand> {
     }
 
     const tokens = WORKERS.map((w) => `stand-token-${w}-0123456789`);
-    const port = await pick();
-    const coordinatorUrl = `http://127.0.0.1:${port}`;
     const base = { ...o.env };
     const readyMs = o.readyTimeoutMs ?? 60_000;
     const exitHandler = (name: string) => (status: string) => {
@@ -229,15 +235,33 @@ export async function startStand(o: StandOptions = {}): Promise<Stand> {
       if (started) o.onChildExit?.(name, status);
       else childDied(new Error(`${name} exited on its own (${status}) during the start`));
     };
-    const coordinator = launch('coordinator', [o.entries?.coordinator ?? join(ROOT, 'apps/coordinator/src/main.ts')], {
+    // The picked port is free only until the child binds it. A child that exits before it is ready with the port taken
+    // (EADDRINUSE; vite --strictPort says "already in use") is started once more on a newly picked port; any other exit fails.
+    const onFreePort = async (name: string, make: (port: number, onExit: (status: string) => void) => ReturnType<typeof launch>) => {
+      for (let retried = false; ; retried = true) {
+        const port = await pick();
+        let settled = false;
+        const p = make(port, (status) => settled && exitHandler(name)(status)); // before it is ready the failed `seen` reports the exit
+        procs.push(p);
+        try {
+          await step(p.seen);
+          settled = true;
+          return { port, p };
+        } catch (e) {
+          if (retried || !(e instanceof Error) || !e.message.includes('before it was ready') || !p.lines.some((l) => /EADDRINUSE|already in use/i.test(l))) throw e;
+          procs.splice(procs.indexOf(p), 1); // it has exited
+          log(`[stand] ${name}: port ${port} was taken, starting it again on another`);
+        }
+      }
+    };
+    const { port } = await onFreePort('coordinator', (port, onExit) => launch('coordinator', [o.entries?.coordinator ?? join(ROOT, 'apps/coordinator/src/main.ts')], {
       ...base,
       COORDINATOR_HOST: '127.0.0.1', COORDINATOR_PORT: String(port),
       ...Object.fromEntries(ROLES.map((r) => [`FNN_${r.toUpperCase()}_RPC`, rpc[r]])),
       WORKER_TOKENS: tokens.join(','), NETWORK_JSON: networkJson, PRICE_PER_FRAME_SHANNONS: String(PRICE), MAX_FEE_SHANNONS: '6000',
       SCENES_DIR: join(ROOT, 'scenes'), REPLAY_DIR: replayDir, UPLOAD_DIR: join(dir, 'uploads'),
-    }, ROOT, log, new RegExp(`^coordinator listening on 127\\.0\\.0\\.1:${port}$`), readyMs, exitHandler('coordinator'));
-    procs.push(coordinator);
-    await step(coordinator.seen);
+    }, ROOT, log, new RegExp(`^coordinator listening on 127\\.0\\.0\\.1:${port}$`), readyMs, onExit));
+    const coordinatorUrl = `http://127.0.0.1:${port}`;
     const workerProcs = WORKERS.slice(0, nWorkers).map((w) => {
       const p = launch(`worker ${w}`, [o.entries?.worker ?? join(ROOT, 'apps/worker/src/main.ts')], {
         ...base,
@@ -250,10 +274,7 @@ export async function startStand(o: StandOptions = {}): Promise<Stand> {
     await step(Promise.all(workerProcs.map((p) => p.seen)));
     let webUrl: string | undefined;
     if (o.web) {
-      const webPort = await pick();
-      const web = launch('web', [o.entries?.web ?? join(ROOT, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { ...base, COORDINATOR_URL: coordinatorUrl }, join(ROOT, 'apps/web'), log, new RegExp(`^➜\\s+Local:\\s+http://127\\.0\\.0\\.1:${webPort}/?$`), readyMs, exitHandler('web'));
-      procs.push(web);
-      await step(web.seen);
+      const { port: webPort } = await onFreePort('web', (webPort, onExit) => launch('web', [o.entries?.web ?? join(ROOT, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { ...base, COORDINATOR_URL: coordinatorUrl }, join(ROOT, 'apps/web'), log, new RegExp(`^➜\\s+Local:\\s+http://127\\.0\\.0\\.1:${webPort}/?$`), readyMs, onExit));
       webUrl = `http://127.0.0.1:${webPort}`;
     }
     started = true;
