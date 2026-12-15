@@ -178,14 +178,14 @@ describe('watchLive: повтор JobInfo', () => {
 });
 
 describe('отписка источника отменяет его запросы', () => {
-  for (const [name, make] of [['live', live], ['replay', replay]] as const) {
-    it(`${name}: 4 в полёте и 4 в очереди — после отписки прерваны, очередь не стартует, ошибка AbortedError, новый источник работает`, async () => {
+  for (const [name, make] of [['live', live], ['replay', replay]] as const) for (const op of ['blob', 'refs'] as const) {
+    it(`${name}.${op}: 4 в полёте и 4 в очереди — после отписки прерваны, очередь не стартует, ошибка AbortedError, новый источник работает`, async () => {
       const signals: AbortSignal[] = [];
       const fetch: FetchFn = (_u, init) => (signals.push(init!.signal!), never(_u, init));
       const src = make(fetch);
       const unsub = src.subscribe(() => {}, () => {});
       await vi.advanceTimersByTimeAsync(0); // replay: events.jsonl в полёте
-      const results = hashes.slice(0, 8).map((h, k) => src.blob(k, h).catch((e: Error) => e));
+      const results = hashes.slice(0, 8).map((h, k) => src[op](k, h).catch((e: Error) => e));
       await vi.advanceTimersByTimeAsync(1000);
       const started = signals.length;
       unsub();
@@ -195,10 +195,22 @@ describe('отписка источника отменяет его запрос
       expect(signals.length).toBe(started); // очередь не доедает трафик
       expect(errs.every((e) => e instanceof AbortedError)).toBe(true);
       // новый источник не затронут
-      const ok = make(async () => new Response('ct'));
-      await expect(ok.blob(0, hashes[0]!)).resolves.toHaveLength(2);
+      const ok = make(async () => new Response(op === 'refs' ? 'null' : 'ct'));
+      await expect(ok[op](0, hashes[0]!)).resolves.toEqual(op === 'refs' ? null : new TextEncoder().encode('ct'));
     });
   }
+
+  it('live.network: запрос в полёте прерывается отпиской, ошибка AbortedError', async () => {
+    let signal: AbortSignal | undefined;
+    const src = live((u, init) => ((signal = init!.signal), never(u, init)));
+    const unsub = src.subscribe(() => {}, () => {});
+    const n = src.network().catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(signal!.aborted).toBe(false);
+    unsub();
+    expect(signal!.aborted).toBe(true);
+    expect(await n).toBeInstanceOf(AbortedError);
+  });
 
   it('replay: manifest в полёте прерывается отпиской без unhandled rejection', async () => {
     const src = replay(never);
