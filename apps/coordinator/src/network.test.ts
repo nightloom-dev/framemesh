@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -170,6 +170,19 @@ describe('health', () => {
     expect(Object.values(h.checks).every((c) => c.ok && c.detail === undefined)).toBe(true);
   });
 
+  it('writes no health log line when every check is ok, and exactly one naming the failing checks otherwise', async () => {
+    const r = rig();
+    const logs: string[] = [];
+    const reader = createNetworkReader({ ...r.opts, log: (m) => void logs.push(m) });
+    expect((await reader.health()).ok).toBe(true);
+    expect(logs).toEqual([]);
+    r.flags.blender = false;
+    r.flags.connected.delete('w2');
+    const bad = createNetworkReader({ ...r.opts, log: (m) => void logs.push(m) });
+    expect((await bad.health()).ok).toBe(false);
+    expect(logs).toEqual(['health failing: worker_w2, blender']);
+  });
+
   it.each(ROLES)('node_%s fails alone when only its node_info fails', async (role) => {
     const r = rig();
     r.probes[role].state.down.add('node_info');
@@ -254,14 +267,18 @@ describe('health', () => {
 describe('isExecutable', () => {
   it('is true for an executable file only', () => {
     const dir = mkdtempSync(join(tmpdir(), 'blender-'));
-    const file = join(dir, 'blender');
-    writeFileSync(file, '#!/bin/sh\n');
-    chmodSync(file, 0o644);
-    expect(isExecutable(file)).toBe(false);
-    chmodSync(file, 0o755);
-    expect(isExecutable(file)).toBe(true);
-    expect(isExecutable(dir)).toBe(false);
-    expect(isExecutable(join(dir, 'missing'))).toBe(false);
+    try {
+      const file = join(dir, 'blender');
+      writeFileSync(file, '#!/bin/sh\n');
+      chmodSync(file, 0o644);
+      expect(isExecutable(file)).toBe(false);
+      chmodSync(file, 0o755);
+      expect(isExecutable(file)).toBe(true);
+      expect(isExecutable(dir)).toBe(false);
+      expect(isExecutable(join(dir, 'missing'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

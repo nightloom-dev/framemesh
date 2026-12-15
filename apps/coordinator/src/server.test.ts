@@ -349,6 +349,31 @@ describe('PUT and GET /api/frames/:job/:k', () => {
     expect((await put(h, job, k, 'w1', new Uint8Array(MAX_BLOB_BYTES))).status).toBe(204);
   });
 
+  it('a reader that stops reading the blob is cut after the idle time', async () => {
+    const h = await boot({ blobIdleMs: 20 });
+    const { job, w1, k } = await assigned(h);
+    const blob = new Uint8Array(MAX_BLOB_BYTES).fill(9);
+    expect((await put(h, job, k, 'w1', blob)).status).toBe(204);
+    h.pay.cfg.hold = new Promise(() => {});
+    w1.send(readyMsg(job, k, 'w1', 'inv-A'));
+    await (await watch(h, job)).until('frame_encrypted');
+    const url = `/api/frames/${job}/${k}`;
+    // asks, then reads nothing until the idle time has long passed. (A normal read is covered by the tests above with the
+    // default limit: under a 20 ms limit one stall of the test process would cut an honest reader too.)
+    const sock = tcp(h.port, '127.0.0.1', () => {
+      sock.write(`GET ${url} HTTP/1.1\r\nHost: x\r\n\r\n`);
+      sock.pause();
+    });
+    sock.on('error', () => {});
+    await new Promise((r) => setTimeout(r, 200));
+    let got = 0;
+    const ended = new Promise<void>((r) => sock.on('close', () => r()));
+    sock.on('data', (d) => (got += d.length));
+    sock.resume();
+    await ended;
+    expect(got).toBeLessThan(blob.length);
+  });
+
   it('a blob of any other length than PNG + 16 is accepted as is, bound at frame_ready and served by hash', async () => {
     const h = await boot();
     const { job, w1, k } = await assigned(h);
@@ -1527,5 +1552,106 @@ describe('POST /api/jobs/:id/anchor of a cancelled job', () => {
     const cell = parseReputation((await fake.l1.findReputationUnderLock())[0]!.data);
     expect(cell.receipt).toEqual({ job_id: job, verified: 1, failed: 0, cb_trips: 0, merkle_root: await merkleRoot([hash]) });
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('a job that fails while one payment is still in flight', () => {
+  it('the in-flight frame still gets frame_paid and frame_verified; its references and verdict stay readable; nothing stays busy', async () => {
+    const h = await boot();
+    const job = await h.submit(2);
+    const w1 = await worker(h, 'w1');
+    const w2 = await worker(h, 'w2');
+    const a1 = await w1.until('assign');
+    const ev = await watch(h, job);
+    // w1's payment hangs on the node
+    let release!: () => void;
+    h.pay.cfg.hold = new Promise((r) => (release = r));
+    await put(h, job, a1.k as number, 'w1');
+    w1.send(readyMsg(job, a1.k as number, 'w1', 'inv-F0'));
+    await vi.waitFor(() => expect(h.pay.cfg.pays).toBe(1));
+    // the other frame fails its payment twice per attempt, MAX_REQUEUES attempts: the job fails
+    h.pay.cfg.hold = undefined;
+    h.pay.cfg.failPays = 2 * MAX_REQUEUES;
+    for (let i = 0; i < MAX_REQUEUES; i++) {
+      const a2 = await w2.until('assign');
+      expect(a2.k).not.toBe(a1.k);
+      await put(h, job, a2.k as number, 'w2');
+      w2.send(readyMsg(job, a2.k as number, 'w2', `inv-F${i + 1}`));
+    }
+    for (;;) if ((await ev.until('job_state')).status === 'failed') break;
+    expect((await (await fetch(`${h.base}/api/jobs/${job}`)).json()) as { status: string }).toMatchObject({ status: 'failed' });
+    const early = h.api.coordinator.history(job).map((e) => e.type);
+    expect(early).not.toContain('frame_paid'); // the payment is still in flight
+    expect(h.api.coordinator.settling(job)).toBe(true);
+    release();
+    expect(await ev.until('frame_paid')).toMatchObject({ k: a1.k });
+    expect(await ev.until('frame_verified')).toMatchObject({ k: a1.k, verdict: 'PASS' });
+    // what a browser reads afterwards
+    const refs = await fetch(`${h.base}/api/jobs/${job}/refs/${a1.k}?h=${hashOf('inv-F0')}`);
+    expect(refs.status).toBe(200);
+    expect(await refs.json()).toEqual(refsOf(a1.k as number));
+    expect((await fetch(`${h.base}/api/jobs/${job}/refs/${a1.k}`)).status).toBe(200);
+    expect(await (await fetch(`${h.base}/api/jobs/${job}`)).json()).toMatchObject({ status: 'failed', verified: 1, verdicts: [{ k: a1.k, worker: 'w1', verdict: 'PASS' }] });
+    await vi.waitFor(() => expect(h.api.coordinator.settling(job)).toBe(false));
+    // nothing is left busy: a new job starts and both workers can take its frames
+    const next = await h.submit(2);
+    expect(await w1.until('assign')).toMatchObject({ job_id: next });
+    expect(await w2.until('assign')).toMatchObject({ job_id: next });
+  });
+});
+
+describe('create + cancel spam next to an honest job (real references, fake renderer)', () => {
+  it('the honest job is done with every frame verified; cancelled jobs end cancelled and none of their renders keeps running', async () => {
+    const specs = new Map<string, RefsJob>();
+    const noise = (w: number, h: number) => encodePng({ width: w, height: h, data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 7919) % 251)) });
+    const spam = new Set<string>();
+    let spamPhase = true; // every job created before the honest one is spam
+    /** call log of the fake renderer: whose render, and whether it has ended */
+    const calls: { job: string; ended: boolean; aborted: boolean }[] = [];
+    const jobOf = (seed: number) => [...specs].find(([, s]) => seed >= s.seed && seed < s.seed + 2)![0];
+    const refs = createReferences({
+      jobs: (id) => specs.get(id),
+      renderer: {
+        render(r, signal) {
+          const call = { job: jobOf(r.seed), ended: false, aborted: false };
+          calls.push(call);
+          if (!spam.has(call.job)) return Promise.resolve(noise(r.border ? 64 : r.width, r.border ? 64 : r.height));
+          // a spam job's render runs until its job is cancelled
+          return new Promise<Uint8Array>((_, reject) => {
+            const end = () => ((call.ended = call.aborted = true), reject(new Error('render cancelled')));
+            if (signal?.aborted) return end();
+            signal?.addEventListener('abort', end, { once: true });
+          });
+        },
+      },
+    });
+    const h = await boot({ references: refs, refs, jobCreated: (id, spec) => (specs.set(id, spec), spamPhase && spam.add(id)), jobEnded: (id) => refs.abort(id) });
+    const w1 = await worker(h, 'w1');
+    const w2 = await worker(h, 'w2');
+    const created: string[] = [];
+    for (let i = 0; i < 5; i++) created.push(await h.submit(2)); // the first one is live at once and its render hangs
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    for (let i = 0; i < 5; i++) created.push(await h.submit(2));
+    spamPhase = false;
+    const honest = await h.submit(2); // behind ten jobs
+    const ev = await watch(h, honest);
+    const all = await Promise.all(created.map((id) => h.post(`/api/jobs/${id}/cancel`)));
+    expect(all.map((r) => r.status)).toEqual(created.map(() => 200));
+    // the honest job goes live; each worker takes a frame
+    for (const w of [w1, w2]) {
+      const a = await w.until('assign');
+      expect(a.job_id).toBe(honest);
+      const id = w === w1 ? 'w1' : 'w2';
+      await put(h, honest, a.k as number, id);
+      w.send(readyMsg(honest, a.k as number, id, `inv-H${a.k}`));
+    }
+    await ev.until('job_done');
+    expect(await (await fetch(`${h.base}/api/jobs/${honest}`)).json()).toMatchObject({ status: 'done', verified: 2 });
+    for (const id of created) expect(await (await fetch(`${h.base}/api/jobs/${id}`)).json()).toMatchObject({ status: 'cancelled' });
+    // the log: spam renders were started, every one of them was stopped by the abort; the honest job's own renders all ran
+    const spamCalls = calls.filter((c) => spam.has(c.job));
+    expect(spamCalls.length).toBeGreaterThan(0);
+    expect(spamCalls.every((c) => c.ended && c.aborted)).toBe(true);
+    expect(calls.filter((c) => c.job === honest)).toHaveLength(4); // reference and tile of each of the two frames
   });
 });

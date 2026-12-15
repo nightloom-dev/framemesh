@@ -378,13 +378,16 @@ describe('dev stand: real nodes', () => {
     await expect(assertPudgeNodes(s.rpc)).rejects.toThrow(/did not answer node_info/);
   });
 
-  it('a non-Pudge node stops the start before the directory, the ports and any child (leftovers and pids unchanged)', async () => {
+  it('a non-Pudge node stops the start before the network file is read, any port or child (no pids; the temp directory is removed)', async () => {
     const bad = await serve('hub');
     const dir = scratch();
     const pidfile = join(dir, 'pids');
     try {
+      const sim = await start({ workers: 0, env, entries });
       const before = leftovers().length;
-      await expect(start({ realRpc: bad.rpc, networkJson: join(dir, 'x.json'), workers: 3, web: true, env: { ...env, STANDIN_PIDFILE: pidfile }, entries })).rejects.toThrow(/node hub is not on the CKB test network/);
+      const file = join(dir, 'network.json');
+      writeFileSync(file, JSON.stringify({ ...sim.network, simulated: undefined })); // a valid file: only the chain check can refuse the start
+      await expect(start({ realRpc: bad.rpc, networkJson: file, workers: 3, web: true, env: { ...env, STANDIN_PIDFILE: pidfile }, entries })).rejects.toThrow(/node hub is not on the CKB test network/);
       expect(pidsOf(pidfile)).toEqual([]);
       expect(leftovers().length).toBe(before); // the stand's temp directory is gone too
     } finally {
