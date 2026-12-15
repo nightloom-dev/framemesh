@@ -8,11 +8,13 @@ import { checkFixture, loadFixture, type Fixture } from './fixtures.ts';
 const root = join(import.meta.dirname, '..', 'fixtures');
 /** The one unmasked file of fixtures/live (a known-answer pair, see fixtures/README.md): not a method answer, not subject to the masking tests. */
 const UNMASKED = 'paid-pair.json';
+/** The fixture files that the masking and decoding tests look at: every .json except UNMASKED. */
+const maskedJson = (dir: string): string[] => readdirSync(dir).filter((f) => f.endsWith('.json') && f !== UNMASKED);
 
 describe('fixtures parse with the method decoders', () => {
   for (const source of ['reference', 'live']) {
     const dir = join(root, source);
-    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json') && f !== UNMASKED) : [];
+    const files = existsSync(dir) ? maskedJson(dir) : [];
     for (const f of files) {
       it(`${source}/${f}`, () => {
         const method = f.replace(/\.json$/, '') as (typeof FNN_METHODS)[number];
@@ -59,6 +61,12 @@ describe('fixtures parse with the method decoders', () => {
     expect(odd).toBeDefined(); // timeout_seconds 1 is accepted
     const errors = sends.flatMap((f) => (f.error === undefined ? [] : [JSON.stringify(f.error)]));
     expect(errors.filter((e) => e.includes('PathFind error: no path found'))).toHaveLength(3); // no max_fee_rate, rate 49, one shannon too little
+    // each of the three refusals is tied to its own request (request and error sit side by side in `more`): no rate, rate 49, one shannon below the fee
+    const noPath = sends.filter((f) => JSON.stringify(f.error ?? '').includes('PathFind error: no path found')).map((f) => f.request as { max_fee_rate?: string; max_fee_amount?: string });
+    expect(noPath.map((r) => [r.max_fee_rate, r.max_fee_amount])).toEqual([[undefined, '0x2faf080'], ['0x31', '0x3b9aca00'], ['0x32', '0x2faf07f']]);
+    // retry after Failed: the same invoice refused with no path, then accepted as a new session (the refusal comes right before the accepted request)
+    const at = sends.findIndex((f) => f.response !== undefined && sends[sends.indexOf(f) - 1]?.error !== undefined && (sends[sends.indexOf(f) - 1]!.request as { invoice: string }).invoice === (f.request as { invoice: string }).invoice);
+    expect(at).toBeGreaterThan(0);
     expect(errors.some((e) => e.includes('Payment session already exists'))).toBe(true);
     expect(errors.some((e) => e.includes('Insufficient balance: max outbound liquidity 0'))).toBe(true);
     const got = JSON.parse(readFileSync(join(root, 'live', 'get_payment.json'), 'utf8')) as Fixture & { more: Fixture[] };
@@ -100,12 +108,17 @@ describe('fixtures parse with the method decoders', () => {
   it('no string value of any fixture looks like an unmasked identity value (entropy < 3.0 per character)', () => {
     for (const source of ['reference', 'live', 'live/extra']) {
       const dir = join(root, source);
-      for (const f of readdirSync(dir).filter((x) => x.endsWith('.json') && x !== UNMASKED)) {
+      for (const f of maskedJson(dir)) {
         for (const str of strings(JSON.parse(readFileSync(join(dir, f), 'utf8')))) {
           expect(looksUnmasked(str), `${source}/${f}: ${str.slice(0, 12)}…`).toBe(false);
         }
       }
     }
+  });
+
+  it('exactly paid-pair.json is left out of the masking tests, and nothing else', () => {
+    const left = ['reference', 'live', 'live/extra'].flatMap((d) => readdirSync(join(root, d)).filter((f) => f.endsWith('.json') && !maskedJson(join(root, d)).includes(f)));
+    expect(left).toEqual(['paid-pair.json']);
   });
 
   it('the entropy check does fail on an unmasked value', () => {
@@ -118,7 +131,7 @@ describe('fixtures parse with the method decoders', () => {
   });
 
   // One mask means one real value across all files (stage 1 and stage 2 are masked in separate runs: the numbering continues).
-  const liveFiles = () => ['live', 'live/extra'].flatMap((d) => readdirSync(join(root, d)).filter((x) => x.endsWith('.json') && x !== UNMASKED).map((x) => JSON.parse(readFileSync(join(root, d, x), 'utf8')) as unknown));
+  const liveFiles = () => ['live', 'live/extra'].flatMap((d) => maskedJson(join(root, d)).map((x) => JSON.parse(readFileSync(join(root, d, x), 'utf8')) as unknown));
   const KEY_KIND: Record<string, string> = {
     channel_id: 'channel id', temporary_channel_id: 'channel id', payment_hash: 'payment hash', payment_preimage: 'preimage',
     pubkey: 'node key', node_id: 'node key', channel_outpoint: 'outpoint', funding_tx: 'funding tx',
