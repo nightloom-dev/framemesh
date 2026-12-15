@@ -129,7 +129,7 @@ test('AC-7 стенд готов', { skip }, async (t) => {
   assert.equal(health.status, 200, 'health');
   const net = await api<NetworkInfo>('/api/network');
   const roles = new Set(net.nodes.map((n) => n.role));
-  assert.deepEqual([...roles].sort(), ['artist', 'hub', 'w1', 'w2', 'w3']);
+  assert.deepEqual([...roles].sort(), ['artist', 'hub', ...WORKERS].sort());
   for (const n of net.nodes) assert.match(n.node_id, /^0x[0-9a-f]+$/, `node_id ${n.role}`);
   for (const [from, to] of [['artist', 'hub'], ...WORKERS.map((w) => ['hub', w])]) {
     assert.ok(net.channels.some((c) => c.from === from && c.to === to && c.ready), `канал ${from}→${to} не ChannelReady`);

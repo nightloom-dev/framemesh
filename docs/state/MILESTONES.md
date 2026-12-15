@@ -121,6 +121,19 @@
   rogue, предел размера `.blend`, тип индекса Replay (framemesh-ykp.17, решение о protocol v0.2). Открыты с
   M1: framemesh-920.61, framemesh-920.62. Документы обновлены: ARCHITECTURE.md (модули, потоки «своя сцена»
   и «финал и anchor», ADR-0011/0013), `docs/modules/web.md`.
+- Отчёт финального арх-аудита M3 (naezo, 15.12 17:18Z, дельта 8cc7cb8..d2ccf71 — 49 коммитов): границы
+  соблюдены (`npm run arch`, 229 модулей; манифесты и `deps.allow` не менялись). Контракты совпадают с кодом:
+  маршруты coordinator, сообщения coordinator↔worker, формат записи Replay (`index.json` = `ReplayIndex`),
+  `.env.example`; константы ADR-0015 в `src/` coordinator, worker и fnn берутся из protocol. Перевод по ADR-0017
+  смысл не менял (идентификаторы и числа сверены). Расхождения: копия списка ролей в
+  `apps/web/src/ui/TopologyBar.tsx` и `scripts/verify-e2e.ts` (ADR-0015; исправлено этим же PR); POST-запросы web
+  и `metrics.jsonl` на `/guide` без срока, текст «25 MB» мимо `MAX_BLEND_BYTES` (framemesh-ykp.39);
+  ARCHITECTURE.md и `docs/modules/web.md` отставали от кода (обновлены: ребаланс в fnn и таймер coordinator,
+  `output.*` в записи Replay, слой источников и хранилище проверок); `docs/modules/_template.md` и
+  `contracts/README.md` переведены. Предложение: правило «запрос web идёт только через `withTimeout`» нарушено
+  в третий раз — инвариант с машинной проверкой (ADR-0019, после framemesh-ykp.39). Не переведены (половина
+  unwinned, согласовано): `contracts/fnn-rpc.md` и 21 заметка модулей; три у предела 8000 символов
+  (`coordinator-http`, `worker-blender`, `infra`). framemesh-920.61 и framemesh-920.62 закрыты.
 
 ## Приёмка: чем подтверждён каждый сценарий (на 15.12 14:00Z)
 

@@ -1,11 +1,11 @@
-import type { NodeRole, WorkerId } from '@framemesh/protocol';
+import { WORKER_IDS, type NodeRole, type WorkerId } from '@framemesh/protocol';
 import { channelBalance } from './channel.ts';
 import { explorerTxUrl } from '../api.ts';
 import { formatCkb, shortHex } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import './topology-bar.css';
 
-const ROLES: NodeRole[] = ['artist', 'hub', 'w1', 'w2', 'w3'];
+const ROLES: NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
 
 export function TopologyBar() {
   const { view, network, networkDown } = useJobSession();

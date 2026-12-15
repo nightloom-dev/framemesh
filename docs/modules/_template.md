@@ -1,14 +1,14 @@
-# Модуль <имя>
+# Module <name>
 
-- Владелец: <машина> (см. OWNERS)
-- Пути: <каталоги>
-- Контракты: <файлы в docs/architecture/contracts/>
-- Связанные ADR: ADR-NNNN
+- Owner: <machine> (see OWNERS)
+- Paths: <directories>
+- Contracts: <files in docs/architecture/contracts/>
+- Related ADRs: ADR-NNNN
 
-## Назначение
+## Purpose
 
-## Публичный API
+## Public API
 
-## Зависит от
+## Depends on
 
-## Заметки для воркера
+## Notes for the worker

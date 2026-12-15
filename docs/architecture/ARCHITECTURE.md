@@ -14,15 +14,15 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 | Модуль | Назначение | Владелец | Док |
 | --- | --- | --- | --- |
 | root | workspaces, TS, lint, vitest, Playwright, CI, `npm run` скриптов | naezo | ADR-0003 |
-| protocol | контракт: типы, `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, `summarizeMetrics`, фикстуры | naezo | `docs/modules/protocol.md` |
+| protocol | контракт: типы, общие константы (ADR-0015), `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, `summarizeMetrics`, фикстуры | naezo | `docs/modules/protocol.md` |
 | web | Studio, `/guide`, проверка кадров в браузере, Replay; образ `apps/web/Dockerfile` | naezo | `docs/modules/web.md` |
 | addon | `framemesh_addon.py` на `urllib` | naezo | `docs/modules/addon.md` |
 | scenes | 3 демо-сцены `.blend` | naezo | `docs/modules/scenes.md` |
 | acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | шапки скриптов, `e2e/README.md` |
-| fnn | тонкий JSON-RPC клиент `fnn`; `setupChannels` для `npm run setup-channels`; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` |
-| coordinator | API/WS, очередь и rate limit, загрузка `.blend`, эталоны, artist-agent, CB, rogue, `output.{zip,mp4}` (ffmpeg), L1 (`src/l1/`: Stake Cells, Reputation Cell, anchor), Replay-запись, метрики, health | unwinned | `docs/modules/coordinator*.md` |
+| fnn | тонкий JSON-RPC клиент `fnn`; `setupChannels` для `npm run setup-channels`; `rebalance` (W→Hub→Artist) для `npm run rebalance` и таймера coordinator; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` |
+| coordinator | API/WS, очередь и rate limit, загрузка `.blend`, эталоны, artist-agent, CB, rogue, `output.{zip,mp4}` (ffmpeg), L1 (`src/l1/`: Stake Cells, Reputation Cell, anchor), Replay-запись, метрики, health, таймер ребаланса (`REBALANCE_INTERVAL_MS`, по умолчанию выключен) | unwinned | `docs/modules/coordinator*.md` |
 | worker | рендер Blender (песочница загруженной сцены), шифрование, `new_invoice`, `PUT` blob, атаки, вход `render-cli` | unwinned | `docs/modules/worker*.md` |
-| infra | compose, ноды, каналы, Caddy, вход `npm run register-workers` (Stake Cells), ребаланс (`scripts/rebalance.ts` — framemesh-ykp.4) | unwinned | `docs/modules/infra*.md` |
+| infra | compose, ноды, каналы, Caddy, входы `npm run register-workers` (Stake Cells) и `npm run rebalance`; стенд к судейству — framemesh-ykp.4 | unwinned | `docs/modules/infra*.md` |
 
 ## Границы и контракты
 
@@ -41,7 +41,8 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
   (`apps/coordinator/scripts/dev-stand.ts` — `FakeFnn`, `apps/web/scripts/make-synthetic-replay.ts`).
 - Скрипты `scripts/` и `e2e/` правила INV-6 не проверяют; скрипты naezo берут только `@framemesh/protocol`.
   Исключения (все у unwinned): `scripts/setup-channels.ts` → `packages/fnn/scripts/setup-channels.ts`,
-  `scripts/register-workers.ts` → `apps/coordinator/scripts/register-workers.ts` (логика — `apps/coordinator/src/l1/`).
+  `scripts/register-workers.ts` → `apps/coordinator/scripts/register-workers.ts` (логика — `apps/coordinator/src/l1/`),
+  `scripts/rebalance.ts` → `packages/fnn/scripts/rebalance.ts` (логика — `packages/fnn/src/rebalance.ts`).
 
 ## Потоки данных
 
@@ -68,11 +69,15 @@ ADR-0009) → `assign.scene = 'upload'` → воркер берёт файл `GE
 add-on (он опрашивает `GET /api/jobs/:id` до `done`); `POST /api/jobs/:id/anchor` → Reputation Cell через
 `@ckb-ccc/ccc`, статус — `JobInfo.anchor`. Stake Cells воркеров ставит `npm run register-workers`.
 
-Replay: coordinator пишет `replays/<run>/` (формат — `contracts/protocol.md`) → `npm run export-replay -- <run>`
+Replay: coordinator пишет `replays/<run>/` (формат — `contracts/protocol.md`; в конце джоба — и `output.{zip,mp4}`) → `npm run export-replay -- <run>`
 копирует в `apps/web/public/replay/<run>/` и делает записью по умолчанию (`/replay/index.json`: `default`,
 `outputs`) → web в `?mode=replay` читает её
 статикой через `createReplaySource` (тот же интерфейс `JobSource`), без backend. `npm run metrics` и `/guide`
 считают сводку `summarizeMetrics`.
+
+Ребаланс (SPEC §10.2): `npm run rebalance` или таймер coordinator (`REBALANCE_INTERVAL_MS`; проход — только когда нет
+активного джоба) → `rebalance()` из `@framemesh/fnn`: воркеры платят Artist обратно W→Hub→Artist, если его баланс в
+канале к Hub ниже `ARTIST_MIN_BALANCE_SHANNONS`.
 
 Стенд: Caddy (`infra/Caddyfile`) — `/api/*`, `/ws/jobs/*` → coordinator, остальное → `web:80` (сервис
 `web` из `apps/web/Dockerfile`, раздаёт и `framemesh_addon.py`). `/ws/worker` наружу не идёт.
