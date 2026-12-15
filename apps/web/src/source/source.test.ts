@@ -5,7 +5,7 @@ import { HttpError } from '../api.ts';
 import { createLiveSource, watchLive, type SocketLike } from './live.ts';
 import { createReplaySource, eventLines, fetchReplayIndex, indexOf, type ReplayIndexResult } from './replay.ts';
 import { resolveRun } from '../session-logic.ts';
-import type { SourceEvent } from './types.ts';
+import { withTimeout, type SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
 const hash = ev.frame_encrypted.payment_hash;
@@ -236,7 +236,7 @@ describe('live', () => {
   });
 
   describe('watchLive', () => {
-    const watch = (getInfo: () => Promise<JobInfo | null>) => {
+    const watch = (getInfo: (signal: AbortSignal) => Promise<JobInfo | null>) => {
       const { src, socks } = setup();
       const onNotFound = vi.fn();
       const onInfo = vi.fn();
@@ -248,7 +248,10 @@ describe('live', () => {
     };
 
     it('404 на JobInfo: отписка, новых сокетов нет, onNotFound один раз', async () => {
-      const { socks, onNotFound } = watch(() => Promise.reject(new HttpError('job not found', 404)));
+      let reject!: (e: unknown) => void;
+      const { socks, onNotFound } = watch(() => new Promise((_, r) => (reject = r)));
+      socks[0]!.onclose!(); // сокет закрылся до ответа: стоит таймер переподключения
+      reject(new HttpError('job not found', 404));
       await vi.advanceTimersByTimeAsync(0);
       expect(onNotFound).toHaveBeenCalledOnce();
       expect(socks[0]!.closed).toBe(true);
@@ -277,6 +280,33 @@ describe('live', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(onNotFound).not.toHaveBeenCalled();
       expect(socks).toHaveLength(1);
+    });
+
+    it('отписка раньше ответа JobInfo: onInfo не вызван', async () => {
+      let resolve!: (i: JobInfo) => void;
+      const { onInfo, unsub } = watch(() => new Promise<JobInfo>((r) => (resolve = r)));
+      unsub();
+      resolve(fixtures.jobInfo);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onInfo).not.toHaveBeenCalled();
+    });
+
+    it('JobInfo без ответа 8 с: запрос прерван, onInfo и onNotFound не вызваны, WS живёт', async () => {
+      let signal!: AbortSignal;
+      const { socks, onInfo, onNotFound } = watch((s) => ((signal = s), new Promise<JobInfo>((_, r) => s.addEventListener('abort', () => r(new Error('aborted'))))));
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signal.aborted).toBe(true);
+      expect(onInfo).not.toHaveBeenCalled();
+      expect(onNotFound).not.toHaveBeenCalled();
+      expect(socks[0]!.closed).toBe(false);
+    });
+
+    it('JobInfo, ответивший до срока, не затронут', async () => {
+      const { onInfo } = watch(() => new Promise<JobInfo>((r) => setTimeout(() => r(fixtures.jobInfo), 7000)));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(onInfo).toHaveBeenCalledWith(fixtures.jobInfo);
     });
 
     it('JobInfo приходит в onInfo', async () => {
@@ -346,5 +376,99 @@ describe('eventLines', () => {
     expect(eventLines('{"a":1}\n{"b":2}')).toEqual(['{"a":1}', '{"b":2}']); // целая строка без \n в конце остаётся
     expect(eventLines('{"a":\n{"b":2}\n')).toEqual(['{"a":', '{"b":2}']); // битая строка в середине — не хвост: запись негодна
     expect(eventLines('')).toEqual([]);
+  });
+});
+
+describe('срок запросов источника (blob, refs)', () => {
+  const hash2 = '0x' + 'cd'.repeat(32);
+  /** fetch: hash — висит до abort (как настоящий), остальное отвечает сразу */
+  const hanging = (hang: string) => {
+    const signals: AbortSignal[] = [];
+    const fetch = vi.fn((url: string, init?: { signal?: AbortSignal }) => {
+      if (!url.includes(hang)) return Promise.resolve(new Response(url.includes('refs') ? '{"x":1}' : 'ct'));
+      const s = init!.signal!;
+      signals.push(s);
+      return new Promise<Response>((_, rej) => s.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
+    });
+    return { fetch, signals };
+  };
+  const live = (fetch: ReturnType<typeof hanging>['fetch']) => createLiveSource({ jobId: 'j1', createSocket: () => { throw new Error('no socket'); }, fetch });
+  const replay = (fetch: ReturnType<typeof hanging>['fetch']) => createReplaySource({ base: '/replay/r1', fetch });
+
+  for (const [name, make] of [['live', live], ['replay', replay]] as const) {
+    for (const op of ['blob', 'refs'] as const) {
+      it(`${name}.${op}: без ответа 30 с — ошибка «request timed out», запрос прерван, другой кадр проверен`, async () => {
+        const { fetch, signals } = hanging(hash);
+        const src = make(fetch);
+        const stuck = src[op](1, hash);
+        const caught = stuck.catch((e: Error) => e);
+        await expect(src[op](2, hash2)).resolves.not.toBeNull(); // другой кадр не затронут
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(signals[0]!.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signals[0]!.aborted).toBe(true);
+        expect(await caught).toEqual(new Error('request timed out'));
+      });
+      it(`${name}.${op}: ответ до срока не затронут таймером`, async () => {
+        const fetch = vi.fn(async (url: string) => {
+          await new Promise((r) => setTimeout(r, 29_000));
+          return new Response(url.includes('refs') ? '{"x":1}' : 'ct');
+        });
+        const p = make(fetch)[op](1, hash);
+        await vi.advanceTimersByTimeAsync(29_000);
+        await expect(p).resolves.not.toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
+      });
+    }
+  }
+
+  const slow = (ms: number, hang = 0) => {
+    let inFlight = 0, peak = 0, n = 0;
+    const fetch = vi.fn((_u: string, init?: { signal?: AbortSignal }) => {
+      const hung = n++ < hang;
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      return new Promise<Response>((res, rej) => {
+        const t = hung ? undefined : setTimeout(() => (inFlight--, res(new Response('ct'))), ms);
+        init!.signal!.addEventListener('abort', () => (clearTimeout(t), inFlight--, rej(new Error('aborted'))));
+      });
+    });
+    return { fetch, peak: () => peak };
+  };
+  const hashes = Array.from({ length: 12 }, (_, i) => '0x' + i.toString(16).padStart(2, '0').repeat(32));
+
+  for (const [name, make] of [['live', live], ['replay', replay]] as const) {
+    it(`${name}: 12 blob разом по 20 с — не больше 4 в полёте, срок от старта, все успешны`, async () => {
+      const { fetch, peak } = slow(20_000);
+      const src = make(fetch);
+      const all = Promise.all(hashes.map((h, k) => src.blob(k, h)));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await all).toHaveLength(12);
+      expect(peak()).toBe(4);
+    });
+
+    it(`${name}: зависшие запросы (все 4 слота) освобождают слоты по таймауту, очередь идёт дальше`, async () => {
+      const { fetch } = slow(1000, 4);
+      const src = make(fetch);
+      const results = hashes.slice(0, 8).map((h, k) => src.blob(k, h).then(() => 'ok', (e: Error) => e.message));
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(await Promise.all(results)).toEqual([...Array(4).fill('request timed out'), ...Array(4).fill('ok')]);
+    });
+  }
+
+  it('withTimeout: run, игнорирующий signal и не завершающийся, отклоняется по сроку', async () => {
+    const caught = withTimeout(1000, () => new Promise<never>(() => {})).catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await caught).toEqual(new Error('request timed out'));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('live.network: без ответа 8 с — ошибка, запрос прерван', async () => {
+    const signals: AbortSignal[] = [];
+    const fetch = vi.fn((_u: string, init?: { signal?: AbortSignal }) => new Promise<Response>((_, rej) => (signals.push(init!.signal!), init!.signal!.addEventListener('abort', () => rej(new Error('x'))))));
+    const caught = live(fetch).network().catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(signals[0]!.aborted).toBe(true);
+    expect(await caught).toEqual(new Error('request timed out'));
   });
 });

@@ -1,5 +1,5 @@
 import type { FrameRefs, JobEvent, ReplayIndex, ReplayManifest } from '@framemesh/protocol';
-import { checkHash, ok, type FetchFn, type JobSource } from './types.ts';
+import { SOURCE_TIMEOUT_MS, createLimiter, checkHash, ok, withTimeout, type FetchFn, type JobSource } from './types.ts';
 
 export const MAX_PAUSE_MS = 1500;
 
@@ -44,6 +44,7 @@ export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndexResult> =>
 export const indexOf = (r: ReplayIndexResult): ReplayIndex | null => (r && 'index' in r ? r.index : null);
 
 export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
+  const limit = createLimiter();
   // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
   const notFound = () => new Error(`Replay recording not found: ${base}`);
   const isHtml = (res: Response) => !!res.headers.get('content-type')?.includes('text/html');
@@ -96,16 +97,22 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
       };
     },
     async blob(_k, payment_hash) {
-      const res = await fetch(`${base}/blobs/${checkHash(payment_hash)}.bin`);
-      if (isHtml(res)) throw notFound();
-      await ok(res);
-      return new Uint8Array(await res.arrayBuffer());
+      const url = `${base}/blobs/${checkHash(payment_hash)}.bin`;
+      return limit(() => withTimeout(SOURCE_TIMEOUT_MS, async (signal) => {
+        const res = await fetch(url, { signal });
+        if (isHtml(res)) throw notFound();
+        await ok(res);
+        return new Uint8Array(await res.arrayBuffer());
+      }));
     },
     async refs(_k, payment_hash) {
-      const res = await fetch(`${base}/refs/${checkHash(payment_hash)}.json`);
-      if (res.status === 404) return null;
-      if (isHtml(res)) throw notFound();
-      return (await (await ok(res)).json()) as FrameRefs;
+      const url = `${base}/refs/${checkHash(payment_hash)}.json`;
+      return limit(() => withTimeout(SOURCE_TIMEOUT_MS, async (signal) => {
+        const res = await fetch(url, { signal });
+        if (res.status === 404) return null;
+        if (isHtml(res)) throw notFound();
+        return (await (await ok(res)).json()) as FrameRefs;
+      }));
     },
     async network() {
       return (await manifest()).network;

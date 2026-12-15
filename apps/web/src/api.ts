@@ -31,8 +31,8 @@ export class HttpError extends Error {
 export const isNotFound = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 /** Единый запрос: объект -> JSON, FormData -> multipart. Ошибки API (ApiError.error), 429 и сети -> Error с читаемым текстом. */
-async function request<T>(method: 'GET' | 'POST', path: string, body?: object | FormData): Promise<T> {
-  const init: RequestInit = { method };
+async function request<T>(method: 'GET' | 'POST', path: string, body?: object | FormData, signal?: AbortSignal): Promise<T> {
+  const init: RequestInit = { method, signal };
   if (body instanceof FormData) init.body = body;
   else if (body) Object.assign(init, { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   let res: Response;
@@ -51,7 +51,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object | 
 }
 
 export const postJson = <T>(path: string, body?: object | FormData) => request<T>('POST', path, body);
-export const getJson = <T>(path: string) => request<T>('GET', path);
+export const getJson = <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal);
 
 export async function createJob(body: object | FormData): Promise<CreateJobResponse> {
   const r = await postJson<CreateJobResponse | null>('/api/jobs', body);
