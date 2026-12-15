@@ -6,12 +6,8 @@ const BLEND_LIMIT_TEXT = `File is larger than ${MAX_BLEND_BYTES / 1024 / 1024} M
 
 /** Срок POST с FormData (.blend до MAX_BLEND_BYTES): 5 мин, 25 МБ проходят на канале от ~700 кбит/с. */
 export const UPLOAD_TIMEOUT_MS = 300_000;
-/**
- * Срок POST /api/jobs/:id/anchor: ответ приходит после отправки транзакции, а первый anchor ждёт создания ячейки и
- * предыдущего anchor, то есть 1-3 блока (по ~10 с); coordinator сам ограничивает каждое ожидание L1_POLL_LIMIT_MS (300 с).
- * 120 с: с запасом на штатные блоки, без вечной кнопки.
- */
-export const ANCHOR_TIMEOUT_MS = 120_000;
+/** Срок POST /api/jobs/:id/anchor: ответ ждёт очередь за предыдущим anchor (на Pudge коммит ~102 с); 300 с = предел coordinator L1_POLL_LIMIT_MS. */
+export const ANCHOR_TIMEOUT_MS = 300_000;
 
 /** Тело POST /api/jobs для демо-сцены. */
 export const sceneBody = (sceneId: DemoSceneId): CreateJobRequest => ({ scene_id: sceneId, frames: DEFAULT_JOB_FRAMES });
