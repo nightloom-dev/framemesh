@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { RogueMode } from '@framemesh/protocol';
+import { isNotFound } from '../api.ts';
 import { useJobSession } from '../session.tsx';
-import { activeMode, arm, isRogueUnavailable, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
+import { activeMode, arm, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
 export function RoguePanel() {
@@ -26,7 +27,7 @@ export function RoguePanel() {
       setErr(null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
-      if (isRogueUnavailable(e)) setUnavailable(true);
+      if (isNotFound(e)) setUnavailable(true);
     }
   }
 

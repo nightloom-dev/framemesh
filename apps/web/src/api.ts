@@ -27,6 +27,9 @@ export class HttpError extends Error {
   }
 }
 
+/** 404 от coordinator-а (HttpError): джоба или маршрута нет. Обрыв, таймаут, 5xx — не он. */
+export const isNotFound = (e: unknown) => e instanceof HttpError && e.status === 404;
+
 /** Единый запрос: объект -> JSON, FormData -> multipart. Ошибки API (ApiError.error), 429 и сети -> Error с читаемым текстом. */
 async function request<T>(method: 'GET' | 'POST', path: string, body?: object | FormData): Promise<T> {
   const init: RequestInit = { method };

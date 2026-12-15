@@ -1,6 +1,8 @@
+import type { JobInfo } from '@framemesh/protocol';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLiveSource, type SocketLike } from './live.ts';
+import { HttpError } from '../api.ts';
+import { createLiveSource, watchLive, type SocketLike } from './live.ts';
 import { createReplaySource, eventLines, fetchReplayIndex, indexOf, type ReplayIndexResult } from './replay.ts';
 import { resolveRun } from '../session-logic.ts';
 import type { SourceEvent } from './types.ts';
@@ -231,6 +233,57 @@ describe('live', () => {
     expect(socks[1]!.closed).toBe(true);
     vi.advanceTimersByTime(10_000);
     expect(socks).toHaveLength(2);
+  });
+
+  describe('watchLive', () => {
+    const watch = (getInfo: () => Promise<JobInfo | null>) => {
+      const { src, socks } = setup();
+      const onNotFound = vi.fn();
+      const onInfo = vi.fn();
+      const unsub = watchLive(src, getInfo, { onEvent: () => {}, onError: () => {}, onInfo, onNotFound });
+      return { socks, onNotFound, onInfo, unsub };
+    };
+    const reconnects = async (socks: { onclose: (() => void) | null }[]) => {
+      for (let n = 0; n < 5; n++) { socks.at(-1)!.onclose?.(); await vi.advanceTimersByTimeAsync(1000); }
+    };
+
+    it('404 на JobInfo: отписка, новых сокетов нет, onNotFound один раз', async () => {
+      const { socks, onNotFound } = watch(() => Promise.reject(new HttpError('job not found', 404)));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onNotFound).toHaveBeenCalledOnce();
+      expect(socks[0]!.closed).toBe(true);
+      socks[0]!.onclose?.();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(socks).toHaveLength(1);
+      expect(onNotFound).toHaveBeenCalledOnce();
+    });
+
+    it('502 или обрыв сети: переподключения идут, onNotFound не вызван', async () => {
+      for (const err of [new HttpError('Request failed (HTTP 502).', 502), new Error('Cannot reach the coordinator.')]) {
+        const { socks, onNotFound, unsub } = watch(() => Promise.reject(err));
+        await vi.advanceTimersByTimeAsync(0);
+        await reconnects(socks);
+        expect(socks.length).toBeGreaterThan(3);
+        expect(onNotFound).not.toHaveBeenCalled();
+        unsub();
+      }
+    });
+
+    it('отписка раньше ответа 404: onNotFound не вызван, сокетов больше нет', async () => {
+      let reject!: (e: unknown) => void;
+      const { socks, onNotFound, unsub } = watch(() => new Promise((_, r) => (reject = r)));
+      unsub();
+      reject(new HttpError('job not found', 404));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(onNotFound).not.toHaveBeenCalled();
+      expect(socks).toHaveLength(1);
+    });
+
+    it('JobInfo приходит в onInfo', async () => {
+      const { onInfo } = watch(() => Promise.resolve(fixtures.jobInfo));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onInfo).toHaveBeenCalledWith(fixtures.jobInfo);
+    });
   });
 
   it('битое сообщение — в onError, не роняет поток', () => {
