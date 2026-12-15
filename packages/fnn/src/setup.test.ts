@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FnnRpcError, SetupError, assertNetworkInfo, parseSetupEnv, setupChannels } from './index.ts';
 import type { Fnn, SetupConfig } from './index.ts';
 import { FakeFnn } from './fixtures.ts';
+import { maskNodeText } from './errors.ts';
 import { peerIdOf } from './peerid.ts';
 
 const CKB = 100_000_000;
@@ -276,6 +277,55 @@ describe('setupChannels: one open at a time (the node funds from one cell)', () 
     expect(net.channels).toHaveLength(4);
     expect(openCount()).toBe(4); // 2 more: w2 and w3; nothing twice
     expect(seen).toEqual([0, 0]);
+  });
+});
+
+describe('setupChannels: busy check and readiness (review 920.52 S6, S8, S9, S15)', () => {
+  const FAKE_ID = `0x${'ab12'.repeat(16)}` as const;
+  /** a channel that `holder` opened to `to` and that nobody confirms: the holder's cell is busy */
+  const hold = async (fake: FakeFnn, nodes: Record<NodeRole, Fnn>, holder: NodeRole, to: NodeRole) => {
+    await nodes[holder].connect_peer({ address: `/ip4/10.0.0.1/tcp/1/p2p/${peerIdOf(fake.nodeId(to))}` });
+    await nodes[holder].open_channel({ node_id: fake.nodeId(to), funding_amount: 300 * CKB });
+  };
+
+  // artist -> hub is the first pair: the opener is the artist, the acceptor the hub
+  it.each([['artist', 'w1', 'opener'], ['hub', 'w1', 'acceptor']] as const)(
+    'a %s cell held by its channel to %s (the %s of artist -> hub) blocks the open until the timeout, naming the node and the way out',
+    async (...[holder, to]) => {
+      const { fake, cfg, nodes, openCount } = stand();
+      await hold(fake, nodes, holder, to);
+      const before = openCount();
+      const p = expect(setupChannels({ ...cfg, timeout_ms: 5000 })).rejects.toThrow(
+        new RegExp(`^timeout after 5000 ms: node ${holder} still has channel 0x[0-9a-f]{6}…[0-9a-f]{4} \\(NegotiatingFunding\\) unfinished, so artist -> hub was not opened.*abandon_channel.*run the setup again`),
+      );
+      await vi.advanceTimersByTimeAsync(7000);
+      await p;
+      expect(openCount()).toBe(before); // the open waited for the busy cell, then gave up: nothing was opened
+    },
+  );
+
+  it('the busy-wait timeout prints the channel id short (first 6 and last 4 digits), never in full', async () => {
+    const { fake, cfg, nodes } = stand();
+    await hold(fake, nodes, 'artist', 'w1');
+    const real = nodes.artist.list_channels.bind(nodes.artist);
+    vi.spyOn(nodes.artist, 'list_channels').mockImplementation(async (r) => (await real(r)).map((c) => ({ ...c, channel_id: FAKE_ID })));
+    const p = setupChannels({ ...cfg, timeout_ms: 5000 }).then(() => '', (e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(7000);
+    const msg = await p;
+    expect(msg).toContain('channel 0xab12ab…ab12 (NegotiatingFunding)');
+    expect(msg).not.toContain('ab12ab12');
+    expect(maskNodeText(msg)).toBe(msg); // the script's own masking of error text leaves the short form readable
+  });
+
+  it('a channel ready on the opener but not on the acceptor is not done: the setup waits and times out', async () => {
+    const { fake, cfg, nodes } = stand();
+    const real = nodes.hub.list_channels.bind(nodes.hub);
+    // the acceptor (hub) still shows the channel as negotiating while the opener's record is ready
+    vi.spyOn(nodes.hub, 'list_channels').mockImplementation(async (r) => (await real(r)).map((c) => ({ ...c, state: 'AwaitingChannelReady' })));
+    const p = expect(setupChannels({ ...cfg, timeout_ms: 5000 })).rejects.toThrow(/timeout after 5000 ms: channel artist -> hub not ready on both sides/);
+    for (let i = 0; i < 4; i++) { confirm(fake); await vi.advanceTimersByTimeAsync(2000); }
+    await p;
+    expect(fake.channels.find((c) => c.b.node === 'hub')?.state).toBe('ChannelReady'); // the opener's side was ready all along
   });
 });
 
