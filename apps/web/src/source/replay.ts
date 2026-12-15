@@ -1,5 +1,5 @@
 import type { FrameRefs, JobEvent, ReplayIndex, ReplayManifest } from '@framemesh/protocol';
-import { INFO_TIMEOUT_MS, SOURCE_TIMEOUT_MS, createLimiter, checkHash, ok, withTimeout, type FetchFn, type JobSource } from './types.ts';
+import { INFO_TIMEOUT_MS, SOURCE_TIMEOUT_MS, TIMEOUT_MESSAGE, createLimiter, checkHash, ok, withTimeout, type FetchFn, type JobSource } from './types.ts';
 
 export const MAX_PAUSE_MS = 1500;
 
@@ -55,7 +55,7 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
       if (res.status === 404 || isHtml(res)) throw notFound();
       return (await ok(res)).text();
     }, ac.signal).catch((e: Error) => {
-      throw e.message === 'request timed out' ? new Error(`${base}/${name}: request timed out`) : e;
+      throw e.message === TIMEOUT_MESSAGE ? new Error(`${base}/${name}: request timed out`) : e;
     });
   const parse = <T>(s: string): T => {
     try {

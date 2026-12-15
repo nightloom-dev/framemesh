@@ -1,4 +1,14 @@
+import { SOURCE_TIMEOUT_MS, TIMEOUT_MESSAGE, withTimeout } from './source/types.ts';
 import { DEFAULT_JOB_FRAMES, MAX_BLEND_BYTES, type ApiError, type CreateJobRequest, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
+
+/** «25 MB» из MAX_BLEND_BYTES: текст не расходится с пределом. */
+export const MAX_BLEND_MB = MAX_BLEND_BYTES / 1024 / 1024;
+const BLEND_LIMIT_TEXT = `File is larger than ${MAX_BLEND_MB} MB.`;
+
+/** Срок POST с FormData: только на случай coordinator, который не отвечает совсем; медленную загрузку coordinator обрывает сам через 60 с. */
+export const UPLOAD_TIMEOUT_MS = 300_000;
+/** Срок POST /api/jobs/:id/anchor: ответ ждёт очередь за предыдущим anchor (на Pudge коммит ~102 с); 300 с = предел coordinator L1_POLL_LIMIT_MS. */
+export const ANCHOR_TIMEOUT_MS = 300_000;
 
 /** Тело POST /api/jobs для демо-сцены. */
 export const sceneBody = (sceneId: DemoSceneId): CreateJobRequest => ({ scene_id: sceneId, frames: DEFAULT_JOB_FRAMES });
@@ -14,7 +24,7 @@ export function uploadBody(file: Blob): FormData {
 /** null, если файл годится; иначе текст ошибки. Запрос при ошибке не отправляется. */
 export function validateBlend(file: { name: string; size: number }): string | null {
   if (!file.name.toLowerCase().endsWith('.blend')) return 'Only .blend files are supported.';
-  if (file.size > MAX_BLEND_BYTES) return 'File is larger than 25 MB.';
+  if (file.size > MAX_BLEND_BYTES) return BLEND_LIMIT_TEXT;
   return null;
 }
 
@@ -31,7 +41,7 @@ export class HttpError extends Error {
 export const isNotFound = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 /** Единый запрос: объект -> JSON, FormData -> multipart. Ошибки API (ApiError.error), 429 и сети -> Error с читаемым текстом. */
-async function request<T>(method: 'GET' | 'POST', path: string, body?: object | FormData, signal?: AbortSignal): Promise<T> {
+async function send<T>(method: 'GET' | 'POST', path: string, body?: object | FormData, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = { method, signal };
   if (body instanceof FormData) init.body = body;
   else if (body) Object.assign(init, { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -44,14 +54,25 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: object | 
   const data = (await res.json().catch(() => null)) as (Partial<ApiError> & Record<string, unknown>) | null;
   if (!res.ok) {
     if (res.status === 429) throw new HttpError('Too many requests. Wait a moment and try again.', 429);
-    if (res.status === 413) throw new HttpError('File is larger than 25 MB.', 413);
+    if (res.status === 413) throw new HttpError(BLEND_LIMIT_TEXT, 413);
     throw new HttpError(data?.error ?? `Request failed (HTTP ${res.status}).`, res.status);
   }
   return data as T;
 }
 
-export const postJson = <T>(path: string, body?: object | FormData) => request<T>('POST', path, body);
-export const getJson = <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal);
+/** POST со сроком и без повтора (сервер мог выполнить): по сроку — текст «проверь статус», не «нет связи». */
+async function post<T>(path: string, body: object | FormData | undefined, timeoutMs: number): Promise<T> {
+  try {
+    return await withTimeout(timeoutMs, (signal) => send<T>('POST', path, body, signal));
+  } catch (e) {
+    if (e instanceof Error && e.message === TIMEOUT_MESSAGE) throw new Error('No answer from the coordinator. Check the job status before trying again.', { cause: e });
+    throw e;
+  }
+}
+
+/** Срок: FormData — UPLOAD_TIMEOUT_MS, иначе SOURCE_TIMEOUT_MS; `timeoutMs` переопределяет. */
+export const postJson = <T>(path: string, body?: object | FormData, timeoutMs = body instanceof FormData ? UPLOAD_TIMEOUT_MS : SOURCE_TIMEOUT_MS) => post<T>(path, body, timeoutMs);
+export const getJson = <T>(path: string, signal?: AbortSignal) => send<T>('GET', path, undefined, signal);
 
 export async function createJob(body: object | FormData): Promise<CreateJobResponse> {
   const r = await postJson<CreateJobResponse | null>('/api/jobs', body);

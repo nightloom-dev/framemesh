@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { DEMO_SCENES, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
-import { createJob, sceneBody, uploadBody, validateBlend } from '../api.ts';
+import { createJob, MAX_BLEND_MB, sceneBody, uploadBody, validateBlend } from '../api.ts';
 import { useJobSession } from '../session.tsx';
 import './scene-picker.css';
 
@@ -49,7 +49,7 @@ export function ScenePicker() {
         ))}
       </div>
       <label className="upload">
-        Upload custom .blend (max 25 MB){' '}
+        Upload custom .blend (max {MAX_BLEND_MB} MB){' '}
         <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy || mode === 'replay' || networkDown} title={mode === 'replay' ? 'Not available in Replay' : off} onChange={(e) => upload(e.target.files?.[0])} />
       </label>
       {queued && (
