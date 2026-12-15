@@ -20,11 +20,11 @@ Blender Add-on (SPEC §8.5): a thin `urllib` client, panel Render Properties →
   polls `GET /api/jobs/:id` until `done`, downloads `output.zip`, puts the PNGs in `scene.render.filepath`
   (as a directory). The frame step must be 1 (frame = `frame_start + k`). After the render and on the
   `framemesh.network` button ("Check network") the channel status from `GET /api/network` is written to the scene property
-  `framemesh_network` and shown in the panel (draw makes no network calls); a status failure (including a foreign response shape, for example
+  `framemesh_network` and shown in the panel (draw makes no network calls); a status failure (including an unexpected response shape, for example
   `channels: [1]`) is only a WARNING. If the coordinator is unreachable, on an HTTP error
   (the `ApiError.error` text), `failed`/`cancelled`, or a bad price: `report({'ERROR'})` and `{'CANCELLED'}`.
   Polling is synchronous: the UI blocks for the duration of the job (`# ponytail:` in the code; upgrade: modal + timer).
-- The coordinator sets the limits, the add-on does not duplicate them: on its own scene spp ≤ 256, frames ≤ 48, price ≤ 10 CKB
+- The coordinator sets the limits, the add-on does not duplicate them: on an uploaded scene spp ≤ 256, frames ≤ 48, price ≤ 10 CKB
   per frame, width ≥ 128, height ≥ 64 (`upload.ts`, `server.ts`). A scene outside the limits (for example a factory scene
   with many frames) gets 400, the add-on shows the server's error text as is; if the 400 names a sent field (`spp`, `frames`, `price`, size), the server text is followed by " — " and a hint: the current value and where to change it in Blender (the `HINTS` table; it holds no limits).
   An unknown 400 text gets no hint. The install steps and the stand limits are shown by /guide.
