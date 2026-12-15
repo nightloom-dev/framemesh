@@ -1210,24 +1210,20 @@ describe('references of an attempt are served only after its own frame_paid', ()
 });
 
 describe('references that are not configured (a failing prepare)', () => {
-  it('prepare rejects: each answered attempt is dropped unchecked and unpaid, no fault, the job ends failed', async () => {
+  it('prepare rejects: nothing is assigned, nothing is paid, the job ends failed', async () => {
     const h = await boot({ references: placeholderReferences });
     const job = await h.submit(1);
     const w1 = await worker(h, 'w1');
+    const got: unknown[] = [];
+    w1.ws.on('message', (d: RawData) => got.push(JSON.parse(d.toString()).type));
     const ev = await watch(h, job);
-    // the worker renders each attempt to the end (it is not cancelled) and answers with an uploaded frame
-    for (let i = 0; i < MAX_REQUEUES; i++) {
-      const k = (await w1.until('assign')).k as number;
-      expect((await put(h, job, k, 'w1')).status).toBe(204);
-      w1.send(readyMsg(job, k, 'w1'));
-    }
     for (;;) if ((await ev.until('job_state')).status === 'failed') break;
     expect(h.pay.cfg.checks + h.pay.cfg.pays).toBe(0);
-    // each failed preparation announced the frame (MAX_REQUEUES attempts) and re-issued it after the answer
+    expect(got).not.toContain('assign');
+    // each failed preparation announced the frame (MAX_REQUEUES attempts), none reached the worker
     expect(h.api.coordinator.history(job).map((e) => e.type)).toEqual(['job_state', ...Array(MAX_REQUEUES).fill('frame_assigned'), 'job_state']);
     w1.ws.close();
     expect(h.logs.join('\n')).toContain('references are not configured');
-    expect(h.logs.filter((l) => l.includes(' by w1'))).toEqual([]);
   });
 });
 
