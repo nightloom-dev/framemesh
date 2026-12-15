@@ -1,43 +1,42 @@
-# Модуль web
+# Module web
 
-- Владелец: naezo (см. OWNERS)
-- Пути: apps/web/
-- Контракты: docs/architecture/contracts/protocol.md
-- Связанные ADR: ADR-0007, ADR-0005 (`verifyFrame` в браузере), ADR-0009 (`NetworkInfo.simulated`)
+- Owner: naezo (see OWNERS)
+- Paths: apps/web/
+- Contracts: docs/architecture/contracts/protocol.md
+- Related ADRs: ADR-0007, ADR-0005 (`verifyFrame` in the browser), ADR-0009 (`NetworkInfo.simulated`)
 
-## Назначение
+## Purpose
 
-Браузерная студия: Live (WS + /api координатора) и Replay (запись `/replay/<run>/`), проверка кадров
-в браузере. Без роутера и стейт-менеджера (ADR-0007).
+Browser studio: Live (WS + coordinator `/api`) and Replay (recording in `/replay/<run>/`), frame
+verification in the browser. No router and no state manager (ADR-0007).
 
-## Публичный API
+## Public API
 
-- `src/session.tsx` — `JobSessionProvider` (монтируется в `App.tsx` только вокруг студии, `/guide` без сессии и без `/api/network`) и `useJobSession()`:
+- `src/session.tsx` — `JobSessionProvider` (mounted in `App.tsx` only around the studio; `/guide` has no session and no `/api/network`) and `useJobSession()`:
   `{ mode: 'live'|'replay'; view: JobView; source: JobSource|null; network: NetworkInfo|null; jobId: string|null;
-  run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; outputs: readonly string[]; selectedK: number|null; error: string|null; networkDown: boolean; startLive(jobId); startReplay(); select(k|null) }`.
-  Live: network из `GET /api/network` при монтировании (сбой -> `networkDown`, повтор с ростом интервала 5, 10, 20, 30 с (запрос с таймаутом 8 с); значок «● Live · offline», сцены, загрузка и атаки выключены); `GET /api/jobs/:id` -> 404 (`isJobNotFound`; coordinator забыл джоб) — `watchLive` (source/live.ts: подписка WS + JobInfo) закрывает подписку (WS не переподключается), сессия ставит `jobNotFound` и `error` = `jobNotFoundMessage`; сцены доступны, кнопка «Start a new job» (`resetJob`, убирает `?job=`) и новый `startLive` убирают ошибку; `isNotFound` — в api.ts; обрыв, таймаут и 5xx — не 404, прежнее поведение; `startLive` подписывает на `/ws/jobs/:id` и пишет `?job=`
-  (после перезагрузки подписка восстанавливается). Replay (`?mode=replay`): run = `?run=` или `default` из
-  `/replay/index.json`; нет записи -> `error`, без падения; `?speed=` (0.1…100, по умолчанию 1, мусор -> 1) — множитель скорости Replay; `startReplay` проигрывает заново. `run` — имя записи Replay; `totalFrames`/`price` — `manifest.frames/price` (Replay) или `JobInfo.frames/price`
-  (Live, `GET /api/jobs/:id`), `null`, пока не известны. `anchor` — из того же `JobInfo` (восстановление после перезагрузки); в Replay `manifest.json` читается один раз: из него и счётчики, и сеть; `outputs` — файлы результата записи (`mp4`, `zip`) из `/replay/index.json` (`outputs[<run>]`), запросов к `output.*` нет. Единственное место, где создаются `WebSocket` и запросы источников. Смена источника сбрасывает `view`, `selectedK`, `error`.
-- `src/api.ts` — все запросы областей к /api: `postJson<T>(path, body?)`, `getJson<T>(path)` (объект -> JSON, FormData ->
-  multipart; ошибки `ApiError.error`, 429, сеть -> `HttpError` (`status`) / `Error` с читаемым текстом),
-  `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` из protocol), `explorerTxUrl` (только https, tx hex). Прямой `fetch` вне api.ts, session.tsx, source/, verify/, guide/ — нельзя.
-- `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); форматирование только отсюда.
-- `src/source/types.ts` — `checkHash`: `payment_hash` из события перед построением URL (Live и Replay) проверяется по `/^0x[0-9a-f]{64}$/`, иначе ошибка `bad payment_hash` (Studio: «cannot verify: bad payment_hash»), запрос не уходит.
-- `src/session-logic.ts` — чистые функции: `parseSessionQuery` (`?job=` не по `JOB_ID_RE` -> джоб не выбран, `badJob` + текст ошибки; `live.ts` кодирует id в путях), `badIdMessage` (текст для негодных `?run=` и `?job=`), `resolveRun` (имя записи из `?run=` и `default` проверяется по `JOB_ID_RE` из protocol, иначе `null` — «записи нет»), `replayBase`, `withJob`.
-- `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource` (ещё `manifest()`, `outputs()`), `fetchReplayIndex`
-  (`/replay/index.json` → `ReplayIndexResult`: `{index}` с `ReplayIndex` из protocol, `{error}` или `null`; сессия делает один запрос на загрузку, `/guide` — свой), `eventLines`.
+  run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; outputs: readonly string[]; selectedK: number|null; error: string|null; networkDown: boolean; jobNotFound: boolean; startLive(jobId); resetJob(); startReplay(); select(k|null) }`.
+  Live: `network` comes from `GET /api/network` on mount (failure -> `networkDown`, retry with growing interval 5, 10, 20, 30 s (request timeout 8 s); the "● Live · offline" badge is shown, scenes, upload and attacks are disabled); `GET /api/jobs/:id` -> 404 (`isNotFound`; the coordinator forgot the job) — `watchLive` (source/live.ts: WS subscription + JobInfo) closes the subscription (the WS does not reconnect), the session sets `jobNotFound` and `error` = `jobNotFoundMessage`; scenes stay available, the "Start a new job" button (`resetJob`, removes `?job=`) and a new `startLive` clear the error; `isNotFound` is in api.ts; a drop, a timeout and a 5xx are not 404, the behaviour is unchanged; `startLive` subscribes to `/ws/jobs/:id` and writes `?job=`
+  (after a reload the subscription is restored). Replay (`?mode=replay`): run = `?run=` or `default` from
+  `/replay/index.json`; no recording -> `error`, no crash; `?speed=` (0.1…100, default 1, garbage -> 1) is the Replay speed multiplier; `startReplay` plays again. `run` is the Replay recording name; `totalFrames`/`price` are `manifest.frames/price` (Replay) or `JobInfo.frames/price`
+  (Live, `GET /api/jobs/:id`), `null` until known. `anchor` comes from the same `JobInfo` (restored after a reload); in Replay `manifest.json` is read once: counters and network both come from it; `outputs` are the recording's result files (`mp4`, `zip`) from `/replay/index.json` (`outputs[<run>]`), there are no requests to `output.*`. The only place that creates `WebSocket` and source requests. A change of source resets `view`, `selectedK`, `error`.
+- `src/api.ts` — all area requests to /api: `postJson<T>(path, body?)`, `getJson<T>(path)` (object -> JSON, FormData ->
+  multipart; errors `ApiError.error`, 429, network -> `HttpError` (`status`) / `Error` with a readable text),
+  `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` from protocol), `explorerTxUrl` (https only, tx hex). A direct `fetch` outside api.ts, session.tsx, source/, verify/, guide/ is not allowed.
+- `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); formatting only from here.
+- `src/source/types.ts` — `checkHash`: the event's `payment_hash` is checked against `/^0x[0-9a-f]{64}$/` before a URL is built (Live and Replay); otherwise the error is `bad payment_hash` (Studio: "cannot verify: bad payment_hash") and no request is sent.
+- `src/session-logic.ts` — pure functions: `parseSessionQuery` (`?job=` not matching `JOB_ID_RE` -> no job selected, `badJob` + error text; `live.ts` encodes the id in paths), `badIdMessage` (text for bad `?run=` and `?job=`), `resolveRun` (the recording name from `?run=` and `default` is checked against `JOB_ID_RE` from protocol, else `null` — "no recording"), `replayBase`, `withJob`.
+- `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource` (also `manifest()`, `outputs()`), `fetchReplayIndex`
+  (`/replay/index.json` → `ReplayIndexResult`: `{index}` with `ReplayIndex` from protocol, `{error}` or `null`; the session makes one request per load, `/guide` makes its own), `eventLines`.
   `src/state/job.ts` — `jobReducer`, `JobView`.
-- `src/verify/` — проверка кадров в браузере, единственное место вызова `verifyFrame`: `useFrameVerification()`
-  (зовёт Timeline, один раз; blob и refs — через `JobSource`, refs только у оплаченной попытки),
-  `useFrameCheck(payment_hash)` → `FrameCheck {blob, refs, result, error}`, `useCheckVersion()`; кэш `checkStore`
-  по `payment_hash` живёт между проигрываниями. Чистые функции ячеек, прогресса и платёжного лога — `verify/logic.ts`.
-- `src/guide/` — страница `/guide` (в том числе блок `addon-steps`: шаги add-on с `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → `metrics.jsonl` записи по
-  умолчанию), сводка — `summarizeMetrics` из protocol, отметки шагов — `localStorage`.
-- Области (`src/ui/<Имя>.tsx` + `<имя>.css` рядом), каждая читает `useJobSession()`; чистая логика и запросы области —
-  `src/ui/<имя>.ts` (`anchor`, `channel`, `controls`, `inspector`, `rogue`), запросы только через `api.ts`:
+- `src/verify/` — frame verification in the browser, the only place that calls `verifyFrame`: `useFrameVerification()`
+  (called by Timeline, once; blob and refs come through `JobSource`, refs only for the paid attempt),
+  `useFrameCheck(payment_hash)` → `FrameCheck {blob, refs, result, error}`, `useCheckVersion()`; the `checkStore` cache
+  by `payment_hash` lives across replays. Pure functions for cells, progress and the payment log are in `verify/logic.ts`.
+- `src/guide/` — the `/guide` page (including the `addon-steps` block: add-on steps with `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
+- Areas (`src/ui/<Name>.tsx` + `<name>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
+  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `inspector`, `rogue`), requests only through `api.ts`:
 
-| Компонент | data-testid | Заметка |
+| Component | data-testid | Note |
 | --- | --- | --- |
 | TopologyBar | topology-bar | |
 | ScenePicker | scene-picker | |
@@ -45,27 +44,27 @@
 | PaymentLog | payment-log | |
 | Inspector | inspector | |
 | RoguePanel | rogue-panel | |
-| JobControls | job-controls | сразу после TopologyBar в `.studio` (на мобильной ширине сверху) |
-| JobOutput | job-output | финал: видео/ZIP/anchor |
-| CbBanner | cb-banner | над сеткой `.studio` |
+| JobControls | job-controls | right after TopologyBar in `.studio` (on top on a mobile width) |
+| JobOutput | job-output | final: video/ZIP/anchor |
+| CbBanner | cb-banner | above the `.studio` grid |
 
-## Образ
+## Image
 
-`apps/web/Dockerfile` (контекст — корень репо): этап Node 22 собирает `npm run build -w @framemesh/web` (в `dist`: Studio,
-запись Replay из `public/replay`, `framemesh_addon.py` из `addon/`), этап `caddy:2-alpine` раздаёт `dist` на :80
-(`apps/web/Caddyfile`: `try_files` на `index.html`, без TLS, без admin API). `/api` и `/ws` проксирует Caddy стенда.
-Запуск от uid 10001, HEALTHCHECK — wget на `/`. `/replay/*`, `/assets/*` и `*.py` — только файлы (нет файла — 404),
-остальные пути без файла — `index.html`. Кэш: `/assets/*` — `public, max-age=31536000, immutable` (имена с хэшем Vite),
-`/replay/*`, `*.py`, `index.html` и фолбэк — `no-cache`. `persist_config off` и `storage_clean_interval off` — чтобы Caddy
-не писал на read-only ФС.
+`apps/web/Dockerfile` (context is the repo root): a Node 22 stage runs `npm run build -w @framemesh/web` (`dist` holds the Studio,
+the Replay recording from `public/replay`, `framemesh_addon.py` from `addon/`), a `caddy:2-alpine` stage serves `dist` on :80
+(`apps/web/Caddyfile`: `try_files` to `index.html`, no TLS, no admin API). `/api` and `/ws` are proxied by the stand's Caddy.
+Runs as uid 10001, HEALTHCHECK is wget on `/`. `/replay/*`, `/assets/*` and `*.py` are files only (no file -> 404),
+other paths without a file -> `index.html`. Cache: `/assets/*` is `public, max-age=31536000, immutable` (Vite hashed names),
+`/replay/*`, `*.py`, `index.html` and the fallback are `no-cache`. `persist_config off` and `storage_clean_interval off` keep Caddy
+from writing to the read-only FS.
 
-## Зависит от
+## Depends on
 
 `@framemesh/protocol`, react, react-dom.
 
-## Заметки для воркера
+## Notes for the worker
 
-- Наполняй только свой файл компонента и свой css; `App.tsx` и `session.tsx` не правь. Нужно новое поле сессии —
-  сообщение лиду, не правка.
-- Позиции областей в grid (`.area-<testid>`) заданы в `styles.css`; класс области в css компонента — `.<testid>`.
-- Время в тестах — фейковые таймеры. Replay без записи — `error`, не исключение.
+- Fill only your component file and your css; do not edit `App.tsx` and `session.tsx`. A new session field needs
+  a message to the lead, not an edit.
+- Area positions in the grid (`.area-<testid>`) are set in `styles.css`; the area class in the component's css is `.<testid>`.
+- Time in tests: fake timers. Replay without a recording is `error`, not an exception.

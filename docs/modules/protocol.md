@@ -1,33 +1,33 @@
-# Модуль protocol
+# Module protocol
 
-- Владелец: naezo (см. OWNERS)
-- Пути: `packages/protocol/`
-- Контракты: `docs/architecture/contracts/protocol.md`
-- Связанные ADR: ADR-0003, ADR-0005, ADR-0009, ADR-0015
+- Owner: naezo (see OWNERS)
+- Paths: `packages/protocol/`
+- Contracts: `docs/architecture/contracts/protocol.md`
+- Related ADRs: ADR-0003, ADR-0005, ADR-0009, ADR-0015
 
-## Назначение
+## Purpose
 
-Контракт и общий код всех сторон: типы HTTP/WS/воркера, константы, `aad`, blob, AES-GCM, SHA-256,
-merkle, PNG-декодер, SSIM и tile-check (`verifyFrame`), сводка метрик (`summarizeMetrics`), фикстуры.
-Один код в Node и браузере.
+The contract and shared code of all sides: HTTP/WS/worker types, constants, `aad`, blob, AES-GCM, SHA-256,
+merkle, PNG decoder, SSIM and tile check (`verifyFrame`), metrics summary (`summarizeMetrics`), fixtures.
+One code base in Node and the browser.
 
-## Публичный API
+## Public API
 
-`@framemesh/protocol` (`src/index.ts`) и `@framemesh/protocol/fixtures` (`src/fixtures.ts`) — сигнатуры в
-контракте. Всё, что не реэкспортирует `index.ts`, — внутреннее.
+`@framemesh/protocol` (`src/index.ts`) and `@framemesh/protocol/fixtures` (`src/fixtures.ts`) — signatures are in the
+contract. Whatever `index.ts` does not re-export is internal.
 
-Общие константы (ADR-0015): `WORKER_IDS`, `ROGUE_MODES`, `JOB_ID_RE`, `MAX_BLEND_BYTES`, `MAX_FRAME_SIDE`;
-тип `ReplayIndex` (файл `/replay/index.json`). Модули берут их отсюда, а не копируют.
+Shared constants (ADR-0015): `WORKER_IDS`, `ROGUE_MODES`, `JOB_ID_RE`, `MAX_BLEND_BYTES`, `MAX_FRAME_SIDE`;
+type `ReplayIndex` (file `/replay/index.json`). Modules take them from here and do not copy them.
 
-## Зависит от
+## Depends on
 
-Ни от чего: WebCrypto и `DecompressionStream` — глобальные в Node 22 и браузере.
+Nothing: WebCrypto and `DecompressionStream` are global in Node 22 and the browser.
 
-## Заметки для воркера
+## Notes for the worker
 
-- Новый экспорт или смена сигнатуры = ADR + approve unwinned: создай `decision` и стоп.
-- Только erasable TS, относительные импорты с `.ts`; `node:*` в прод-коде запрещён (`npm run arch`).
-- Тесты: `packages/protocol/src/*.test.ts` и `test/vectors.test.ts` (векторы AC-2 на кадрах трёх сцен:
-  `test/vectors/`, генератор `test/make-vectors.py`); в тестах `node:fs` можно.
-- Тесты читают файлами (не импортом, INV-7 не нарушают) `packages/fnn/fixtures/live/paid-pair.json`
-  (AC-1, владелец unwinned) и `apps/web/public/replay/synthetic/metrics.jsonl`: переедут — тест упадёт.
+- A new export or a signature change = ADR + approve from unwinned: create a `decision` and stop.
+- Erasable TS only, relative imports with `.ts`; `node:*` in production code is forbidden (`npm run arch`).
+- Tests: `packages/protocol/src/*.test.ts` and `test/vectors.test.ts` (AC-2 vectors on frames of three scenes:
+  `test/vectors/`, generator `test/make-vectors.py`); `node:fs` is allowed in tests.
+- Tests read as files (not by import, so INV-7 holds) `packages/fnn/fixtures/live/paid-pair.json`
+  (AC-1, owner unwinned) and `apps/web/public/replay/synthetic/metrics.jsonl`: if they move, the test fails.
