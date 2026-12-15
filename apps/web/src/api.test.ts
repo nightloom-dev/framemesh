@@ -98,10 +98,10 @@ describe('срок POST', () => {
       const r = outcome(postJson('/api/jobs/j1/pause'));
       await vi.advanceTimersByTimeAsync(29_999);
       expect(r.err).toBeUndefined();
-      expect(seen.signal!.aborted).toBe(false);
+      expect(seen.signal?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(r.err?.message).toBe(MSG);
-      expect(seen.signal!.aborted).toBe(true);
+      expect(seen.signal?.aborted).toBe(true);
       expect(f).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();

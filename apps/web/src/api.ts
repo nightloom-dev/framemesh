@@ -2,9 +2,10 @@ import { SOURCE_TIMEOUT_MS, TIMEOUT_MESSAGE, withTimeout } from './source/types.
 import { DEFAULT_JOB_FRAMES, MAX_BLEND_BYTES, type ApiError, type CreateJobRequest, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
 
 /** «25 MB» из MAX_BLEND_BYTES: текст не расходится с пределом. */
-const BLEND_LIMIT_TEXT = `File is larger than ${MAX_BLEND_BYTES / 1024 / 1024} MB.`;
+export const MAX_BLEND_MB = MAX_BLEND_BYTES / 1024 / 1024;
+const BLEND_LIMIT_TEXT = `File is larger than ${MAX_BLEND_MB} MB.`;
 
-/** Срок POST с FormData (.blend до MAX_BLEND_BYTES): 5 мин, 25 МБ проходят на канале от ~700 кбит/с. */
+/** Срок POST с FormData: только на случай coordinator, который не отвечает совсем; медленную загрузку coordinator обрывает сам через 60 с. */
 export const UPLOAD_TIMEOUT_MS = 300_000;
 /** Срок POST /api/jobs/:id/anchor: ответ ждёт очередь за предыдущим anchor (на Pudge коммит ~102 с); 300 с = предел coordinator L1_POLL_LIMIT_MS. */
 export const ANCHOR_TIMEOUT_MS = 300_000;

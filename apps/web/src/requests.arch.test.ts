@@ -12,7 +12,7 @@ const files = (dir: string): string[] =>
 /** Тексты аргументов каждого вызова `fetch(` / `fetchFn(` (до парной скобки). */
 export function fetchCalls(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(/(?<![\w.$])(?:fetch|fetchFn)\(/g)) {
+  for (const m of text.matchAll(/(?<![\w$])(?:(?:globalThis|window|self)\.)?(?:fetch|fetchFn)\(/g)) {
     let depth = 1, i = m.index + m[0].length;
     const start = i;
     for (; i < text.length && depth > 0; i++) depth += text[i] === '(' ? 1 : text[i] === ')' ? -1 : 0;
@@ -21,18 +21,21 @@ export function fetchCalls(text: string): string[] {
   return out;
 }
 
+/** Единственные места, где init передаётся дальше как есть (signal внутри него проверен тестами api/session). */
+const PASS_THROUGH: Record<string, string> = { 'api.ts': 'path, init', 'session.tsx': 'url, init' };
+
 describe('каждый запрос web — со сроком (signal)', () => {
   const prod = files(SRC)
     .map((f) => relative(SRC, f))
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
     .map((f) => ({ f, text: readFileSync(join(SRC, f), 'utf8') }));
 
-  it('fetch вызывается только в разрешённых файлах', () => {
-    expect(prod.filter(({ f, text }) => !ALLOWED(f) && fetchCalls(text).length).map(({ f }) => f)).toEqual([]);
+  it('токен fetch (вызов, window.fetch, const f = fetch) — только в разрешённых файлах', () => {
+    expect(prod.filter(({ f, text }) => !ALLOWED(f) && /(?<![\w$])fetch(?![\w$])/.test(text)).map(({ f }) => f)).toEqual([]);
   });
 
-  it('у каждого вызова есть signal (или init с ним)', () => {
-    const bad = prod.flatMap(({ f, text }) => fetchCalls(text).filter((a) => !/\bsignal\b|\binit\b/.test(a)).map((a) => `${f}: fetch(${a})`));
+  it('у каждого вызова есть signal (init — только в двух местах передачи дальше)', () => {
+    const bad = prod.flatMap(({ f, text }) => fetchCalls(text).filter((a) => !/\bsignal\b/.test(a) && a.trim() !== PASS_THROUGH[f]).map((a) => `${f}: fetch(${a})`));
     expect(bad).toEqual([]);
   });
 
@@ -45,6 +48,7 @@ describe('каждый запрос web — со сроком (signal)', () => {
 
   it('разбор: вызов без signal ловится', () => {
     expect(fetchCalls('const r = await fetch(`/x/${a(b)}`);')).toEqual(['`/x/${a(b)}`']);
-    expect(fetchCalls('x.fetch(u); myfetch(u); fetch(u, { signal })')).toEqual(['u, { signal }']);
+    expect(fetchCalls('x.fetch(u); myfetch(u); fetch(u, { signal })')).toEqual(['u', 'u, { signal }']);
+    expect(fetchCalls('window.fetch(u); globalThis.fetch(u); self.fetch(u)')).toEqual(['u', 'u', 'u']);
   });
 });

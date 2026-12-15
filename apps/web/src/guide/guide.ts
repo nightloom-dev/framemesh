@@ -1,4 +1,4 @@
-// Чистая логика /guide: разбор metrics.jsonl и отметки шагов. Без DOM и fetch.
+// Чистая логика /guide: разбор metrics.jsonl и отметки шагов. Без DOM; единственный запрос — metrics.jsonl (со сроком).
 import type { FrameMetrics, MetricsSummary } from '@framemesh/protocol';
 import { formatMs } from '../format.ts';
 import { replayBase, resolveRun } from '../session-logic.ts';
