@@ -15,11 +15,12 @@ const REFS_RETRIES = 5;
 const REFS_DELAY_MS = 500;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Кэш проверок кадров по payment_hash: загрузка и verifyFrame один раз на попытку, результат читают UI-области. */
+/** Кэш проверок кадров по payment_hash: загрузка и verifyFrame один раз на попытку; завершённую проверку переиспользует любой источник, незавершённую, отменённую или упавшую — новый источник запускает заново, результат читают UI-области. */
 export function createCheckStore() {
   const cache = new Map<Hex, FrameCheck>();
-  // запуск проверки -> источник, который её начал: новый источник перезапускает, отмена старого чужую запись не стирает
-  const started = new Map<string, { source: JobSource }>();
+  // запуск проверки -> источник, который её начал; `done` — завершена с результатом (годится любому источнику).
+  // Незавершённую новый источник перезапускает, отмена старого чужую запись не стирает
+  const started = new Map<string, { source: JobSource; done: boolean }>();
   // blob: промис источника; `done` — загружен (годится любому источнику), иначе только своему: чужой может быть отменён
   const blobs = new Map<Hex, { source: JobSource; p: Promise<Uint8Array>; done: boolean }>();
   const getBlob = (source: JobSource, k: number, h: Hex) => {
@@ -29,7 +30,7 @@ export function createCheckStore() {
     blobs.set(h, mine);
     mine.p.then(
       () => (mine.done = true),
-      // отменённый (источник отписан) blob не кэшируем; запись нового источника не трогаем
+      // отменённый (источник отписан) blob убираем — только очистка памяти; запись нового источника не трогаем
       (e: unknown) => e instanceof AbortedError && blobs.get(h) === mine && blobs.delete(h),
     );
     return mine.p;
@@ -43,10 +44,11 @@ export function createCheckStore() {
   };
   const once = (kind: string, h: Hex, source: JobSource, run: () => Promise<void>) => {
     const key = kind + h;
-    if (started.get(key)?.source === source) return;
-    const mine = { source };
+    const cur = started.get(key);
+    if (cur && (cur.done || cur.source === source)) return;
+    const mine = { source, done: false };
     started.set(key, mine);
-    run().catch((e: unknown) => {
+    run().then(() => (mine.done = true), (e: unknown) => {
       if (e instanceof AbortedError) {
         // источник отписан (смена джоба/записи): не ошибка кадра; тот же hash при новом источнике проверится заново
         if (started.get(key) === mine) started.delete(key);
