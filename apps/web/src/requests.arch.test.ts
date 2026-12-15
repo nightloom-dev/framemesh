@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Правило срока запроса (docs/modules/web.md): `fetch(` / `fetchFn(` — только в разрешённых файлах, и у каждого вызова есть signal.
+// INV-14 (ADR-0019), правило срока запроса (docs/modules/web.md): `fetch(` / `fetchFn(` — только в разрешённых файлах, и у каждого вызова есть signal.
 const SRC = import.meta.dirname;
 const ALLOWED = (f: string) => f === 'api.ts' || f === 'guide/guide.ts' || f === 'session.tsx' || /^source\/[^/]+\.ts$/.test(f);
 
