@@ -1,6 +1,6 @@
 import type { FrameRefs, JobEvent, JobInfo, NetworkInfo } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { INFO_TIMEOUT_MS, SOURCE_TIMEOUT_MS, checkHash, ok, withTimeout, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
+import { INFO_TIMEOUT_MS, createLimiter, SOURCE_TIMEOUT_MS, checkHash, ok, withTimeout, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
 
 /** Минимум от WebSocket, который нужен источнику. */
 export interface SocketLike {
@@ -20,6 +20,7 @@ export interface LiveOptions {
 
 export function createLiveSource(o: LiveOptions): JobSource {
   const { fetch } = o;
+  const limit = createLimiter();
   const jobId = encodeURIComponent(o.jobId); // единообразно с ui/*: id в пути всегда закодирован
   return {
     subscribe(onEvent, onError) {
@@ -55,15 +56,15 @@ export function createLiveSource(o: LiveOptions): JobSource {
     },
     async blob(k, payment_hash) {
       const url = `/api/frames/${jobId}/${k}?h=${checkHash(payment_hash)}`;
-      return withTimeout(SOURCE_TIMEOUT_MS, async (signal) => new Uint8Array(await (await ok(await fetch(url, { signal }))).arrayBuffer()));
+      return limit(() => withTimeout(SOURCE_TIMEOUT_MS, async (signal) => new Uint8Array(await (await ok(await fetch(url, { signal }))).arrayBuffer())));
     },
     async refs(k, payment_hash) {
       const url = `/api/jobs/${jobId}/refs/${k}?h=${checkHash(payment_hash)}`;
-      return withTimeout(SOURCE_TIMEOUT_MS, async (signal) => {
+      return limit(() => withTimeout(SOURCE_TIMEOUT_MS, async (signal) => {
         const res = await fetch(url, { signal });
         if (res.status === 404) return null;
         return (await (await ok(res)).json()) as FrameRefs;
-      });
+      }));
     },
     // молчащий coordinator не должен вешать страницу
     network() {
