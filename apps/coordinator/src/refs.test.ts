@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtures } from '@framemesh/protocol/fixtures';
-import { MAX_FRAME_PIXELS, REF_SPP, TILE_SIZE, decodePng, encodePng, encryptFrame, fromBase64, toBase64, verifyFrame } from '@framemesh/protocol';
+import { MAX_FRAME_PIXELS, MAX_FRAME_SIDE, REF_SPP, TILE_SIZE, decodePng, encodePng, encryptFrame, fromBase64, toBase64, verifyFrame } from '@framemesh/protocol';
 import type { CoordinatorMessage, Hex, JobEvent, Resolution, WorkerId } from '@framemesh/protocol';
 import { createCoordinator } from './core.ts';
 import type { JobSpec } from './core.ts';
@@ -416,6 +416,54 @@ describe('more tile choice and attempt cases', () => {
     await expect(refs.prepare('big', 0)).rejects.toThrow(/above the maximum/);
     await expect(refs.prepare('ok', 0)).resolves.toBeUndefined(); // 8192x64 is on the limit and passes
   });
+
+  it('accepts exactly the pixel limit (1920x1080) and refuses a height above the side limit with a legal width', async () => {
+    const stop = new Error('stop after the size check');
+    const renderer: SceneRenderer = { render: async () => Promise.reject(stop) };
+    const resOf: Record<string, Resolution> = {
+      exact: { width: 1920, height: MAX_FRAME_PIXELS / 1920 },
+      tall: { width: 128, height: MAX_FRAME_SIDE + 1 }, // 1.05M pixels: only the side check can refuse it
+    };
+    const refs = createReferences({ renderer, jobs: (id) => job(resOf[id]!) });
+    expect(resOf.exact!.width * resOf.exact!.height).toBe(MAX_FRAME_PIXELS);
+    await expect(refs.prepare('exact', 0)).rejects.toBe(stop); // got past the limits, failed in the renderer
+    await expect(refs.prepare('tall', 0)).rejects.toThrow(/above the maximum/);
+  });
+
+  it('releasing the gates of two overlapping reference renders at once never gives both the same tile position', async () => {
+    const base = fakeRenderer();
+    const gates: Array<() => void> = [];
+    const renderer: SceneRenderer = {
+      render: async (r) => {
+        const png = await base.renderer.render(r); // encoded before the gate: after it both attempts resume in the same tick
+        if (r.denoise) await new Promise<void>((res) => gates.push(res));
+        return png;
+      },
+    };
+    const refs = createReferences({ renderer, jobs: () => job(), randomInt: seq(1, 1, 1, 1, 2, 2) });
+    const both = Promise.all([refs.prepare('j', 0), refs.prepare('j', 0)]);
+    for (const t0 = performance.now(); gates.length < 2 && performance.now() - t0 < 15_000; ) await new Promise((r) => setImmediate(r));
+    expect(gates.length).toBe(2);
+    // a fake setImmediate makes any await-point between the choice and the reservation a visible hole: the second
+    // attempt then chooses while the first has not reserved yet
+    vi.useFakeTimers({ toFake: ['setImmediate'] });
+    try {
+      let settled = false;
+      void both.then(() => (settled = true), () => (settled = true));
+      for (const g of gates) g(); // both at the same moment
+      for (const t0 = performance.now(); !settled && performance.now() - t0 < 15_000; ) {
+        await new Promise((r) => setTimeout(r, 2));
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      expect(settled, 'both attempts finish').toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    await both;
+    const borders = base.requests.filter((r) => r.border).map((r) => JSON.stringify(r.border));
+    expect(borders.length).toBe(2);
+    expect(new Set(borders).size).toBe(2);
+  });
 });
 
 describe('references inside the engine', () => {
@@ -451,8 +499,11 @@ describe('references inside the engine', () => {
     });
     c.submit(spec);
     (['w1', 'w2', 'w3'] as WorkerId[]).forEach((w) => c.workerConnected(w));
-    // PNG coding is real thread-pool work of unknown duration: drive until the job is done; the wall bound only stops a hung test
-    for (const t0 = Date.now(); c.info('j1')?.status !== 'done' && Date.now() - t0 < 60_000; ) { // eslint-disable-line no-restricted-globals
+    // PNG coding is real thread-pool work of unknown duration: drive until the job is done. The bound is real time
+    // (performance.now; Date is faked and never moves by itself) and fails with a readable message instead of hanging.
+    const t0 = performance.now();
+    while (c.info('j1')?.status !== 'done') {
+      if (performance.now() - t0 > 15_000) throw new Error(`job j1 not done after 15 s of real time: ${JSON.stringify(c.info('j1'))}`);
       await new Promise((r) => setImmediate(r));
       await vi.advanceTimersByTimeAsync(10);
     }
@@ -498,5 +549,5 @@ describe('references inside the engine', () => {
     for (const r of tileReqs) byK.set(r.k, [...(byK.get(r.k) ?? []), JSON.stringify(r.border)]);
     expect([...byK.values()].some((l) => l.length === 2)).toBe(true);
     for (const l of byK.values()) expect(new Set(l).size).toBe(l.length);
-  });
+  }, 20_000);
 });
