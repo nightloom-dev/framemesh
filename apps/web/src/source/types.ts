@@ -21,7 +21,26 @@ export function checkHash(h: string): string {
   return h;
 }
 
-export type FetchFn = (url: string) => Promise<Response>;
+export type FetchFn = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
+
+/** Срок запроса blob/refs: blob до ~1 МБ по медленной сети должен успеть. */
+export const SOURCE_TIMEOUT_MS = 30_000;
+/** Срок коротких запросов к coordinator (/api/network, JobInfo). */
+export const INFO_TIMEOUT_MS = 8000;
+
+/** Единственная обёртка «запрос со сроком» на весь web: по истечении сигнал прерывается, ошибка — `request timed out`. Отсчёт на setTimeout (фейковые таймеры в тестах). */
+export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ac = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => ((timedOut = true), ac.abort()), ms);
+  try {
+    return await run(ac.signal);
+  } catch (e) {
+    throw timedOut ? new Error('request timed out') : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function ok(res: Response): Promise<Response> {
   if (!res.ok) throw new Error(`${res.url || 'request'}: HTTP ${res.status}`);

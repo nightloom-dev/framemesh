@@ -3,7 +3,7 @@ import type { AnchorInfo, JobInfo, NetworkInfo, Shannons } from '@framemesh/prot
 import { getJson } from './api.ts';
 import { createLiveSource, watchLive, type SocketLike } from './source/live.ts';
 import { createReplaySource, fetchReplayIndex, indexOf } from './source/replay.ts';
-import type { JobSource } from './source/types.ts';
+import type { FetchFn, JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
 import { badIdMessage, jobNotFoundMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
@@ -38,7 +38,7 @@ export interface JobSession {
 
 const Ctx = createContext<JobSession | null>(null);
 
-const realFetch = (url: string) => fetch(url);
+const realFetch: FetchFn = (url, init) => fetch(url, init);
 const createSocket = (path: string) =>
   new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`) as unknown as SocketLike;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -63,10 +63,9 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     let attempt = 0;
-    // молчащий coordinator не должен вешать страницу: по таймауту — тот же путь networkDown
-    const timed = (url: string) => fetch(url, { signal: AbortSignal.timeout(8000) });
+    // таймаут network() — тот же путь networkDown
     const load = () =>
-      createLiveSource({ jobId: '', createSocket, fetch: timed }).network().then(
+      createLiveSource({ jobId: '', createSocket, fetch: realFetch }).network().then(
         (n) => !stopped && (setNetwork(n), setNetworkDown(false)),
         () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, networkRetryMs(attempt++)))),
       );
@@ -95,7 +94,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
       if (jobId) {
         const src = createLiveSource({ jobId, createSocket, fetch: realFetch });
         setSource(src);
-        unsub = watchLive(src, () => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`), {
+        unsub = watchLive(src, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`, signal), {
           onEvent: dispatch,
           onError: (e) => setError(msg(e)),
           onInfo: (i) => setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
