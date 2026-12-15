@@ -67,7 +67,10 @@ export interface Ports {
   clock: { now(): number };
   workers: { send(worker: WorkerId, msg: CoordinatorMessage): void };
   payments: Payments;
-  /** Awaited before `assign` is sent for frame k; a rejection re-queues the frame (counts toward MAX_REQUEUES). */
+  /**
+   * Started when `assign` is sent for frame k, in parallel with the worker's render; the frame is not paid before it has
+   * resolved. A rejection re-queues the frame (counts toward MAX_REQUEUES) once the worker has answered; no fault.
+   */
   references: { prepare(job_id: string, k: number): void | Promise<void> };
   log?: (msg: string, err?: unknown) => void;
 }
@@ -105,8 +108,6 @@ interface Frame {
   requeues: number;
   /** the worker that last failed this frame by its own fault: the frame avoids it while another worker can take it */
   avoid?: WorkerId;
-  /** workers that already left once while this frame was being prepared for them (the second time is a fault) */
-  dropped?: Set<WorkerId>;
   verdict?: { worker: WorkerId; verdict: Verdict };
 }
 /** A worker holds at most one slot; it is released only when its frame is verified, failed or re-queued. */
@@ -114,8 +115,10 @@ interface Slot {
   job: Job;
   frame: Frame;
   worker: WorkerId;
-  /** assign was sent to the worker */
-  sent: boolean;
+  /** references.prepare of this attempt; rejects when it fails */
+  prepared: Promise<void>;
+  /** 'ready': from here on the frame may be paid and verified; 'failed': the attempt is dropped unpaid */
+  refs: 'preparing' | 'ready' | 'failed';
   ready: boolean;
   paying: boolean;
   pays: number;
@@ -252,41 +255,47 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
   }
 
   /**
-   * The slot is taken and frame_assigned is emitted at once (the frame is reserved for the worker: AC-23 measures the
-   * time to this event); `assign` goes out only when the references are ready. If the frame goes back to the queue
-   * before that (pause, disconnect, prepare failure) a later frame_assigned follows, like after any re-queue.
+   * The slot is taken, frame_assigned is emitted and `assign` goes out at once; the references are prepared while the
+   * worker renders. The frame is not paid before they are ready (`settle` waits). A failed preparation re-queues the
+   * frame (`prepare_failed`, nobody's fault; a later frame_assigned follows) once the worker has answered this attempt
+   * or left. The worker is not cancelled: its answer carries no attempt id, so a late answer of a cancelled render
+   * would be taken for the next attempt of the same frame.
+   * ponytail: the frame waits for the end of a render nobody pays for; re-queue at once to other workers if it matters.
    */
   function assign(job: Job, frame: Frame, worker: WorkerId) {
     const { spec } = job;
     frame.state = 'assigned';
-    const slot: Slot = { job, frame, worker, sent: false, ready: false, paying: false, pays: 0 };
+    const slot: Slot = { job, frame, worker, prepared: Promise.resolve(), refs: 'preparing', ready: false, paying: false, pays: 0 };
+    slot.prepared = (async () => {
+      await ports.references.prepare(spec.job_id, frame.k);
+      slot.refs = 'ready';
+    })();
     busy.set(worker, slot);
     emit(job, { type: 'frame_assigned', k: frame.k, worker });
-    guarded(slot, 'prepare_failed', async () => {
-      await ports.references.prepare(spec.job_id, frame.k);
-      if (busy.get(worker) !== slot) return; // worker left or job stopped meanwhile
-      // Pause: no new frames; the frame is assigned again on resume (a second frame_assigned, references prepared twice), no re-queue counted.
-      // Other statuses: stop() already freed unsent slots, this is only a fail-safe.
-      if (job.status !== 'running') return release(slot);
-      slot.sent = true;
-      ports.workers.send(worker, {
-        type: 'assign',
-        job_id: spec.job_id,
-        k: frame.k,
-        seed_k: spec.seed + frame.k,
-        spp: spec.spp,
-        res: spec.res,
-        scene: spec.scene,
-        price: spec.price,
-      });
+    ports.workers.send(worker, {
+      type: 'assign',
+      job_id: spec.job_id,
+      k: frame.k,
+      seed_k: spec.seed + frame.k,
+      spp: spec.spp,
+      res: spec.res,
+      scene: spec.scene,
+      price: spec.price,
     });
+    guarded(slot, 'prepare_failed', () =>
+      slot.prepared.catch((err) => {
+        slot.refs = 'failed';
+        if (slot.ready || busy.get(worker) !== slot) throw err; // answered already: re-queued now
+        log(`port failed: prepare_failed, frame ${frame.k} is re-queued when ${worker} answers`, err);
+      }),
+    );
   }
 
   /** tell the job's workers to stop; frames in payment or verification keep their worker until the verdict */
   function stop(job: Job) {
     for (const slot of [...busy.values()]) {
       if (slot.job !== job) continue;
-      if (slot.sent) ports.workers.send(slot.worker, { type: 'cancel', job_id: job.spec.job_id });
+      ports.workers.send(slot.worker, { type: 'cancel', job_id: job.spec.job_id });
       if (!slot.paying && slot.frame.state !== 'paid') busy.delete(slot.worker);
     }
   }
@@ -365,8 +374,12 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
 
   /** pay (one retry), then verify; the slot is held until the verdict. An attempt is paid at most once. */
   async function settle(slot: Slot, attempt: AttemptRec) {
-    if (slot.paying) return;
     const { job, frame, worker } = slot;
+    // Nothing is paid before the references are ready (the check after the payment needs them). A failed preparation
+    // has re-queued the frame: that attempt is dropped unpaid. Paused: resume settles again. `paying` is set right after
+    // this await, so concurrent settles (receive, resume) pay once.
+    if (slot.refs !== 'ready') await slot.prepared.catch(() => undefined);
+    if (slot.refs !== 'ready' || busy.get(worker) !== slot || job.status !== 'running' || slot.paying) return;
     const where = `job ${job.spec.job_id} frame ${frame.k} ${attempt.payment_hash}`;
     slot.paying = true;
     const paid = await ports.payments.pay(attempt);
@@ -481,23 +494,18 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
     workerDisconnected(w: WorkerId) {
       connected.delete(w);
       const slot = busy.get(w);
-      // After `assign` went out a disconnect is a fault. During reference preparation nothing was sent: the first time
-      // for a frame and worker is a plain re-queue, the next ones are faults (a flapping worker restarts renders).
       if (slot && slot.frame.state === 'assigned') {
-        const dropped = (slot.frame.dropped ??= new Set());
-        if (slot.sent || dropped.has(w)) fault(slot, 'disconnect');
-        else {
-          dropped.add(w);
-          release(slot);
-        }
+        if (slot.refs === 'failed') release(slot, 'prepare_failed');
+        else fault(slot, 'disconnect');
       }
     },
 
     /** frame_ready / frame_error from an authenticated worker; hello is the shell's business */
     onWorkerMessage(w: WorkerId, msg: WorkerMessage) {
       const slot = busy.get(w);
-      if (!slot || !slot.sent || msg.type === 'hello') return; // before `assign` went out the message is stale
+      if (!slot || msg.type === 'hello') return;
       if (msg.job_id !== slot.job.spec.job_id || msg.k !== slot.frame.k || slot.frame.state !== 'assigned') return;
+      if (slot.refs === 'failed') return release(slot, 'prepare_failed'); // the answer of a dropped attempt: never checked or paid
       if (msg.type === 'frame_error') {
         log(`worker ${w} failed frame ${msg.k}: ${msg.error}`);
         return fault(slot, 'worker_error');
