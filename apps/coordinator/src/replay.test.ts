@@ -232,10 +232,11 @@ describe('Replay recording of a job', () => {
     const second = await (other === 'w1' ? w1 : w2).assign();
     await h.frame(other === 'w1' ? w1 : w2, job, second, other);
     await h.done(job);
+    await h.recorder.close(); // drains the queues: events, blobs and refs are on disk
     const run = join(h.dir, job);
     const hashes = (lines(join(run, 'events.jsonl')) as JobEvent[]).flatMap((e) => (e.type === 'frame_encrypted' ? [e.payment_hash] : []));
     expect(new Set(hashes).size).toBe(2);
-    await vi.waitFor(() => expect(readdirSync(join(run, 'refs')).length).toBe(2));
+    expect(readdirSync(join(run, 'refs')).length).toBe(2);
     expect(readdirSync(join(run, 'blobs')).sort()).toEqual(hashes.map((x) => `${x}.bin`).sort());
     expect(readdirSync(join(run, 'refs')).sort()).toEqual(hashes.map((x) => `${x}.json`).sort());
     expect((lines(join(run, 'metrics.jsonl')) as FrameMetrics[]).map((r) => r.verdict)).toEqual(['SSIM_FAIL', 'PASS']);
