@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -267,14 +267,18 @@ describe('health', () => {
 describe('isExecutable', () => {
   it('is true for an executable file only', () => {
     const dir = mkdtempSync(join(tmpdir(), 'blender-'));
-    const file = join(dir, 'blender');
-    writeFileSync(file, '#!/bin/sh\n');
-    chmodSync(file, 0o644);
-    expect(isExecutable(file)).toBe(false);
-    chmodSync(file, 0o755);
-    expect(isExecutable(file)).toBe(true);
-    expect(isExecutable(dir)).toBe(false);
-    expect(isExecutable(join(dir, 'missing'))).toBe(false);
+    try {
+      const file = join(dir, 'blender');
+      writeFileSync(file, '#!/bin/sh\n');
+      chmodSync(file, 0o644);
+      expect(isExecutable(file)).toBe(false);
+      chmodSync(file, 0o755);
+      expect(isExecutable(file)).toBe(true);
+      expect(isExecutable(dir)).toBe(false);
+      expect(isExecutable(join(dir, 'missing'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

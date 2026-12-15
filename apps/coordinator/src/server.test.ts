@@ -349,6 +349,31 @@ describe('PUT and GET /api/frames/:job/:k', () => {
     expect((await put(h, job, k, 'w1', new Uint8Array(MAX_BLOB_BYTES))).status).toBe(204);
   });
 
+  it('a reader that stops reading the blob is cut after the idle time', async () => {
+    const h = await boot({ blobIdleMs: 20 });
+    const { job, w1, k } = await assigned(h);
+    const blob = new Uint8Array(MAX_BLOB_BYTES).fill(9);
+    expect((await put(h, job, k, 'w1', blob)).status).toBe(204);
+    h.pay.cfg.hold = new Promise(() => {});
+    w1.send(readyMsg(job, k, 'w1', 'inv-A'));
+    await (await watch(h, job)).until('frame_encrypted');
+    const url = `/api/frames/${job}/${k}`;
+    // asks, then reads nothing until the idle time has long passed. (A normal read is covered by the tests above with the
+    // default limit: under a 20 ms limit one stall of the test process would cut an honest reader too.)
+    const sock = tcp(h.port, '127.0.0.1', () => {
+      sock.write(`GET ${url} HTTP/1.1\r\nHost: x\r\n\r\n`);
+      sock.pause();
+    });
+    sock.on('error', () => {});
+    await new Promise((r) => setTimeout(r, 200));
+    let got = 0;
+    const ended = new Promise<void>((r) => sock.on('close', () => r()));
+    sock.on('data', (d) => (got += d.length));
+    sock.resume();
+    await ended;
+    expect(got).toBeLessThan(blob.length);
+  });
+
   it('a blob of any other length than PNG + 16 is accepted as is, bound at frame_ready and served by hash', async () => {
     const h = await boot();
     const { job, w1, k } = await assigned(h);

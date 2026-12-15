@@ -1,10 +1,21 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.ts';
 import * as main from './main.ts';
+
+/** directories this file made with mkdtempSync; removed after each test */
+const made: string[] = [];
+const mkTmp = (prefix: string) => {
+  const d = mkdtempSync(prefix);
+  made.push(d);
+  return d;
+};
+afterEach(() => {
+  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 const ROLES = ['artist', 'hub', 'w1', 'w2', 'w3'];
 const PAIRS = [['artist', 'hub'], ['hub', 'w1'], ['hub', 'w2'], ['hub', 'w3']];
@@ -119,7 +130,7 @@ describe('loadConfig', () => {
 
 /** real paths for the start-up checks: an executable stub standing for Blender, a scenes directory */
 function realPaths() {
-  const dir = mkdtempSync(join(tmpdir(), 'coord-paths-'));
+  const dir = mkTmp(join(tmpdir(), 'coord-paths-'));
   const bin = join(dir, 'blender');
   writeFileSync(bin, '#!/bin/sh\n');
   chmodSync(bin, 0o755);
@@ -151,7 +162,7 @@ describe('entry point', () => {
 
   it('importing it starts nothing; start() listens on the given port and stop() closes it', async () => {
     expect(typeof main.start).toBe('function');
-    const dir = mkdtempSync(join(tmpdir(), 'coord-'));
+    const dir = mkTmp(join(tmpdir(), 'coord-'));
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     const lines: string[] = [];
@@ -167,7 +178,7 @@ describe('entry point', () => {
   });
 
   it('with L1 on, start() takes the state lock, stop() releases it, a second start is refused, and a failed start releases it', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'coord-l1-'));
+    const dir = mkTmp(join(tmpdir(), 'coord-l1-'));
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     const keyFile = join(dir, 'ckb.key');
@@ -194,7 +205,7 @@ describe('entry point', () => {
   });
 
   it('start() passes ROGUE_ROUTE through: 0 = no route (404), otherwise the route answers (400 for an empty mode)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'coord-'));
+    const dir = mkTmp(join(tmpdir(), 'coord-'));
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     const p = realPaths();
@@ -213,7 +224,7 @@ describe('entry point', () => {
   });
 
   it('start() gives the node clients a 3 s timeout and reports the Blender file as ok', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'coord-'));
+    const dir = mkTmp(join(tmpdir(), 'coord-'));
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     // a node that accepts the request and never answers
