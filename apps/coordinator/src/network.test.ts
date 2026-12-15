@@ -170,6 +170,19 @@ describe('health', () => {
     expect(Object.values(h.checks).every((c) => c.ok && c.detail === undefined)).toBe(true);
   });
 
+  it('writes no health log line when every check is ok, and exactly one naming the failing checks otherwise', async () => {
+    const r = rig();
+    const logs: string[] = [];
+    const reader = createNetworkReader({ ...r.opts, log: (m) => void logs.push(m) });
+    expect((await reader.health()).ok).toBe(true);
+    expect(logs).toEqual([]);
+    r.flags.blender = false;
+    r.flags.connected.delete('w2');
+    const bad = createNetworkReader({ ...r.opts, log: (m) => void logs.push(m) });
+    expect((await bad.health()).ok).toBe(false);
+    expect(logs).toEqual(['health failing: worker_w2, blender']);
+  });
+
   it.each(ROLES)('node_%s fails alone when only its node_info fails', async (role) => {
     const r = rig();
     r.probes[role].state.down.add('node_info');

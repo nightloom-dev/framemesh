@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'no
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.ts';
 import * as main from './main.ts';
 
@@ -217,7 +217,9 @@ describe('entry point', () => {
     const file = join(dir, 'net.json');
     writeFileSync(file, nodes((w) => `0x02${w.charCodeAt(w.length - 1).toString(16).padStart(2, '0').repeat(32)}`));
     // a node that accepts the request and never answers
-    const hang = createServer(() => {});
+    let onAsked!: () => void;
+    const asked = new Promise<void>((r) => (onAsked = r));
+    const hang = createServer(() => onAsked());
     await new Promise<void>((r) => hang.listen(0, '127.0.0.1', () => r()));
     const hangPort = (hang.address() as { port: number }).port;
     const p = realPaths();
@@ -225,24 +227,31 @@ describe('entry point', () => {
     const health = async (patch: Record<string, string>) => {
       const run = await main.start({ ...base, ...patch }, () => {});
       try {
-        const t0 = Date.now();
-        const r = await fetch(`http://127.0.0.1:${run.address.port}/api/health`);
-        const body = (await r.json()) as { checks: Record<string, { ok: boolean }> };
-        return { ms: Date.now() - t0, checks: body.checks };
+        // only the client timers are fake: sockets stay real, no real waiting
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        let done = false;
+        const req = fetch(`http://127.0.0.1:${run.address.port}/api/health`).then(async (r) => {
+          done = true;
+          return (await r.json()) as { checks: Record<string, { ok: boolean }> };
+        });
+        await asked; // the client's request is out, so its timer is set (no cap on turns: a loaded machine is slow, not wrong)
+        await vi.advanceTimersByTimeAsync(2999);
+        for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+        expect(done).toBe(false); // not answered before the 3 s client timeout
+        await vi.advanceTimersByTimeAsync(1);
+        return (await req).checks;
       } finally {
+        vi.useRealTimers();
         await run.stop();
       }
     };
     try {
-      const a = await health({ BLENDER_BIN: process.execPath });
-      expect(a.checks.blender!.ok).toBe(true);
-      expect(a.checks.node_hub!.ok).toBe(false);
-      // answered by the 3 s client timeout: not at once and far below the 10 s default
-      expect(a.ms).toBeGreaterThanOrEqual(2900);
-      expect(a.ms).toBeLessThan(6000);
+      const checks = await health({ BLENDER_BIN: process.execPath });
+      expect(checks.blender!.ok).toBe(true);
+      expect(checks.node_hub!.ok).toBe(false);
     } finally {
       hang.closeAllConnections();
       hang.close();
     }
-  }, 20_000);
+  });
 });
