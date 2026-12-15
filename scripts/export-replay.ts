@@ -28,7 +28,8 @@ export function exportReplay(run: string, from = join(ROOT, 'replays'), to = joi
   if (bytes > MAX_BYTES) throw new Error(`${src}: ${(bytes / 1e6).toFixed(1)} МБ > 30 МБ — уменьши разрешение сцены`);
   const dst = join(to, run);
   rmSync(dst, { recursive: true, force: true });
-  cpSync(src, dst, { recursive: true });
+  // *.tmp — недописанный файл результата: coordinator остановили, пока он писал output.* (framemesh-ykp.16)
+  cpSync(src, dst, { recursive: true, filter: (f) => !f.endsWith('.tmp') });
   // какие файлы результата есть у каждой записи: web берёт это отсюда и не проверяет их запросами (404 — ошибка в Console)
   const outputs = Object.fromEntries(
     readdirSync(to, { withFileTypes: true })
@@ -38,7 +39,7 @@ export function exportReplay(run: string, from = join(ROOT, 'replays'), to = joi
   );
   const index: ReplayIndex = { default: run, ...(Object.keys(outputs).length ? { outputs } : {}) };
   writeFileSync(join(to, 'index.json'), `${JSON.stringify(index)}\n`);
-  return bytes;
+  return dirSize(dst);
 }
 
 if (import.meta.main) {

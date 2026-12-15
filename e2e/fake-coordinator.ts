@@ -6,13 +6,19 @@ import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { Hex, JobEvent, JobInfo, ReplayManifest } from '@framemesh/protocol';
 
-export const RUN_DIR = join(import.meta.dirname, '../apps/web/public/replay/synthetic');
+const REPLAY_DIR = join(import.meta.dirname, '../apps/web/public/replay');
+/** Синтетическая запись: детерминированный источник подменного coordinator (12 кадров, чужой ключ W2 на кадре 5). */
+export const RUN_DIR = join(REPLAY_DIR, 'synthetic');
 export const HAS_RECORDING = existsSync(join(RUN_DIR, 'manifest.json'));
 export const FAKE_JOB = 'job-fake-1';
+/** Запись, которую Replay играет по умолчанию (`default` в /replay/index.json): настоящий прогон со стенда. */
+export const DEFAULT_RUN_DIR = existsSync(join(REPLAY_DIR, 'index.json'))
+  ? join(REPLAY_DIR, (JSON.parse(readFileSync(join(REPLAY_DIR, 'index.json'), 'utf8')) as { default: string }).default)
+  : RUN_DIR;
 
-export function recording(): { manifest: ReplayManifest; events: JobEvent[] } {
-  const manifest = JSON.parse(readFileSync(join(RUN_DIR, 'manifest.json'), 'utf8')) as ReplayManifest;
-  const events = readFileSync(join(RUN_DIR, 'events.jsonl'), 'utf8')
+export function recording(dir = RUN_DIR): { manifest: ReplayManifest; events: JobEvent[] } {
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as ReplayManifest;
+  const events = readFileSync(join(dir, 'events.jsonl'), 'utf8')
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l) as JobEvent);
