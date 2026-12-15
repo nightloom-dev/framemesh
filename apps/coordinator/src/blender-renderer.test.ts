@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ChildProcess } from 'node:child_process';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodePng } from '@framemesh/protocol';
 import { createReferences } from './refs.ts';
 import { createBlenderRenderer } from './blender-renderer.ts';
@@ -32,6 +33,7 @@ const ok = () => process.stdout.write(readFileSync(dir + '/ok.png'));
 log('ready ' + req.scene);
 log('start ' + req.scene + ' args=' + process.argv.length);
 log('env ' + JSON.stringify(Object.keys(process.env).sort()));
+log('environment ' + JSON.stringify(process.env));
 log('input ' + input);
 switch (req.scene) {
   case 'ok': ok(); break;
@@ -41,6 +43,7 @@ switch (req.scene) {
   case 'big': process.on('SIGTERM', () => { log('term'); process.exit(6); }); setInterval(() => {}, 1000); log('ready'); process.stdout.write(Buffer.alloc(200000, 1)); break;
   case 'slow': setTimeout(() => { ok(); log('end slow'); }, 120); break;
   case 'hang': process.on('SIGTERM', () => { log('term'); setTimeout(() => process.exit(6), 80); }); setInterval(() => {}, 1000); break;
+  case 'chatty': process.on('SIGTERM', () => process.stdout.write(Buffer.alloc(200000, 1), () => process.exit(6))); setInterval(() => {}, 1000); log('ready chatty'); break;
   case 'deaf': process.on('SIGTERM', () => log('term ignored')); setInterval(() => {}, 1000); break;
 }
 `,
@@ -51,6 +54,12 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const make = (o: Partial<Parameters<typeof createBlenderRenderer>[0]> = {}, logs: string[] = []) =>
   createBlenderRenderer({ entry, blenderBin: '/opt/blender/blender', scenesDir: '/scenes', limitMs: 5000, termWaitMs: 2000, log: (m) => logs.push(m), ...o });
 const fresh = () => rmSync(join(dir, 'events'), { force: true });
+/** one event-loop turn: the render has left the queue and started its child and timers (setImmediate is not faked) */
+const started = () => new Promise<void>((r) => setImmediate(r));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('createBlenderRenderer', () => {
   it('refuses a missing entry and relative paths at creation', () => {
@@ -75,6 +84,51 @@ describe('createBlenderRenderer', () => {
     expect(JSON.parse(ev.find((l) => l.startsWith('input '))!.slice(6))).toEqual({ scene: 'ok', k: 1, seed: 7, samples: 4, width: 80, height: 80, denoise: false, border });
     expect(logs).toEqual([]);
     Reflect.deleteProperty(process.env, 'WORKER_TOKEN_SECRET');
+  });
+
+  it('the child gets exactly PATH=/usr/bin:/bin', async () => {
+    fresh();
+    await make().render(req('ok'));
+    const env = JSON.parse(events().find((l) => l.startsWith('environment '))!.slice(12)) as Record<string, string>;
+    expect(env.PATH).toBe('/usr/bin:/bin');
+  });
+
+  it('without limitMs the adapter stops the child at renderTimeoutMs + 5 s, not before (fake timers)', async () => {
+    const kills = vi.spyOn(ChildProcess.prototype, 'kill');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const p = make({ renderTimeoutMs: 1000, limitMs: undefined }).render(req('hang')).catch((e: Error) => e);
+    await started();
+    vi.advanceTimersByTime(5999);
+    expect(kills).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(kills.mock.calls).toEqual([['SIGTERM']]);
+    expect(((await p) as Error).message).toBe('render timed out');
+  });
+
+  it('no timer is left once the child has ended: not the limit, not the SIGKILL timer (fake timers)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const logs: string[] = [];
+    await make({}, logs).render(req('ok'));
+    expect(vi.getTimerCount()).toBe(0);
+    const p = make({ limitMs: 1000, termWaitMs: 2000 }, logs).render(req('hang')).catch((e: Error) => e);
+    await started();
+    vi.advanceTimersByTime(1000); // the limit: SIGTERM and the SIGKILL timer
+    expect(vi.getTimerCount()).toBe(1);
+    expect(((await p) as Error).message).toBe('render timed out'); // the child ended on SIGTERM
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10_000);
+    expect(logs.join('\n')).not.toContain('SIGKILL');
+  });
+
+  it('output that arrives after the render was stopped changes nothing: one SIGTERM, the first reason stays', async () => {
+    fresh();
+    const kills = vi.spyOn(ChildProcess.prototype, 'kill');
+    const ac = new AbortController();
+    const p = make().render(req('chatty'), ac.signal).catch((e: Error) => e);
+    await vi.waitFor(() => expect(events()).toContain('ready chatty'), { timeout: 10_000 });
+    ac.abort(); // on SIGTERM the child writes far more than the size bound before it exits
+    expect(((await p) as Error).message).toBe('render cancelled');
+    expect(kills.mock.calls).toEqual([['SIGTERM']]);
   });
 
   it('a non-zero exit is a short fixed failure; the entry line goes to the log, not to the caller', async () => {
