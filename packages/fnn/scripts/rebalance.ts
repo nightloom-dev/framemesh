@@ -3,7 +3,7 @@
 // Exit code 1 and one line on stderr on any failure; 0 when no payment failed. Prints roles and amounts only.
 import { parseArgs } from 'node:util';
 import type { NodeRole } from '@framemesh/protocol';
-import { RebalanceError, createFnn, parseRebalanceEnv, rebalance } from '../src/index.ts';
+import { RebalanceError, createFnn, parseRebalanceEnv, rebalance, safeNodeText } from '../src/index.ts';
 import type { Fnn } from '../src/index.ts';
 
 async function main(): Promise<number> {
@@ -22,7 +22,7 @@ async function main(): Promise<number> {
 }
 
 main().then((code) => { process.exitCode = code; }, (e: unknown) => {
-  // A node's error text can carry a hash or an id: only our own messages are printed, other errors by name.
-  console.error(`rebalance: ${e instanceof RebalanceError ? e.message : e instanceof Error ? e.name : 'error'}`);
+  // A node's error text can carry a hash or an id: our own messages are printed as they are, other errors by safeNodeText.
+  console.error(`rebalance: ${e instanceof RebalanceError ? e.message : safeNodeText(e)}`);
   process.exitCode = 1;
 });

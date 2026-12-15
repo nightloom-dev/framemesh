@@ -235,7 +235,7 @@ describe('scripts/rebalance.ts', () => {
     expect(bad.out).not.toMatch(/0x|fibt|no path/i);
   });
 
-  it('an unknown flag, a missing variable or a node error exits 1 before anything is paid; a node error by class name only', async () => {
+  it('an unknown flag, a missing variable or a node error exits 1 before anything is paid; a node error by class, code and masked text', async () => {
     const typo = await run(['--dryrun']);
     expect([typo.code, typo.stderr]).toEqual([1, 'rebalance: usage: npm run rebalance [-- --force] [--dry-run]\n']);
     expect(sent(typo.s)).toBe(0);
@@ -243,6 +243,6 @@ describe('scripts/rebalance.ts', () => {
     expect(missing.code).toBe(1);
     expect(missing.stderr).toMatch(/FNN_W2_RPC is missing/);
     const node = await run([], {}, (s) => vi.spyOn(s.nodes.hub, 'node_info').mockRejectedValue(new FnnRpcError(-32000, `Hash256(${'0x'.padEnd(66, 'ab')})`)));
-    expect([node.code, node.stderr]).toEqual([1, 'rebalance: FnnRpcError\n']);
+    expect([node.code, node.stderr]).toEqual([1, 'rebalance: FnnRpcError -32000: Hash256(<masked>)\n']);
   });
 });
