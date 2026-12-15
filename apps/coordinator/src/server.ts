@@ -69,6 +69,8 @@ export interface ApiOptions {
   rogueRoute?: boolean;
   /** an armed mode nobody used is cleared after this long; default `ROGUE_IDLE_MS` */
   rogueIdleMs?: number;
+  /** a frame blob response that stays idle this long is cut; default `RESPONSE_IDLE_MS` */
+  blobIdleMs?: number;
   /** the client address for `rateLimit` is the last X-Forwarded-For entry (set by the reverse proxy), not the socket peer */
   trustProxy?: boolean;
   /** jobs waiting in the queue at most (SPEC 6.4); one more is refused with 503; default 16 */
@@ -582,7 +584,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
           const a = attemptOf(id, k, hashParam(query));
           const blob = a && o.blobs.read(id, k, a.payment_hash);
           if (!blob) return refuse(404, 'not found');
-          res.setTimeout(RESPONSE_IDLE_MS, () => res.destroy());
+          res.setTimeout(o.blobIdleMs ?? RESPONSE_IDLE_MS, () => res.destroy());
           send(res, 200, blob, 'application/octet-stream');
         },
       },
