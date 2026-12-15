@@ -18,6 +18,7 @@ BLENDER_BIN=<путь к blender> FFMPEG_BIN=/usr/bin/ffmpeg node apps/coordinat
 - Studio: `vite` из `apps/web`, прокси `/api` и `/ws` на coordinator через `COORDINATOR_URL`.
 
 Из кода: `startStand({ workers, web, env, log })` возвращает адреса, `fake`, `pids` и `stop()`.
+Ошибка раннего выхода дочернего процесса несёт строку ошибки из его вывода (нет такой — последнюю строку); если порт занят (EADDRINUSE), coordinator и Studio запускаются ещё раз, один раз, на новом порту.
 Режим обманщика: `POST /api/demo/rogue {worker, mode}` (по умолчанию w2); кнопки Studio бьют туда же.
 
 Проверки: `apps/coordinator/test/dev-stand.test.ts` (без Blender: узлы, coordinator, `/api/health`, нет детей после
