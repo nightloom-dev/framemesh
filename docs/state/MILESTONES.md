@@ -4,7 +4,7 @@
 Статусы: planned · active · demo (ждёт гейтов) · done. Гейты выключены (хакатон): демо — сообщением
 `to:human`. Сроки и деление — `docs/spec/PHASE0.md` §2, §6.
 
-## M0: Монорепо, контракт v0, пробы, compose — status: active (половина naezo закрыта 13.12; остались пробы unwinned: fnn стадия 2, ccc)
+## M0: Монорепо, контракт v0, пробы, compose — status: done (половина naezo закрыта 13.12; пробы unwinned — 14.12: framemesh-f9q.7, .8, .9, .11)
 
 - Эпик: framemesh-f9q (срок 2026-12-14 06:00Z)
 - Гейты: нет (`gates = false`)
@@ -13,11 +13,17 @@
 - Критерии демо: `scripts/verify` зелёный на main локально и в CI; `contracts/protocol.md` и
   `contracts/fnn-rpc.md` согласованы лидами; заметки проб в `docs/architecture/contracts/`; допущения
   из `ASSUMPTIONS.md` показаны.
-- Как запустить демо (половина naezo; половина unwinned — пробы fnn/Blender/ccc и compose — допишет он):
+- Как запустить демо (половина naezo):
   `npm ci && scripts/verify` — зелёный гейт (AC-0.1); `npx vitest run packages/protocol` — фикстуры и
   крипта контракта (AC-0.3); `npx playwright test e2e/probe-m0.spec.ts` — пробы WebCrypto,
   `DecompressionStream`, `routeWebSocket`; `blender -b --factory-startup -t 2 --python addon/test_render.py`
   (Blender 4.5.17) — add-on против мока coordinator. Контракт: `docs/architecture/contracts/protocol.md`.
+- Половина unwinned: пробы с замерами — `docs/modules/fnn-live.md` (живые ноды `fnn v0.10.1` на Pudge: каналы,
+  платёж через Hub с 5 %, preimage; запросы и ответы нод — `packages/fnn/fixtures/live/`),
+  `docs/modules/worker-blender-probe.md` (Blender 4.5.17), `docs/modules/coordinator-l1.md` (`ccc` на Pudge);
+  `npx vitest run packages/fnn` — клиент против ответов живых нод; compose —
+  `docker compose -f infra/docker-compose.yml --env-file <env> config -q` и
+  `npx vitest run apps/coordinator/test/infra-compose.test.ts`.
 - Новые допущения: A-1…A-5
 - Отчёт арх-аудита: —
 
@@ -27,7 +33,7 @@
 - Сценарии: AC-1…AC-4, AC-7, AC-8, AC-31, AC-32.
 - Критерии демо: джоб из 10 кадров на Pudge от Studio до расшифрованного таймлайна; верификатор на
   тест-векторах трёх сцен; чистый clone.
-- Как запустить демо (половина naezo; стенд на Pudge и VPS — допишет unwinned):
+- Как запустить демо (половина naezo; живой стенд — следующий пункт):
   Replay без backend — `npm ci && npm run dev -w @framemesh/web`, открыть `/?mode=replay` (запись
   `synthetic`: 12 кадров, чужой ключ W2 на кадре 5, Circuit Breaker, переназначение; `?speed=20` — быстро);
   верификатор — `npx vitest run packages/protocol` (15 векторов на кадрах трёх сцен) и
@@ -44,9 +50,10 @@
   Адрес стенда — в bd (framemesh-wisp-upj), в README появится к сдаче. Демо M1: открыть адрес стенда, сцена
   `neon-fiber-crystal`, 10 кадров, Start — таймлайн из 10 расшифрованных кадров, каждый оплачен через Hub
   (комиссия 5 %). Приёмка против стенда: `E2E_BASE_URL=https://<адрес стенда> CKB_RPC_URL=https://testnet.ckb.dev/
-  npm run test:e2e` (AC-7…AC-13, AC-15, AC-16, AC-21). Состояние на 14.12 22:45Z: стенд на `c3efd3e`, L1 включён;
-  AC-7 и AC-8 против публичного адреса зелёные (джоб из 10 кадров — 46 с), запись джоба в каталоге Replay —
-  с `output.zip` и `output.mp4`.
+  npm run test:e2e` (AC-7…AC-13, AC-15, AC-16, AC-21). Состояние на 15.12 07:15Z: стенд на `917daf9` (код продукта
+  совпадает с main), L1 включён. Против публичного адреса зелёные: `npm run test:e2e` — 10 из 10 (AC-7…AC-13, AC-15,
+  AC-16, AC-21; джоб из 10 кадров — 54 с, anchor в цепочке — 102 с), AC-17 с каталогом записей, и браузерные
+  `e2e/ac-23.spec.ts`, `e2e/ac-24.spec.ts` — 6 из 6. Запись джоба в каталоге Replay — с `output.zip` и `output.mp4`.
 - Новые допущения: A-6…A-9 (эталон 16 spp + OIDN и пороги; upscale ×3 и сцена `neon` для AC-11;
   сцены 384×216; `max_fee_rate`)
 - Отчёт арх-аудита (naezo, 14.12): границы на main соблюдены (`npm run arch` зелёный; в worktree без своего
@@ -55,7 +62,7 @@
   (framemesh-920.61), `node:http` вместо Fastify без ADR (framemesh-920.62). Документы обновлены (PR #88).
   Закрыто 14.12: контракт `contracts/fnn-rpc.md` (#130), ADR-0016 (#131).
 
-## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: active (код в main; L1 на стенде Pudge включает unwinned)
+## M2: Атаки и CB, пауза, L1, загрузка, песочница — status: active (код в main; L1 на стенде Pudge включён 14.12)
 
 - Эпик: framemesh-hez (срок 2026-12-16 18:00Z)
 - Сценарии: AC-5, AC-6, AC-9…AC-15, AC-19…AC-22, AC-24, AC-25.
@@ -81,7 +88,7 @@
 - Сценарии: AC-16…AC-18, AC-23, AC-26…AC-30.
 - Критерии демо: Replay без backend с настоящей криптой; `/guide`; add-on; метрики на 30 кадрах;
   ребаланс; прогон на чистом clone.
-- Как запустить демо (половина naezo; ребаланс и стенд к судейству — framemesh-ykp.4, unwinned):
+- Как запустить демо (половина naezo; ребаланс и стенд к судейству — следующий пункт):
   Replay — `npm ci && npm run dev -w @framemesh/web`, `/?mode=replay` (расшифровка и проверка идут в
   браузере, запросов к API нет); `/guide` — путь судьи и таблица метрик записи; add-on —
   `addon/framemesh_addon.py` (Blender 4.5: Install from Disk, адрес coordinator, Render on FrameMesh;
@@ -92,6 +99,14 @@
   стека закрыты снаружи — только против публичного https-адреса) и
   `npm run metrics`; запись для Replay из прогона — `npm run export-replay -- <run>`; без стенда —
   `npx playwright test` (AC-26…AC-29) и `scripts/verify` на чистом clone (AC-31).
+- Половина unwinned (framemesh-ykp.4): ребаланс — обратные платежи W → Hub → Artist, помечен как сервис стенда
+  (SPEC §11). Руками, пока нет джобов: `dc --profile setup run --rm channels node packages/fnn/scripts/rebalance.ts
+  --dry-run` (без флага — платит; `dc` и порог `ARTIST_MIN_BALANCE_SHANNONS` — `infra/README.md`); сам, по таймеру
+  coordinator — `REBALANCE_INTERVAL_MS` (на стенде выключен). Вживую 14.12: остаток Artist 748,64 → 885,93 CKB тремя
+  платежами. Метрики на 30 кадрах со стенда (AC-17, 15.12): Render p50 8,4 с / p95 9,7 с; Encrypt 1 / 4 мс;
+  Payment 540 / 564 мс; Verify 43 / 113 мс; 30 из 30. Пять вкладок на одном джобе (15.12): у всех один и тот же
+  поток из 55 событий, поздние получают историю. Запись Replay со стенда (30 кадров, атака `wrong_key`) собрана;
+  в репозитории пока запись `synthetic`.
 - Новые допущения: —
 - Отчёт арх-аудита M2 и M3 (naezo, 14.12, база 8cc7cb8): границы соблюдены (`npm run arch`, 216 модулей;
   INV-3, INV-6, INV-9…INV-11 проверены запрещёнными импортами в копии — краснеют). Контракты совпадают с
