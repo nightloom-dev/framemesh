@@ -80,6 +80,25 @@ describe('anchor queue', () => {
     expect(logs.some((l) => l.includes('dropped'))).toBe(true);
   });
 
+  it('logs one line per send and one per confirmation; a resend after a lost transaction logs "sent" again, "confirmed" once', async () => {
+    const { fake, q, logs } = rig();
+    const h0 = await q.anchor('job0', history(1));
+    await committed(q, 'job0');
+    const lines = (kind: string, job: string) => logs.filter((l) => l.startsWith(`anchor ${kind}: job ${job},`));
+    expect(logs.filter((l) => l === 'reputation cell created')).toHaveLength(1);
+    expect(lines('sent', 'job0')).toEqual([`anchor sent: job job0, transaction ${h0}`]);
+    expect(lines('confirmed', 'job0')).toHaveLength(1);
+    expect(lines('confirmed', 'job0')[0]).toMatch(new RegExp(`^anchor confirmed: job job0, transaction ${h0}, \\d+ ms$`));
+    fake.hideNext = 1;
+    const lost = await q.anchor('job1', history(2));
+    await committed(q, 'job1');
+    const now = q.status('job1')!.tx_hash;
+    expect(now).not.toBe(lost);
+    expect(lines('sent', 'job1')).toEqual([`anchor sent: job job1, transaction ${lost}`, `anchor sent: job job1, transaction ${now}`]);
+    expect(lines('confirmed', 'job1')).toHaveLength(1);
+    expect(lines('confirmed', 'job1')[0]).toContain(`transaction ${now},`);
+  });
+
   it('the original commits late: its hash is recorded, nothing is sent again, no double count', async () => {
     const { fake, q } = rig();
     await q.anchor('job0', history(1));
