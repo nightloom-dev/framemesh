@@ -1,19 +1,21 @@
 // Masking of identity values for the live fixtures (used by record-live.ts and its tests).
-// Each token keeps its length, prefix, charset and letter case; the rest becomes a two-character repeating pattern chosen
-// by a counter: one real value gets one number, and a new masker starts after the highest number already used by the
-// committed fixtures, so one mask means one real value across all files (stage 1 and stage 2).
-// Network addresses: every non-loopback /ip4/, /ip6/ and /dns* host becomes a documentation address (RFC 5737/3849),
-// except the bootnodes of the release config (public constants, passed as `keepIps`).
+// Guarantees: within one run a real value keeps one mask, and a mask never stands for two values in any committed file
+// (a new run numbers after the highest mask already there; it throws when a counter outgrows its alphabet).
+// Does not: the same real value may get a different mask in another run; it finds no value it has no pattern for (the entropy test is the net).
+// Each token keeps its length, prefix, charset and letter case; the rest becomes a two-character repeating pattern chosen by a counter.
+// Network addresses: every non-loopback /ip4/ (tcp, udp), /ip6/, /dns* host and bare ip:port / [ip6]:port becomes a documentation address
+// (RFC 5737/3849), except the bootnodes of the release config (public constants, passed as `keepIps`).
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const BECH = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 const HEX_LOWER = '0123456789abcdef', HEX_UPPER = '0123456789ABCDEF';
 
 export const fill = (len: number, id: number, set: string): string => {
+  if (id >= set.length ** 2) throw new Error(`mask number ${id} does not fit an alphabet of ${set.length} (capacity ${set.length ** 2}): masks would repeat`);
   const a = set[id % set.length]!, b = set[Math.floor(id / set.length) % set.length]!;
   return Array.from({ length: len }, (_, i) => (i % 2 === 0 ? a : b)).join('');
 };
 const TOKEN = /(fib[tbd]\d*1)([a-z0-9]{40,})|(ck[tb]1)([a-z0-9]{40,})|(Qm|12D3Koo)([1-9A-HJ-NP-Za-km-z]{44})|\b(0x)?([0-9a-fA-F]{16,})\b/g;
-const ADDR = /\/ip4\/(\d{1,3}(?:\.\d{1,3}){3})\/tcp\/(\d{1,5})|\/ip6\/([0-9a-fA-F:.]+)|\/(dns4|dns6|dns)\/([^/\s"]+)/g;
+const ADDR = /\/ip4\/(\d{1,3}(?:\.\d{1,3}){3})\/(tcp|udp)\/(\d{1,5})|\/ip6\/([0-9a-fA-F:.]+)|\/(dns4|dns6|dns)\/([^/\s"]+)|(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})\b|\[([0-9a-fA-F:.]+)\]:(\d{1,5})/g;
 const MASKED_IP4 = /^203\.0\.113\.(\d{1,3})$/, MASKED_IP6 = /^2001:db8::([0-9a-f]+)$/i, MASKED_DNS = /^host(\d+)\.invalid$/;
 const hexSet = (body: string) => (body === body.toUpperCase() && /[A-F]/.test(body) ? HEX_UPPER : HEX_LOWER);
 const isKeyPrefix = (hex: string) => hex.length === 66 && /^0[23]/.test(hex); // a compressed node public key keeps its first byte
@@ -45,7 +47,7 @@ export function usedNumbers(values: unknown[]): [number, number] {
         else if (b4 !== undefined) decode(isKeyPrefix(b4) && h4 === undefined ? b4.slice(2) : b4, [hexSet(b4), HEX_LOWER, HEX_UPPER]);
       }
       for (const m of v.matchAll(ADDR)) {
-        const h = m[1] ?? m[3] ?? m[5] ?? '';
+        const h = m[1] ?? m[4] ?? m[6] ?? m[7] ?? m[9] ?? '';
         const n = MASKED_IP4.exec(h)?.[1] ?? MASKED_IP6.exec(h)?.[1] ?? MASKED_DNS.exec(h)?.[1];
         if (n !== undefined) host = Math.max(host, Number(n));
       }
@@ -66,12 +68,23 @@ export function createMasker(o: { existing?: unknown[]; keepIps?: Iterable<strin
   const hostNo = (h: string) => { if (!hosts.has(h)) hosts.set(h, nextHost++); return hosts.get(h)!; };
   const loopback = (h: string) => /^127\./.test(h) || h === '::1';
 
-  const maskAddr = (s: string) => s.replace(ADDR, (m, ip4, port, ip6, dns, host) => {
-    if (ip4 !== undefined) {
-      if (loopback(ip4) || keep.has(ip4) || MASKED_IP4.test(ip4)) return m;
-      return `/ip4/203.0.113.${hostNo(ip4)}/tcp/8228`;
+  const ip4 = (h: string) => {
+    const n = hostNo(h);
+    if (n > 255) throw new Error(`address number ${n} does not fit 203.0.113.0/24: masks would repeat`);
+    return `203.0.113.${n}`;
+  };
+  const maskAddr = (s: string) => s.replace(ADDR, (m, a4, proto, _p, a6, dns, host, b4, _bp, c6) => {
+    if (a4 !== undefined || b4 !== undefined) {
+      const ip = (a4 ?? b4) as string;
+      if (loopback(ip) || keep.has(ip) || MASKED_IP4.test(ip)) return m;
+      return a4 !== undefined ? `/ip4/${ip4(ip)}/${proto}/8228` : `${ip4(ip)}:8228`;
     }
-    if (ip6 !== undefined) return loopback(ip6) || MASKED_IP6.test(ip6) ? m : `/ip6/2001:db8::${hostNo(ip6).toString(16)}`;
+    if (a6 !== undefined || c6 !== undefined) {
+      const ip = (a6 ?? c6) as string;
+      if (loopback(ip) || MASKED_IP6.test(ip)) return m;
+      const masked = `2001:db8::${hostNo(ip).toString(16)}`;
+      return a6 !== undefined ? `/ip6/${masked}` : `[${masked}]:8228`;
+    }
     return MASKED_DNS.test(host) ? m : `/${dns}/host${hostNo(host)}.invalid`;
   });
   const maskString = (s: string): string => maskAddr(s).replace(TOKEN, (m, h1, b1, h2, b2, h3, b3, h4, b4) => {

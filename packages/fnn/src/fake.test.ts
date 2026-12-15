@@ -93,6 +93,7 @@ describe('FakeFnn payments', () => {
     const i1 = await inv(b), i2 = await inv(b);
     await pay(a, i1.invoice_address);
     expect(fake.balance('a', ch)).toBe(5_000);
+    // ASSUMPTION, not checked on a live node: "max outbound liquidity" is the largest single channel balance of the payer (it may be the sum of all channels).
     await expect(pay(a, i2.invoice_address)).rejects.toThrow(/Insufficient balance: max outbound liquidity 5000 is insufficient, required amount: 10000/); // text of live/send_payment.json
     fake.fail(i1.payment_hash);
     expect(fake.balance('a', ch)).toBe(15_000);
