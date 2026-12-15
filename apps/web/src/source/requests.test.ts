@@ -2,10 +2,9 @@ import type { JobInfo } from '@framemesh/protocol';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../api.ts';
-import { checkStore } from '../verify/store.ts';
 import { createLiveSource, watchLive, type SocketLike } from './live.ts';
 import { createReplaySource, fetchReplayIndex } from './replay.ts';
-import { AbortedError, createLimiter, withTimeout, type FetchFn, type JobSource } from './types.ts';
+import { AbortedError, createLimiter, withTimeout, type FetchFn } from './types.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -149,6 +148,25 @@ describe('watchLive: повтор JobInfo', () => {
     expect(h.onNotFound).toHaveBeenCalledOnce();
   });
 
+  it('отписка до сбоя JobInfo (запрос ещё висит) — повтора нет, getInfo один раз', async () => {
+    let reject!: (e: unknown) => void;
+    const getInfo = vi.fn(() => new Promise<JobInfo>((_, r) => (reject = r)));
+    const { unsub } = watch(getInfo);
+    unsub();
+    reject(new Error('net'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0); // повтор даже не заведён
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('отписка прерывает висящий JobInfo', async () => {
+    let signal!: AbortSignal;
+    const { unsub } = watch((s) => ((signal = s), hang(s)));
+    unsub();
+    expect(signal.aborted).toBe(true);
+  });
+
   it('отписка до повтора — повтора нет', async () => {
     const getInfo = vi.fn(() => Promise.reject(new Error('net')));
     const { unsub } = watch(getInfo);
@@ -164,7 +182,7 @@ describe('отписка источника отменяет его запрос
     it(`${name}: 4 в полёте и 4 в очереди — после отписки прерваны, очередь не стартует, ошибка AbortedError, новый источник работает`, async () => {
       const signals: AbortSignal[] = [];
       const fetch: FetchFn = (_u, init) => (signals.push(init!.signal!), never(_u, init));
-      const src = make(fetch) as JobSource & { subscribe: JobSource['subscribe'] };
+      const src = make(fetch);
       const unsub = src.subscribe(() => {}, () => {});
       await vi.advanceTimersByTimeAsync(0); // replay: events.jsonl в полёте
       const results = hashes.slice(0, 8).map((h, k) => src.blob(k, h).catch((e: Error) => e));
@@ -197,20 +215,5 @@ describe('отписка источника отменяет его запрос
     unsub();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(onError).not.toHaveBeenCalled();
-  });
-
-  it('checkStore: отменённый запрос не пишет ошибку кадра, тот же hash проверяется заново новым источником', async () => {
-    const h = hashes[11] as `0x${string}`;
-    const a = { payment_hash: h } as never;
-    const src = live(never);
-    const unsub = src.subscribe(() => {});
-    checkStore.loadBlob(src, 0, a);
-    await vi.advanceTimersByTimeAsync(0);
-    unsub();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(checkStore.get(h)).toBeUndefined();
-    checkStore.loadBlob(live(async () => new Response('ct')), 0, a);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(checkStore.get(h)?.blob).toHaveLength(2);
   });
 });

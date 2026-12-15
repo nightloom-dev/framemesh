@@ -88,8 +88,9 @@ export function watchLive(src: JobSource, getInfo: (signal: AbortSignal) => Prom
   let cancelled = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const unsub = src.subscribe(h.onEvent, h.onError);
+  const ac = new AbortController(); // отписка прерывает и висящий JobInfo
   const load = (again: boolean) =>
-    withTimeout(INFO_TIMEOUT_MS, getInfo).then(
+    withTimeout(INFO_TIMEOUT_MS, getInfo, ac.signal).then(
       (i) => !cancelled && i && h.onInfo(i),
       (e) => {
         if (cancelled) return;
@@ -102,6 +103,7 @@ export function watchLive(src: JobSource, getInfo: (signal: AbortSignal) => Prom
   void load(true);
   return () => {
     cancelled = true;
+    ac.abort();
     clearTimeout(retry);
     unsub();
   };

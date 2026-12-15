@@ -18,12 +18,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Кэш проверок кадров по payment_hash: загрузка и verifyFrame один раз на попытку, результат читают UI-области. */
 export function createCheckStore() {
   const cache = new Map<Hex, FrameCheck>();
-  const started = new Set<string>();
-  const blobs = new Map<Hex, Promise<Uint8Array>>();
+  // запуск проверки -> источник, который её начал: новый источник перезапускает, отмена старого чужую запись не стирает
+  const started = new Map<string, { source: JobSource }>();
+  // blob: промис источника; `done` — загружен (годится любому источнику), иначе только своему: чужой может быть отменён
+  const blobs = new Map<Hex, { source: JobSource; p: Promise<Uint8Array>; done: boolean }>();
   const getBlob = (source: JobSource, k: number, h: Hex) => {
-    let p = blobs.get(h);
-    if (!p) blobs.set(h, (p = source.blob(k, h)));
-    return p;
+    const cur = blobs.get(h);
+    if (cur && (cur.done || cur.source === source)) return cur.p;
+    const mine = { source, p: source.blob(k, h), done: false };
+    blobs.set(h, mine);
+    mine.p.then(
+      () => (mine.done = true),
+      // отменённый (источник отписан) blob не кэшируем; запись нового источника не трогаем
+      (e: unknown) => e instanceof AbortedError && blobs.get(h) === mine && blobs.delete(h),
+    );
+    return mine.p;
   };
   const listeners = new Set<() => void>();
   let version = 0;
@@ -32,14 +41,15 @@ export function createCheckStore() {
     version++;
     listeners.forEach((l) => l());
   };
-  const once = (kind: string, h: Hex, run: () => Promise<void>) => {
-    if (started.has(kind + h)) return;
-    started.add(kind + h);
+  const once = (kind: string, h: Hex, source: JobSource, run: () => Promise<void>) => {
+    const key = kind + h;
+    if (started.get(key)?.source === source) return;
+    const mine = { source };
+    started.set(key, mine);
     run().catch((e: unknown) => {
       if (e instanceof AbortedError) {
         // источник отписан (смена джоба/записи): не ошибка кадра; тот же hash при новом источнике проверится заново
-        started.delete(kind + h);
-        blobs.delete(h);
+        if (started.get(key) === mine) started.delete(key);
         return;
       }
       patch(h, { error: e instanceof Error ? e.message : String(e) });
@@ -56,14 +66,14 @@ export function createCheckStore() {
     /** Мозаика: только blob, refs не трогаем. */
     loadBlob(source: JobSource, k: number, a: Attempt) {
       const h = a.payment_hash;
-      if (h) once('blob', h, async () => patch(h, { blob: await getBlob(source, k, h) }));
+      if (h) once('blob', h, source, async () => patch(h, { blob: await getBlob(source, k, h) }));
     },
     /** Только оплаченная попытка (preimage есть): refs до frame_paid не запрашиваются (SPEC §4.6, AC-22). */
     verify(source: JobSource, k: number, a: Attempt) {
       const h = a.payment_hash;
       if (!h || !a.preimage || !a.nonce || !a.aad) return;
       const { preimage, nonce, aad } = a;
-      once('verify', h, async () => {
+      once('verify', h, source, async () => {
         const blob = await getBlob(source, k, h);
         patch(h, { blob });
         let refs = await source.refs(k, h);
