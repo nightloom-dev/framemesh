@@ -27,21 +27,36 @@ export type FetchFn = (url: string, init?: { signal?: AbortSignal }) => Promise<
 export const SOURCE_TIMEOUT_MS = 30_000;
 /** Срок коротких запросов к coordinator (/api/network, JobInfo). */
 export const INFO_TIMEOUT_MS = 8000;
+/** Пауза перед единственным повтором JobInfo после сбоя. */
+export const INFO_RETRY_MS = 5000;
 
 /** Одновременных запросов blob/refs на источник: кадры приходят пачкой, срок каждого запроса считается от его старта, не от постановки в очередь. */
 export const MAX_CONCURRENT_REQUESTS = 4;
 
-/** Единственная обёртка «запрос со сроком» на весь web: по истечении сигнал прерывается, промис отклоняется `request timed out` (даже если run сигнал игнорирует). Отсчёт на setTimeout (фейковые таймеры в тестах). */
-export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+/** Запрос прерван отпиской источника (смена джоба или записи): не ошибка загрузки, её нигде не показывают. */
+export class AbortedError extends Error {
+  constructor() {
+    super('request aborted');
+  }
+}
+
+/** Единственная обёртка «запрос со сроком» на весь web: по истечении промис отклоняется `request timed out` (даже если run сигнал игнорирует), потом сигнал прерывается. `parent` — общая отмена источника: AbortedError. Отсчёт на setTimeout (фейковые таймеры в тестах). */
+export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> {
+  if (parent?.aborted) throw new AbortedError();
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onParent: (() => void) | undefined;
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => (ac.abort(), reject(new Error('request timed out'))), ms);
+    // сначала отклонение, потом abort: run, отклоняющийся на abort синхронно, не должен выиграть гонку своей ошибкой
+    timer = setTimeout(() => (reject(new Error('request timed out')), ac.abort()), ms);
+    onParent = () => (reject(new AbortedError()), ac.abort());
+    parent?.addEventListener('abort', onParent);
   });
   try {
     return await Promise.race([run(ac.signal), expired]); // race подписан на оба: проигравший не даст unhandled rejection
   } finally {
     clearTimeout(timer);
+    if (onParent) parent?.removeEventListener('abort', onParent);
   }
 }
 

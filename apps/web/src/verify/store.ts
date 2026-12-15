@@ -1,5 +1,5 @@
 import { fromBase64, verifyFrame, type FrameRefs, type Hex, type VerifyResult } from '@framemesh/protocol';
-import type { JobSource } from '../source/types.ts';
+import { AbortedError, type JobSource } from '../source/types.ts';
 import type { Attempt } from '../state/job.ts';
 
 export interface FrameCheck {
@@ -35,7 +35,15 @@ export function createCheckStore() {
   const once = (kind: string, h: Hex, run: () => Promise<void>) => {
     if (started.has(kind + h)) return;
     started.add(kind + h);
-    run().catch((e: unknown) => patch(h, { error: e instanceof Error ? e.message : String(e) }));
+    run().catch((e: unknown) => {
+      if (e instanceof AbortedError) {
+        // источник отписан (смена джоба/записи): не ошибка кадра; тот же hash при новом источнике проверится заново
+        started.delete(kind + h);
+        blobs.delete(h);
+        return;
+      }
+      patch(h, { error: e instanceof Error ? e.message : String(e) });
+    });
   };
 
   return {

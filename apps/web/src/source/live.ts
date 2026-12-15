@@ -1,6 +1,6 @@
 import type { FrameRefs, JobEvent, JobInfo, NetworkInfo } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { INFO_TIMEOUT_MS, createLimiter, SOURCE_TIMEOUT_MS, checkHash, ok, withTimeout, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
+import { INFO_RETRY_MS, INFO_TIMEOUT_MS, createLimiter, SOURCE_TIMEOUT_MS, checkHash, ok, withTimeout, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
 
 /** Минимум от WebSocket, который нужен источнику. */
 export interface SocketLike {
@@ -21,6 +21,7 @@ export interface LiveOptions {
 export function createLiveSource(o: LiveOptions): JobSource {
   const { fetch } = o;
   const limit = createLimiter();
+  const ac = new AbortController(); // отписка прерывает запросы источника: в полёте и в очереди
   const jobId = encodeURIComponent(o.jobId); // единообразно с ui/*: id в пути всегда закодирован
   return {
     subscribe(onEvent, onError) {
@@ -48,6 +49,7 @@ export function createLiveSource(o: LiveOptions): JobSource {
       };
       connect();
       return () => {
+        ac.abort();
         stopped = true;
         clearTimeout(timer);
         if (sock) sock.onclose = null;
@@ -56,7 +58,7 @@ export function createLiveSource(o: LiveOptions): JobSource {
     },
     async blob(k, payment_hash) {
       const url = `/api/frames/${jobId}/${k}?h=${checkHash(payment_hash)}`;
-      return limit(() => withTimeout(SOURCE_TIMEOUT_MS, async (signal) => new Uint8Array(await (await ok(await fetch(url, { signal }))).arrayBuffer())));
+      return limit(() => withTimeout(SOURCE_TIMEOUT_MS, async (signal) => new Uint8Array(await (await ok(await fetch(url, { signal }))).arrayBuffer()), ac.signal));
     },
     async refs(k, payment_hash) {
       const url = `/api/jobs/${jobId}/refs/${k}?h=${checkHash(payment_hash)}`;
@@ -64,11 +66,11 @@ export function createLiveSource(o: LiveOptions): JobSource {
         const res = await fetch(url, { signal });
         if (res.status === 404) return null;
         return (await (await ok(res)).json()) as FrameRefs;
-      }));
+      }, ac.signal));
     },
     // молчащий coordinator не должен вешать страницу
     network() {
-      return withTimeout(INFO_TIMEOUT_MS, async (signal) => (await (await ok(await fetch('/api/network', { signal }))).json()) as NetworkInfo);
+      return withTimeout(INFO_TIMEOUT_MS, async (signal) => (await (await ok(await fetch('/api/network', { signal }))).json()) as NetworkInfo, ac.signal);
     },
   };
 }
@@ -81,20 +83,26 @@ export interface WatchHandlers {
   onNotFound(): void;
 }
 
-/** Подписка на WS + один запрос JobInfo. 404 -> отписка и onNotFound; иной сбой JobInfo — молча (число кадров вычислится по событиям), WS живёт. Возвращает отписку. */
+/** Подписка на WS + запрос JobInfo. 404 -> отписка и onNotFound; иной сбой (таймаут, сеть, 5xx) — один повтор через INFO_RETRY_MS, дальше молча (число кадров вычислится по событиям), WS живёт. Возвращает отписку. */
 export function watchLive(src: JobSource, getInfo: (signal: AbortSignal) => Promise<JobInfo | null>, h: WatchHandlers): () => void {
   let cancelled = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   const unsub = src.subscribe(h.onEvent, h.onError);
-  withTimeout(INFO_TIMEOUT_MS, getInfo).then(
-    (i) => !cancelled && i && h.onInfo(i),
-    (e) => {
-      if (cancelled || !isNotFound(e)) return;
-      unsub();
-      h.onNotFound();
-    },
-  );
+  const load = (again: boolean) =>
+    withTimeout(INFO_TIMEOUT_MS, getInfo).then(
+      (i) => !cancelled && i && h.onInfo(i),
+      (e) => {
+        if (cancelled) return;
+        if (isNotFound(e)) {
+          unsub();
+          h.onNotFound();
+        } else if (again) retry = setTimeout(() => load(false), INFO_RETRY_MS);
+      },
+    );
+  void load(true);
   return () => {
     cancelled = true;
+    clearTimeout(retry);
     unsub();
   };
 }
