@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_BLEND_BYTES } from '@framemesh/protocol';
-import { createJob, getJson, HttpError, explorerTxUrl, isNotFound, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
+import { ANCHOR_TIMEOUT_MS, createJob, getJson, HttpError, explorerTxUrl, isNotFound, postJson, sceneBody, uploadBody, validateBlend } from './api.ts';
 
 const ok = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const stub = (f: unknown) => vi.stubGlobal('fetch', f);
@@ -25,7 +25,7 @@ describe('POST /api/jobs', () => {
     expect(body.get('frames')).toBe('24');
   });
   it('file > 25 MB rejected, wrong extension rejected', () => {
-    expect(validateBlend({ name: 'a.blend', size: MAX_BLEND_BYTES + 1 })).toMatch(/25 MB/);
+    expect(validateBlend({ name: 'a.blend', size: MAX_BLEND_BYTES + 1 })).toBe(`File is larger than ${MAX_BLEND_BYTES / 1024 / 1024} MB.`);
     expect(validateBlend({ name: 'a.blend', size: MAX_BLEND_BYTES })).toBeNull();
     expect(validateBlend({ name: 'a.zip', size: 1 })).toMatch(/\.blend/);
   });
@@ -77,5 +77,69 @@ describe('isNotFound', () => {
     expect(isNotFound(new Error('Cannot reach the coordinator. Check your connection and try again.'))).toBe(false);
     expect(isNotFound(new DOMException('timeout', 'TimeoutError'))).toBe(false);
     expect(isNotFound(null)).toBe(false);
+  });
+});
+
+describe('срок POST', () => {
+  const MSG = 'No answer from the coordinator. Check the job status before trying again.';
+  const hang = (seen: { signal?: AbortSignal }) => vi.fn((_url: string, init: RequestInit) => ((seen.signal = init.signal!), new Promise<never>(() => {})));
+  const outcome = (p: Promise<unknown>) => {
+    const r: { err?: Error } = {};
+    p.catch((e: Error) => (r.err = e));
+    return r;
+  };
+
+  it('зависший POST без тела: ошибка через 30 с, не раньше, сигнал прерван, повтора нет', async () => {
+    vi.useFakeTimers();
+    try {
+      const seen: { signal?: AbortSignal } = {};
+      const f = hang(seen);
+      stub(f);
+      const r = outcome(postJson('/api/jobs/j1/pause'));
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(r.err).toBeUndefined();
+      expect(seen.signal!.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(r.err?.message).toBe(MSG);
+      expect(seen.signal!.aborted).toBe(true);
+      expect(f).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('зависшая загрузка FormData: ошибка через 5 мин, не раньше', async () => {
+    vi.useFakeTimers();
+    try {
+      stub(hang({}));
+      const r = outcome(createJob(uploadBody(new Blob(['x']))));
+      await vi.advanceTimersByTimeAsync(299_999);
+      expect(r.err).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(r.err?.message).toBe(MSG);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('anchor: срок ANCHOR_TIMEOUT_MS, не 30 с', async () => {
+    vi.useFakeTimers();
+    try {
+      stub(hang({}));
+      const r = outcome(postJson('/api/jobs/j1/anchor', undefined, ANCHOR_TIMEOUT_MS));
+      await vi.advanceTimersByTimeAsync(ANCHOR_TIMEOUT_MS - 1);
+      expect(r.err).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(r.err?.message).toBe(MSG);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('быстрый ответ — без ошибки; обрыв сети — прежний текст', async () => {
+    stub(vi.fn().mockResolvedValue(ok({ ok: true })));
+    expect(await postJson('/x')).toEqual({ ok: true });
+    stub(vi.fn().mockRejectedValue(new TypeError('x')));
+    await expect(postJson('/x')).rejects.toThrow(/Cannot reach the coordinator/);
   });
 });

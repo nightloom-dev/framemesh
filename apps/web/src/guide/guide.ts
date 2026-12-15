@@ -3,6 +3,7 @@ import type { FrameMetrics, MetricsSummary } from '@framemesh/protocol';
 import { formatMs } from '../format.ts';
 import { replayBase, resolveRun } from '../session-logic.ts';
 import { fetchReplayIndex, indexOf } from '../source/replay.ts';
+import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 export const STEP_COUNT = 5;
@@ -42,9 +43,12 @@ export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise
   if (loaded && 'error' in loaded) throw new Error(loaded.error);
   const run = resolveRun(null, indexOf(loaded));
   if (!run) return null;
-  const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`);
-  if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
-  const rows = parseMetricsJsonl(await res.text());
+  // срок на запрос и чтение тела; по сроку — ошибка, /guide показывает «Metrics unavailable: …» как при сбое индекса
+  const rows = await withTimeout(SOURCE_TIMEOUT_MS, async (signal) => {
+    const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`, { signal });
+    if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
+    return parseMetricsJsonl(await res.text());
+  });
   return rows && { run, rows };
 }
 

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useJobSession } from '../session.tsx';
 import { replayBase } from '../session-logic.ts';
-import type { AnchorResponse } from '@framemesh/protocol';
-import { explorerTxUrl, postJson } from '../api.ts';
+import { explorerTxUrl } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { progress } from '../verify/logic.ts';
-import { mp4Plan, mp4Source, pollAnchor } from './anchor.ts';
+import { mp4Plan, mp4Source, pollAnchor, postAnchor } from './anchor.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -66,7 +65,7 @@ function JobOutputBody() {
     if (!jobId) return;
     setErr(null);
     try {
-      const { tx_hash } = await postJson<AnchorResponse>(`/api/jobs/${encodeURIComponent(jobId)}/anchor`);
+      const { tx_hash } = await postAnchor(jobId);
       if (!alive.current) return;
       setTx(tx_hash);
       setStatus('pending');

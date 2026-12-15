@@ -40,6 +40,9 @@ export class AbortedError extends Error {
   }
 }
 
+/** Текст ошибки срока из withTimeout. */
+export const TIMEOUT_MESSAGE = 'request timed out';
+
 /** Единственная обёртка «запрос со сроком» на весь web: по истечении промис отклоняется `request timed out` (даже если run сигнал игнорирует), потом сигнал прерывается. `parent` — общая отмена источника: AbortedError. Отсчёт на setTimeout (фейковые таймеры в тестах). */
 export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> {
   if (parent?.aborted) throw new AbortedError();
@@ -48,7 +51,7 @@ export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => P
   let onParent: (() => void) | undefined;
   const expired = new Promise<never>((_, reject) => {
     // сначала отклонение, потом abort: run, отклоняющийся на abort синхронно, не должен выиграть гонку своей ошибкой
-    timer = setTimeout(() => (reject(new Error('request timed out')), ac.abort()), ms);
+    timer = setTimeout(() => (reject(new Error(TIMEOUT_MESSAGE)), ac.abort()), ms);
     onParent = () => (reject(new AbortedError()), ac.abort());
     parent?.addEventListener('abort', onParent);
   });

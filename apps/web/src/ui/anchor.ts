@@ -1,6 +1,9 @@
-import type { AnchorInfo, JobInfo } from '@framemesh/protocol';
-import { getJson } from '../api.ts';
+import type { AnchorInfo, AnchorResponse, JobInfo } from '@framemesh/protocol';
+import { ANCHOR_TIMEOUT_MS, getJson, postJson } from '../api.ts';
 import { INFO_TIMEOUT_MS, withTimeout } from '../source/types.ts';
+
+/** POST /api/jobs/:id/anchor: срок ANCHOR_TIMEOUT_MS (ответ ждёт блоков L1). */
+export const postAnchor = (jobId: string) => postJson<AnchorResponse>(`/api/jobs/${encodeURIComponent(jobId)}/anchor`, undefined, ANCHOR_TIMEOUT_MS);
 
 export type OutputPlan = 'none' | 'player' | 'unavailable';
 

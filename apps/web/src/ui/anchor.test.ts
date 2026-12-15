@@ -1,6 +1,7 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mp4Plan, mp4Source, pollAnchor } from './anchor.ts';
+import { ANCHOR_TIMEOUT_MS } from '../api.ts';
+import { mp4Plan, mp4Source, pollAnchor, postAnchor } from './anchor.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.anchorResponse.tx_hash, status } });
@@ -10,6 +11,16 @@ describe('anchor', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('postAnchor: зависший POST — ошибка ровно через ANCHOR_TIMEOUT_MS', async () => {
+    vi.stubGlobal('fetch', () => new Promise<never>(() => {}));
+    let err: Error | undefined;
+    postAnchor('j 1').catch((e: Error) => (err = e));
+    await vi.advanceTimersByTimeAsync(ANCHOR_TIMEOUT_MS - 1);
+    expect(err).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(err?.message).toMatch(/No answer from the coordinator/);
   });
 
   it('mp4Plan', () => {
