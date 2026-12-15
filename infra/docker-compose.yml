@@ -413,6 +413,9 @@ services:
       FNN_W2_P2P: ${FNN_W2_P2P:-}
       FNN_W3_P2P: ${FNN_W3_P2P:-}
       HUB_FEE_PPM: ${HUB_FEE_PPM:-}
+      # Read by packages/fnn/scripts/rebalance.ts when it is run in this container (the threshold and its default).
+      ARTIST_MIN_BALANCE_SHANNONS: ${ARTIST_MIN_BALANCE_SHANNONS:-}
+      PRICE_PER_FRAME_SHANNONS: ${PRICE_PER_FRAME_SHANNONS:-}
       CHANNEL_ARTIST_HUB_SHANNONS: ${CHANNEL_ARTIST_HUB_SHANNONS:-}
       CHANNEL_HUB_WORKER_SHANNONS: ${CHANNEL_HUB_WORKER_SHANNONS:-}
       CHANNEL_READY_TIMEOUT_MS: ${CHANNEL_READY_TIMEOUT_MS:-}
