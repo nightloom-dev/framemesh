@@ -1,107 +1,114 @@
-# Контракт `@framemesh/protocol` v0
+# Contract `@framemesh/protocol` v0
 
-ADR-0005, ADR-0009, ADR-0015. Владелец — naezo; правка экспортов — ADR naezo + approve unwinned. Типы проводов —
-`packages/protocol/src/types.ts`, константы — `src/constants.ts` (они и есть контракт; здесь — сводка).
+ADR-0005, ADR-0009, ADR-0015. Owner: naezo; a change of exports needs an ADR by naezo and the approval of unwinned.
+Wire types are in `packages/protocol/src/types.ts`, constants in `src/constants.ts` (they are the contract; this
+file is a summary).
 
-## Форматы (SPEC §4.7)
+## Formats (SPEC §4.7)
 
-| Что | Формат |
+| What | Format |
 | --- | --- |
-| `key` = `preimage`, `payment_hash`, `nonce`, `node_id`, `tx_hash`, `channel_id` | `Hex`: `0x` + нижний регистр |
-| цены, балансы, комиссии | `Shannons`: целое JSON-число |
+| `key` = `preimage`, `payment_hash`, `nonce`, `node_id`, `tx_hash`, `channel_id` | `Hex`: `0x` + lower case |
+| prices, balances, fees | `Shannons`: an integer JSON number |
 | `job_id` | `[A-Za-z0-9_-]{1,64}` |
-| `k` | индекс кадра в джобе с 0; кадр Blender = `frame_start` сцены + `k` |
-| `aad` | UTF-8 `<job_id>:<k>:<worker_node_id>`, `k` десятичное |
-| `description` инвойса | `<job_id>:<k>` |
-| blob `PUT/GET /api/frames/:job/:k` | `ct‖tag`, `application/octet-stream`, длина = PNG + 16 |
-| попытка кадра | `GET /api/frames/:job/:k?h=<payment_hash>` и `GET /api/jobs/:id/refs/:k?h=<payment_hash>` — blob и refs именно этой попытки (после CB кадр переназначается); без `h` — последняя попытка |
-| токен воркера | WS — поле `token` в `hello`; HTTP — `Authorization: Bearer <token>` |
-| WS | текстовые JSON-кадры, поле `type`; события джоба — ещё `ts` (мс с эпохи) |
-| `assign.price` | необязательное: сумма инвойса кадра (`Shannons`); coordinator шлёт всегда, без поля воркер берёт свою настройку |
-| `frame_ready.render_ms`, `encrypt_ms` | необязательные: замеры воркера, мс (конечные числа ≥ 0) — идут в `FrameMetrics`; нет поля — в записи 0 («нет замера») |
-| `POST /api/jobs` multipart | `blend` (файл), `frames`, `price` и необязательные `width`, `height`, `spp` (умолчания coordinator 384×216, 16 spp) |
-| `NetworkInfo.simulated` | необязательное: `true` — сеть Fiber подменена (локальный стенд); нет поля — настоящий Pudge Testnet |
-| refs | `FrameRefs`: `x, y` — угол тайла в полном кадре; `ref_png`, `tile_png` — PNG в base64 |
-| эталон и тайл | рендерит coordinator тем же образом Blender: эталон — ширина `REF_WIDTH`, `REF_SPP` = 16, денойз OpenImageDenoise **включён** (A-6); тайл `TILE_SIZE²` и кадр воркера — целевой spp, без денойза, adaptive off, тот же seed. Тайл — border-рендер со сдвигом краёв на полпикселя: `border_min_x, border_max_x = (x+0.5)/w, (x+64+0.5)/w`; `border_min_y, border_max_y = (h−y−64+0.5)/h, (h−y+0.5)/h` (Blender отбрасывает дробную часть границы; без сдвига при части `y` тайл выходит 64×65) |
+| `k` | frame index in the job, from 0; the Blender frame is the scene's `frame_start` + `k` |
+| `aad` | UTF-8 `<job_id>:<k>:<worker_node_id>`, `k` in decimal |
+| invoice `description` | `<job_id>:<k>` |
+| blob `PUT/GET /api/frames/:job/:k` | `ct‖tag`, `application/octet-stream`, length = PNG + 16 |
+| frame attempt | `GET /api/frames/:job/:k?h=<payment_hash>` and `GET /api/jobs/:id/refs/:k?h=<payment_hash>`: the blob and refs of exactly this attempt (after a CB the frame is reassigned); without `h`, the last attempt |
+| worker token | WS: field `token` in `hello`; HTTP: `Authorization: Bearer <token>` |
+| WS | text JSON frames with a `type` field; job events also carry `ts` (ms since the epoch) |
+| `assign.price` | optional: the amount of the frame's invoice (`Shannons`); the coordinator always sends it, without the field the worker uses its own setting |
+| `frame_ready.render_ms`, `encrypt_ms` | optional: the worker's measurements, ms (finite numbers ≥ 0); they go to `FrameMetrics`; without the field the record holds 0 ("not measured") |
+| `POST /api/jobs` multipart | `blend` (the file), `frames`, `price` and the optional `width`, `height`, `spp` (coordinator defaults: 384×216, 16 spp) |
+| `NetworkInfo.simulated` | optional: `true` means the Fiber network is simulated (local stand); without the field it is the real Pudge Testnet |
+| refs | `FrameRefs`: `x, y` is the corner of the tile in the full frame; `ref_png`, `tile_png` are PNG in base64 |
+| reference and tile | rendered by the coordinator with the same Blender image: the reference has width `REF_WIDTH`, `REF_SPP` = 16, OpenImageDenoise **on** (A-6); the tile `TILE_SIZE²` and the worker's frame use the target spp, no denoise, adaptive sampling off, the same seed. The tile is a border render with the edges shifted by half a pixel: `border_min_x, border_max_x = (x+0.5)/w, (x+64+0.5)/w`; `border_min_y, border_max_y = (h−y−64+0.5)/h, (h−y+0.5)/h` (Blender drops the fractional part of a border; without the shift the tile comes out 64×65 for some `y`) |
 
-## Функции
+## Functions
 
 ```ts
 encodeAad(job_id: string, k: number, node_id: string): string        // `${job_id}:${k}:${node_id}`
 invoiceDescription(job_id: string, k: number): string                // `${job_id}:${k}`
-bytesToHex(b: Uint8Array): Hex;  hexToBytes(h: Hex): Uint8Array      // hexToBytes бросает на не-hex
+bytesToHex(b: Uint8Array): Hex;  hexToBytes(h: Hex): Uint8Array      // hexToBytes throws on non-hex
 toBase64(b: Uint8Array): string; fromBase64(s: string): Uint8Array
 sha256(b: Uint8Array): Promise<Hex>
 encryptFrame(png: Uint8Array, aad: string, opts?: { key?: Hex; nonce?: Hex })
-  : Promise<{ key: Hex; nonce: Hex; ct: Uint8Array }>                // key 32 байта, nonce 12, ct = ct‖tag
-decryptFrame(ct: Uint8Array, key: Hex, nonce: Hex, aad: string): Promise<Uint8Array | null>  // null — тег не сошёлся
-merkleRoot(payment_hashes: Hex[]): Promise<Hex>   // SPEC §7.2: SHA-256(left‖right) по 32 байтам, нечётный
-                                                  // последний дублируется; 1 лист — он сам; 0 — 0x00…00
-isWorkerMessage(x: unknown): x is WorkerMessage   // проверка формы входящего от воркера
+  : Promise<{ key: Hex; nonce: Hex; ct: Uint8Array }>                // key 32 bytes, nonce 12, ct = ct‖tag
+decryptFrame(ct: Uint8Array, key: Hex, nonce: Hex, aad: string): Promise<Uint8Array | null>  // null: tag mismatch
+merkleRoot(payment_hashes: Hex[]): Promise<Hex>   // SPEC §7.2: SHA-256(left‖right) over 32 bytes, an odd last
+                                                  // leaf is duplicated; 1 leaf is the root; 0 leaves: 0x00…00
+isWorkerMessage(x: unknown): x is WorkerMessage   // shape check of what a worker sends
 decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage>
-                                                  // бросает на битом/неподдерживаемом и при width×height > maxPixels
-                                                  // (проверка IHDR до распаковки); 16 бит → 8 бит
-encodePng(img: RgbaImage): Promise<Uint8Array>    // RGBA 8 бит — тесты, синтетический Replay
-// RgbaImage = { width: number; height: number; data: Uint8ClampedArray }  (RGBA, 4 байта на пиксель)
+                                                  // throws on a broken or unsupported file and when
+                                                  // width×height > maxPixels (IHDR is checked before inflating);
+                                                  // 16 bit → 8 bit
+encodePng(img: RgbaImage): Promise<Uint8Array>    // RGBA 8 bit: tests, the synthetic Replay
+// RgbaImage = { width: number; height: number; data: Uint8ClampedArray }  (RGBA, 4 bytes per pixel)
 verifyFrame(input: VerifyInput): Promise<VerifyResult>
-summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95 (nearest-rank), success rate —
-                                                          // одна реализация для scripts/metrics.ts и /guide
+summarizeMetrics(rows: FrameMetrics[]): MetricsSummary   // SPEC §10.3: p50/p95 (nearest-rank), success rate;
+                                                          // one implementation for scripts/metrics.ts and /guide
 ```
 
-`decodePng` строгий (ADR-0009): первый чанк — `IHDR`, `IHDR` один (методы сжатия и фильтра 0), CRC чанков верный,
-`IDAT` подряд, `IEND` пустой и последний; чанки только `IHDR IDAT IEND` — то, что остаётся от кадра Blender после
-`stripPng` воркера (без APNG, `PLTE`, `tRNS`, `eXIf`, `pHYs`, текста и чанков цвета); прозрачность (альфа меньше
-максимума) не принимается — воркер рендерит непрозрачный кадр. Иначе исключение: кадр воркера — `SSIM_FAIL`,
-такой эталон — исключение.
+`decodePng` is strict (ADR-0009): the first chunk is `IHDR`, there is one `IHDR` (compression and filter methods 0),
+chunk CRCs are correct, `IDAT` chunks are consecutive, `IEND` is empty and last; only the chunks `IHDR IDAT IEND`
+are allowed, which is what remains of a Blender frame after the worker's `stripPng` (no APNG, `PLTE`, `tRNS`,
+`eXIf`, `pHYs`, text or colour chunks); transparency (alpha below the maximum) is not accepted: the worker renders
+an opaque frame. Anything else throws: for a worker's frame that means `SSIM_FAIL`, for a reference it is an
+exception.
 
 ## `verifyFrame` (SPEC §4.5, §5.1)
 
-Порядок, первый провал — вердикт, дальше не считаем (поля — `null`):
+The order; the first failure is the verdict and nothing further is computed (the fields are `null`):
 1. `sha256(preimage) ≠ payment_hash` → `HASH_MISMATCH` (A-1).
 2. `decryptFrame(ct, preimage, nonce, aad)` = `null` → `GCM_AUTH_FAIL`.
-3. PNG → серый (BT.601 luma); кадр, уменьшенный усреднением по площади до размера эталона, против эталона —
-   SSIM `< ssim_min` → `SSIM_FAIL`. Кадр не декодируется → `SSIM_FAIL`, `ssim: 0`.
-4. Кроп `TILE_SIZE²` в `(x, y)` против тайла: SSIM (`tile_score`) `< tile_ssim_min` или
-   `laplace_ratio` = Var(Laplacian кропа) / Var(Laplacian тайла) `< laplace_ratio_min` → `TILE_FAIL`.
-5. Иначе `PASS`; `png` — расшифрованный кадр (при любом вердикте после шага 2).
+3. PNG → grey (BT.601 luma); the frame, downscaled by area averaging to the size of the reference, against the
+   reference: SSIM `< ssim_min` → `SSIM_FAIL`. A frame that cannot be decoded → `SSIM_FAIL`, `ssim: 0`.
+4. The `TILE_SIZE²` crop at `(x, y)` against the tile: SSIM (`tile_score`) `< tile_ssim_min` or
+   `laplace_ratio` = Var(Laplacian of the crop) / Var(Laplacian of the tile) `< laplace_ratio_min` → `TILE_FAIL`.
+5. Otherwise `PASS`; `png` is the decrypted frame (with any verdict after step 2).
 
-`thresholds` по умолчанию — `DEFAULT_THRESHOLDS`; браузер берёт их же. `verify_ms` — время шагов 1–4.
+`thresholds` default to `DEFAULT_THRESHOLDS`; the browser uses the same. `verify_ms` is the time of steps 1–4.
 
-Кто виноват — тем и ответ (кадр присылает недоверенный воркер, эталон — сторона художника):
-- Всё, что контролирует воркер или платёж (`ct`, `nonce`, `aad`, `preimage`, `payment_hash`, сам кадр), даёт
-  **вердикт, не исключение**: не-hex `preimage`/`payment_hash` → `HASH_MISMATCH`; кадр не PNG, больше
-  `MAX_FRAME_PIXELS` (1920×1080; `CUSTOM_MAX_RES` coordinator-а не выше) или меньше эталона → `SSIM_FAIL`,
-  `ssim: 0`; тайл `(x, y)` выходит за кадр → `TILE_FAIL`.
-- Негодный эталон — баг coordinator-а, воркер не виноват: `ref_png`/`tile_png` не декодируются, тайл не
-  `TILE_SIZE²`, ширина эталона не `REF_WIDTH`, `x`/`y` не целые ≥ 0 → `verifyFrame` **бросает** `Error`.
-  Coordinator при этом не включает CB (кадр в очередь, ошибка в лог), браузер показывает «cannot verify».
-- Порядок: хэш → GCM → декодирование кадра → проверка эталона → SSIM → тайл. Эталон проверяется после
-  декодирования кадра: кадр, который не декодируется или больше лимита, — `SSIM_FAIL` при любом эталоне.
-- Coordinator ловит свой баг раньше: проверяет `ref_png`/`tile_png`/`(x, y)` и пропорцию эталона при генерации
-  refs, а при старте — что `CUSTOM_MAX_RES` не больше `MAX_FRAME_PIXELS`.
+Who is at fault decides the answer (the frame comes from an untrusted worker, the reference from the artist's side):
+- Everything the worker or the payment controls (`ct`, `nonce`, `aad`, `preimage`, `payment_hash`, the frame
+  itself) gives a **verdict, not an exception**: a non-hex `preimage`/`payment_hash` → `HASH_MISMATCH`; a frame
+  that is not a PNG, is larger than `MAX_FRAME_PIXELS` (1920×1080; the coordinator's `CUSTOM_MAX_RES` is not
+  above it) or is smaller than the reference → `SSIM_FAIL`, `ssim: 0`; a tile `(x, y)` outside the frame →
+  `TILE_FAIL`.
+- An unusable reference is a coordinator bug, the worker is not at fault: `ref_png`/`tile_png` cannot be decoded,
+  the tile is not `TILE_SIZE²`, the reference width is not `REF_WIDTH`, `x`/`y` are not integers ≥ 0 →
+  `verifyFrame` **throws** an `Error`. The coordinator does not trip the CB in that case (the frame goes back to
+  the queue, the error goes to the log), the browser shows "cannot verify".
+- The order: hash → GCM → decoding the frame → checking the reference → SSIM → tile. The reference is checked after
+  the frame is decoded: a frame that cannot be decoded or is over the limit is `SSIM_FAIL` with any reference.
+- The coordinator catches its own bug earlier: it checks `ref_png`/`tile_png`/`(x, y)` and the aspect ratio of the
+  reference when it generates refs, and at start-up that `CUSTOM_MAX_RES` is not above `MAX_FRAME_PIXELS`.
 
-## Константы (ADR-0015)
+## Constants (ADR-0015)
 
-Одно место правды; модули импортируют, а не повторяют литерал.
+One source of truth; modules import the constant instead of repeating the literal.
 
-| Экспорт | Значение |
+| Export | Value |
 | --- | --- |
 | `WORKER_IDS` | `['w1', 'w2', 'w3']` |
 | `ROGUE_MODES` | `['wrong_key', 'garbage', 'upscale']` |
-| `JOB_ID_RE` | `/^[A-Za-z0-9_-]{1,64}$/` — id джоба и имя записи Replay |
-| `MAX_BLEND_BYTES` | `25 * 1024 * 1024` — предел размера загружаемого `.blend` |
-| `MAX_FRAME_SIDE` | `8192` — предел стороны кадра в `decodePng` (вместе с `MAX_FRAME_PIXELS`) |
-| `type ReplayIndex` | `{ default: string; outputs?: Record<string, ('mp4' \| 'zip')[]> }` — файл `/replay/index.json` |
+| `JOB_ID_RE` | `/^[A-Za-z0-9_-]{1,64}$/`: a job id and the name of a Replay recording |
+| `MAX_BLEND_BYTES` | `25 * 1024 * 1024`: the size limit of an uploaded `.blend` |
+| `MAX_FRAME_SIDE` | `8192`: the limit of a frame side in `decodePng` (together with `MAX_FRAME_PIXELS`) |
+| `type ReplayIndex` | `{ default: string; outputs?: Record<string, ('mp4' \| 'zip')[]> }`: the file `/replay/index.json` |
 
-## Запись Replay
+## Replay recording
 
-`replays/<run>/` (и `apps/web/public/replay/<run>/`): `manifest.json` (`ReplayManifest`), `events.jsonl`,
-`metrics.jsonl`, `blobs/<payment_hash>.bin`, `refs/<payment_hash>.json`; необязательные `output.mp4` и
-`output.zip` — результат джоба, web показывает их, если они есть. `/replay/index.json` =
-`{"default": "<run>", "outputs"?: {"<run>": ["mp4", "zip"]}}` — запись по умолчанию и файлы результата записей;
-пишет `npm run export-replay`. Web берёт наличие файлов из `outputs` и запросами его не проверяет (ADR-0009 п. 7).
+`replays/<run>/` (and `apps/web/public/replay/<run>/`): `manifest.json` (`ReplayManifest`), `events.jsonl`,
+`metrics.jsonl`, `blobs/<payment_hash>.bin`, `refs/<payment_hash>.json`; the optional `output.mp4` and
+`output.zip` are the job's result, the web shows them when they exist. `/replay/index.json` =
+`{"default": "<run>", "outputs"?: {"<run>": ["mp4", "zip"]}}`: the default recording and the result files of the
+recordings; written by `npm run export-replay`. The web takes the presence of the files from `outputs` and does
+not probe them with requests (ADR-0009, item 7).
 
-## Фикстуры
+## Fixtures
 
-`import { fixtures } from '@framemesh/protocol/fixtures'` — по объекту на каждый тип §6.1–6.3 (и `JobEvent`
-каждого `type`), все с `satisfies`. Моки web, тесты coordinator и e2e берут их отсюда, а не пишут свои.
+`import { fixtures } from '@framemesh/protocol/fixtures'`: one object per type of §6.1–6.3 (and a `JobEvent` of
+every `type`), all with `satisfies`. The web mocks, the coordinator tests and e2e take them from here instead of
+writing their own.
