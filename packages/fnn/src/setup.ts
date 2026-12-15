@@ -1,6 +1,7 @@
 import { WORKER_IDS } from '@framemesh/protocol';
 import type { Hex, NetworkInfo, NodeRole, Shannons } from '@framemesh/protocol';
 import { CHANNEL_MIN_FUNDING_SHANNONS, isChannelReady } from './client.ts';
+import { safeNodeText } from './errors.ts';
 import { peerIdOf } from './peerid.ts';
 import type { Channel, Fnn } from './types.ts';
 
@@ -39,7 +40,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function dialAddress(hostPort: string, nodeId: Hex, who: string): string {
   const m = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(hostPort);
-  if (!m) throw new SetupError(`p2p address of ${who} must be <ipv4>:<port>, got "${hostPort}"`);
+  if (!m) throw new SetupError(`p2p address of ${who} must be <ipv4>:<port>`); // the value is not echoed: it is a node's address
   return `/ip4/${m[1]}/tcp/${m[2]}/p2p/${peerIdOf(nodeId)}`;
 }
 
@@ -91,7 +92,7 @@ export async function setupChannels(cfg: SetupConfig): Promise<NetworkInfo> {
     try {
       if (!(await opener.list_peers()).some((x) => x.node_id === id[p.to])) await opener.connect_peer({ address });
     } catch (e) {
-      throw new SetupError(`cannot connect ${pairName(p)}: ${e instanceof Error ? e.message : String(e)}`);
+      throw new SetupError(`cannot connect ${pairName(p)}: ${safeNodeText(e)}`);
     }
   }
   // `connect_peer` returns when the dial is queued, and a channel opened before the peer's Init arrives fails:
@@ -151,7 +152,7 @@ export async function setupChannels(cfg: SetupConfig): Promise<NetworkInfo> {
           await opener.open_channel(req);
         }
       } catch (e) {
-        throw new SetupError(`cannot open ${name}: ${e instanceof Error ? e.message : String(e)}`);
+        throw new SetupError(`cannot open ${name}: ${safeNodeText(e)}`);
       }
     }
     // Wait for ready on both sides (the opener's ChannelReady means the funding transaction is confirmed: the change is back).

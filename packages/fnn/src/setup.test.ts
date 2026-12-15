@@ -145,7 +145,7 @@ describe('setupChannels', () => {
 
   it('a bad dial address is a configuration error before anything is opened', async () => {
     const { cfg, openCount } = stand();
-    await expect(setupChannels({ ...cfg, dial: { ...DIAL, w2: 'hub-w2:8228' } })).rejects.toThrow(/p2p address of w2/);
+    await expect(setupChannels({ ...cfg, dial: { ...DIAL, w2: 'hub-w2:8228' } })).rejects.toThrow(/^p2p address of w2 must be <ipv4>:<port>$/); // the value is not echoed
     expect(openCount()).toBe(0);
   });
 
