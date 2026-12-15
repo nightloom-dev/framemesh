@@ -10,6 +10,7 @@ import { fixtures } from '@framemesh/protocol/fixtures';
 import type { FrameMetrics, FrameRefs, Hex, JobEvent, ReplayManifest, Verdict, WorkerId } from '@framemesh/protocol';
 import { createFrameBlobs } from './blobs.ts';
 import type { Payments } from './core.ts';
+import { createOutput } from './output.ts';
 import { createReplayRecorder, QUIET_MS } from './replay.ts';
 import type { ReplayFs } from './replay.ts';
 import { createApiServer } from './server.ts';
@@ -20,6 +21,8 @@ const TOKENS = { w1: TOKEN, w2: 'w2-token-bbbbbbbbbbbb', w3: 'w3-token-ccccccccc
 const PREIMAGE = `0x${'22'.repeat(32)}` as Hex;
 const NONCE = `0x${'33'.repeat(12)}` as Hex;
 const refsOf = (k: number): FrameRefs => ({ k, x: 64, y: 8, ref_png: toBase64(new Uint8Array([1, 2, 3, k])), tile_png: toBase64(new Uint8Array([4, 5, 6, k])) });
+/** signature + IEND: the smallest bytes output.ts keeps as a frame */
+const MINI_PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
 const SECRET_BLOB = (k: number) => new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0x10 + k]);
 
 const cleanup: (() => unknown)[] = [];
@@ -27,7 +30,7 @@ afterEach(async () => {
   for (const f of cleanup.splice(0).reverse()) await f();
 });
 
-async function boot(opts: { replay?: boolean; fs?: ReplayFs; holdPay?: Promise<void>; graceMs?: number; closeMs?: number; verdicts?: Verdict[] } = {}) {
+async function boot(opts: { output?: boolean; replay?: boolean; fs?: ReplayFs; holdPay?: Promise<void>; graceMs?: number; closeMs?: number; verdicts?: Verdict[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'replay-test-'));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const logs: string[] = [];
@@ -40,12 +43,14 @@ async function boot(opts: { replay?: boolean; fs?: ReplayFs; holdPay?: Promise<v
       return { ok: true, preimage: PREIMAGE, fee: 5, payment_ms: 7 };
     },
     async verify() {
-      return { verdict: opts.verdicts?.shift() ?? ('PASS' as Verdict), ssim: 1, tile_score: 1, laplace_ratio: 1, verify_ms: 3 };
+      return { verdict: opts.verdicts?.shift() ?? ('PASS' as Verdict), ssim: 1, tile_score: 1, laplace_ratio: 1, verify_ms: 3, ...(opts.output ? { png: MINI_PNG } : {}) };
     },
   };
   const network = fixtures.networkInfo;
   const recorder = createReplayRecorder({ dir, network, log: (m) => logs.push(m), fs: opts.fs, graceMs: opts.graceMs ?? 20, closeMs: opts.closeMs, clock: { now: () => 1_765_000_000_000 } });
+  const output = opts.output ? createOutput({ job: (id) => api.coordinator.info(id) }) : undefined;
   const api = createApiServer({
+    output,
     payments,
     references: { prepare: async () => {} },
     refs: { get: async (_j, k) => refsOf(k) },
@@ -96,6 +101,19 @@ const lines = (path: string) => readFileSync(path, 'utf8').split('\n').filter(Bo
 const allFiles = (root: string): string[] => readdirSync(root, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allFiles(join(root, e.name)) : [join(root, e.name)]));
 
 describe('Replay recording of a job', () => {
+  it('a done job: the record folder gets output.zip with the bytes the route serves; no ffmpeg, no output.mp4', async () => {
+    const h = await boot({ output: true });
+    const job = await h.submit(2);
+    const w = await h.connect();
+    for (let n = 0; n < 2; n++) await h.frame(w, job, await w.assign());
+    await h.done(job);
+    await vi.waitFor(() => expect(h.recorder.open).toBe(0));
+    const served = Buffer.from(await (await fetch(`${h.base}/api/jobs/${job}/output.zip`)).arrayBuffer());
+    expect(served.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4]))).toBe(true);
+    expect(readFileSync(join(h.dir, job, 'output.zip')).equals(served)).toBe(true);
+    expect(existsSync(join(h.dir, job, 'output.mp4'))).toBe(false);
+  });
+
   it('metrics rows carry the worker timings of frame_ready; a worker that sends none gives 0', async () => {
     const h = await boot();
     const job = await h.submit(2);
@@ -610,5 +628,88 @@ describe('recorder durability', () => {
     expect(() => rec.event('jobA', null as unknown as JobEvent)).not.toThrow();
     expect(() => rec.paid('jobA', 0, HASH, undefined, null as unknown as Promise<FrameRefs>)).not.toThrow();
     expect(logs.length).toBeGreaterThan(0);
+  });
+});
+
+describe('outputs in the record folder', () => {
+  afterEach(() => vi.useRealTimers());
+  const ZIP = new Uint8Array([80, 75, 3, 4, 9]);
+  const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+  const ended = (rec: ReturnType<typeof createReplayRecorder>) => rec.event('jobA', ev('job_state', { status: 'done' }));
+
+  it('a late zip and mp4 land whole in the record folder with the served bytes, after the quiet period has passed', async () => {
+    vi.useFakeTimers();
+    const d = memDisk();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, graceMs: 1000 });
+    rec.start(spec);
+    ended(rec);
+    let late!: (b: Uint8Array) => void;
+    rec.output('jobA', 'zip', Promise.resolve(ZIP));
+    rec.output('jobA', 'mp4', new Promise((r) => (late = r)));
+    await vi.advanceTimersByTimeAsync(5000); // the quiet period is over, the mp4 is still being built
+    expect(rec.open).toBe(1);
+    late(MP4);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(d.files.get('/r/jobA/output.zip')).toBe(String(ZIP));
+    expect(d.files.get('/r/jobA/output.mp4')).toBe(String(MP4));
+    expect(d.ops.indexOf('write /r/jobA/output.mp4.tmp')).toBeLessThan(d.ops.indexOf('rename /r/jobA/output.mp4.tmp /r/jobA/output.mp4'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(rec.open).toBe(0);
+  });
+
+  it('no record, no output (undefined or empty) and a stopped record: nothing is written, nothing thrown', async () => {
+    const d = memDisk();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs });
+    expect(() => rec.output('nope', 'zip', Promise.resolve(ZIP))).not.toThrow();
+    rec.start(spec);
+    rec.output('jobA', 'zip', Promise.resolve(undefined));
+    rec.output('jobA', 'mp4', Promise.resolve(new Uint8Array()));
+    rec.output('jobA', 'mp4', Promise.reject(new Error('x')));
+    await rec.close();
+    expect([...d.files.keys()].filter((f) => f.includes('output.'))).toEqual([]);
+    const d2 = memDisk((op, p) => {
+      if (op === 'append' && p.endsWith('events.jsonl')) throw Object.assign(new Error('x'), { code: 'EIO' });
+    });
+    const rec2 = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d2.fs });
+    rec2.start(spec);
+    rec2.event('jobA', ev('job_state', { status: 'running' }));
+    rec2.output('jobA', 'zip', Promise.resolve(ZIP));
+    await rec2.close();
+    expect(d2.files.has('/r/jobA/output.zip')).toBe(false);
+  });
+
+  it('an output over the limit is skipped with one log line and the other files stay as they are', async () => {
+    const logs: string[] = [];
+    const d = memDisk();
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, log: (m) => logs.push(m), jobMaxBytes: 10 });
+    rec.start(spec);
+    await flush();
+    const before = new Map(d.files);
+    rec.output('jobA', 'zip', Promise.resolve(new Uint8Array(11)));
+    rec.output('jobA', 'mp4', Promise.resolve(new Uint8Array(10)));
+    await rec.close();
+    expect(logs.filter((l) => l.includes('output.zip'))).toHaveLength(1);
+    expect(d.files.has('/r/jobA/output.zip')).toBe(false);
+    expect(d.files.get('/r/jobA/output.mp4')).toBe(String(new Uint8Array(10)));
+    for (const [f, c] of before) expect(d.files.get(f)).toBe(c);
+    expect(d.files.has('/r/jobA/damaged.json')).toBe(false);
+  });
+
+  it('a write that throws is logged, its temporary file removed, and the record goes on', async () => {
+    const logs: string[] = [];
+    const d = memDisk((op, p) => {
+      if (op === 'write' && p.endsWith('output.zip.tmp')) throw Object.assign(new Error('x'), { code: 'ENOSPC' });
+    });
+    const rec = createReplayRecorder({ dir: '/r', network: fixtures.networkInfo, fs: d.fs, log: (m) => logs.push(m) });
+    rec.start(spec);
+    rec.output('jobA', 'zip', Promise.resolve(ZIP));
+    rec.event('jobA', ev('job_state', { status: 'done' }));
+    rec.output('jobA', 'mp4', Promise.resolve(MP4));
+    await rec.close();
+    expect(logs.filter((l) => l.includes('output.zip'))).toEqual(['replay output.zip of job jobA not written: ENOSPC']);
+    expect(d.ops).toContain('remove /r/jobA/output.zip.tmp');
+    expect(d.files.get('/r/jobA/output.mp4')).toBe(String(MP4));
+    expect(d.files.get('/r/jobA/events.jsonl')).toContain('"done"');
+    expect(d.files.has('/r/jobA/damaged.json')).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createFnn } from '@framemesh/fnn';
+import { createFnn, rebalance } from '@framemesh/fnn';
 import type { Fnn } from '@framemesh/fnn';
 import type { NodeRole } from '@framemesh/protocol';
 import { createFrameBlobs } from './blobs.ts';
@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { createAnchorQueue } from './l1/anchor-queue.ts';
 import { lockState } from './l1/state-file.ts';
 import { tmpdir } from 'node:os';
+import { createRebalanceTimer } from './rebalance-timer.ts';
 import { createApiServer } from './server.ts';
 
 const isDirectory = (p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -135,10 +136,17 @@ async function startLocked(env: Record<string, string | undefined>, log: (line: 
     const address = await server.listen(cfg.port, cfg.host);
     log(`coordinator listening on ${address.address}:${address.port}`);
     anchors?.resume();
+    const timer = createRebalanceTimer({
+      intervalMs: cfg.rebalanceIntervalMs,
+      busy: () => server.coordinator.hasActiveJob(),
+      run: () => rebalance({ nodes, minBalance: cfg.artistMinBalance, hubFeePpm: cfg.hubFeePpm }),
+      log: (m) => log(m),
+    });
     return {
       address,
       async stop() {
         try {
+          await timer.stop(); // waits for a running pass
           await server.close();
           agent.close();
           await replay?.close();

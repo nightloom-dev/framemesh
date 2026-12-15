@@ -59,6 +59,36 @@ export function borderSize(b: RenderBorder, res: { width: number; height: number
   return { width: Math.round((b.max_x - b.min_x) * res.width), height: Math.round((b.max_y - b.min_y) * res.height) };
 }
 
+/** Python run inside Blender (see buildBlenderArgs): removes drivers of non-scene datablocks that read a scene property. */
+export const SCENE_DRIVERS_PY = [
+  'def X(o,t):',
+  ' try:',
+  '  r=o.path_resolve(t.data_path,False)',
+  '  return isinstance(r.data.id_data,bpy.types.Scene) and r.path_from_id() not in ("frame_current","frame_float")',
+  ' except Exception:',
+  '  return False',
+  'def Z(i):',
+  ' d=getattr(i,"animation_data",None)',
+  ' for f in list(d.drivers) if d else []:',
+  '  for v in f.driver.variables:',
+  '   for t in v.targets:',
+  '    o=t.id if v.type=="SINGLE_PROP" else (bpy.context.view_layer if "LAYER" in t.context_property else s) if v.type=="CONTEXT_PROP" else None',
+  '    if o is not None and X(o,t):',
+  '     d.drivers.remove(f)',
+  '     break',
+  '   else:',
+  '    continue',
+  '   break',
+  'for k in bpy.data.bl_rna.properties:',
+  ' if k.type=="COLLECTION":',
+  '  for q in getattr(bpy.data,k.identifier):',
+  '   for i in (q,getattr(q,"node_tree",None)):',
+  '    try:',
+  '     Z(i)',
+  '    except Exception:',
+  '     pass',
+].join('\n');
+
 /** The Blender command line (SPEC 8.1). Settings go before `-f`: arguments apply in order. Pure; no shell. */
 export function buildBlenderArgs(a: BlenderArgsInput): string[] {
   checkNumbers(a);
@@ -73,6 +103,11 @@ export function buildBlenderArgs(a: BlenderArgsInput): string[] {
     // Actions: the scene's own, every NLA strip's (meta strips nest, hence W), all slots (layered actions: strips -> channelbags).
     "d=s.animation_data;p=lambda x:not x.data_path.startswith(('view_settings.','display_settings.'))",
     "[d.drivers.remove(x) for x in list(d.drivers)] if d else 0",
+    // Drivers on every other datablock (worlds, materials, objects, shape keys, nested node trees...) go when a variable's path
+    // leads to a property of a scene (SINGLE_PROP resolved from its ID; CONTEXT_PROP from the active scene or view layer), whatever
+    // the text of the path says. Exempt: the scene's own frame_current / frame_float (equal in the frame, the reference and the
+    // tile). A path that does not resolve is left alone: it is invalid in Blender too.
+    `exec(${JSON.stringify(SCENE_DRIVERS_PY)})`,
     "W=lambda n:[n.action]+[a for u in n.strips for a in W(u)]",
     "A=([d.action]+[a for k in d.nla_tracks for u in k.strips for a in W(u)]) if d else []",
     "[[g.fcurves.remove(x) for x in list(g.fcurves) if p(x)] for a in A if a for l in a.layers for t in l.strips for g in t.channelbags]",

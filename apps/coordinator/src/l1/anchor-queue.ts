@@ -58,6 +58,7 @@ export function createAnchorQueue(o: AnchorQueueOptions): AnchorQueue {
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
       if (state.creating) {
         if ((await watchTx(o.l1, state.creating, o)) === 'committed') {
+          log('reputation cell created');
           state.creating = undefined;
           save();
         } else {
@@ -158,8 +159,11 @@ export function createAnchorQueue(o: AnchorQueueOptions): AnchorQueue {
           continue;
         }
       }
+      log(`anchor sent: job ${job.job_id}, transaction ${hash}`);
+      const sentAt = o.now();
       onSent(hash);
       if ((await watchTx(o.l1, hash, o)) === 'committed') {
+        log(`anchor confirmed: job ${job.job_id}, transaction ${hash}, ${o.now() - sentAt} ms`);
         entry.status = 'committed';
         save();
         return;

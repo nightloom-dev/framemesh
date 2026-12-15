@@ -110,6 +110,8 @@ export interface ApiOptions {
     /** the worker's own timings from its frame_ready (ms; 0 = not reported) */
     measured?(job_id: string, k: number, worker: WorkerId, render_ms: number, encrypt_ms: number): void;
     paid(job_id: string, k: number, payment_hash: Hex, blob: Uint8Array | undefined, refs: Promise<FrameRefs>): void;
+    /** output.zip / output.mp4 of an ended job for the record folder (see the recorder) */
+    output?(job_id: string, kind: 'zip' | 'mp4', bytes: Promise<Uint8Array | undefined>): void;
   };
 }
 
@@ -648,6 +650,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
         live.delete(job_id);
         o.uploads?.remove(job_id); // the scene is only needed while the job runs
         o.jobEnded?.(job_id);
+        if (o.output) for (const kind of ['zip', 'mp4'] as const) o.replay?.output?.(job_id, kind, o.output.bytes(job_id, kind));
         const t = setTimeout(() => {
           forgetTimers.delete(t);
           for (const [hash, p] of paidRefs) {

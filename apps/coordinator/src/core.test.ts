@@ -189,6 +189,33 @@ describe('queue', () => {
   });
 });
 
+describe('hasActiveJob', () => {
+  it('is true until every job is in a final status', () => {
+    const { c } = rig();
+    expect(c.hasActiveJob()).toBe(false);
+    c.submit(spec('a', 3));
+    expect(c.hasActiveJob()).toBe(true);
+    c.cancel('a');
+    expect(c.hasActiveJob()).toBe(false);
+  });
+
+  it('is true for a paused job, and for a cancelled job until its frames in payment are verified', async () => {
+    const { c, up } = rig();
+    c.submit(spec('a', 9));
+    c.pause('a');
+    expect(c.hasActiveJob()).toBe(true);
+    c.resume('a');
+    W.forEach(up);
+    await vi.advanceTimersByTimeAsync(25); // three frames in payment
+    c.cancel('a');
+    expect(c.settling('a')).toBe(true);
+    expect(c.hasActiveJob()).toBe(true);
+    await settle();
+    expect(c.info('a')).toMatchObject({ status: 'cancelled', verified: 3 });
+    expect(c.hasActiveJob()).toBe(false);
+  });
+});
+
 describe('pause, resume, cancel', () => {
   it('pause stops new frames, in-flight frames finish, resume continues', async () => {
     const { c, up } = rig();

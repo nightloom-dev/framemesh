@@ -1,8 +1,9 @@
 // Builds the topology of SPEC §3.3 on the five running nodes and writes the network description (docs/modules/infra.md).
 // Run from the repository root: `node packages/fnn/scripts/setup-channels.ts` (scripts/ is closed to the worker branch).
-// Idempotent: run it again and it opens nothing. Exit code 1 and one line on stderr on any failure.
+// Idempotent: run it again and it opens nothing. Exit code 1 and one line on stderr on any failure;
+// every line is printed with hashes, ids and addresses masked (our own messages name a ready channel by its id).
 import { renameSync, writeFileSync } from 'node:fs';
-import { createFnn, parseSetupEnv, setupChannels } from '../src/index.ts';
+import { SetupError, createFnn, maskNodeText, parseSetupEnv, safeNodeText, setupChannels } from '../src/index.ts';
 import type { NodeRole } from '@framemesh/protocol';
 
 async function main(): Promise<void> {
@@ -16,6 +17,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  console.error(`setup-channels: ${e instanceof Error ? e.message : String(e)}`);
+  console.error(`setup-channels: ${e instanceof SetupError ? maskNodeText(e.message) : safeNodeText(e)}`);
   process.exit(1);
 });

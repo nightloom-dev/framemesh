@@ -106,5 +106,18 @@ export function paidPreimage(p: Payment): Hex {
 export const isChannelReady = (c: Pick<Channel, 'state'>): boolean =>
   c.state.replace(/_/g, '').toLowerCase() === 'channelready';
 
+/** A hop's `max_fee_rate` floor: the node's default 5 per mille refuses a 5 % hop (docs/modules/fnn-live.md). */
+export const MIN_FEE_RATE_PER_MILLE = 50;
+
+/**
+ * The two fee limits of `send_payment`. The node pays at most min(max_fee_amount, ceil(amount × rate / 1000)); the rate is
+ * the smallest per-mille that never lowers `maxFee` (at least 50), so `maxFee` is the only limit that binds.
+ * Hub fee is 5 % (SPEC 2.3). The coordinator's payment agent and `rebalance` both use this one.
+ */
+export const feeLimits = (amount: number, maxFee: number) => ({
+  max_fee_amount: maxFee,
+  max_fee_rate: Math.max(MIN_FEE_RATE_PER_MILLE, Math.ceil((maxFee * 1000) / amount)),
+});
+
 /** Smallest `open_channel` funding of a live v0.10.1 node, also its reserve and its auto-accept threshold: 100 CKB (live/open_channel.json, docs/modules/fnn.md). */
 export const CHANNEL_MIN_FUNDING_SHANNONS = 10_000_000_000;
