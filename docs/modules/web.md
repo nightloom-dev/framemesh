@@ -15,7 +15,7 @@ verification in the browser. No router and no state manager (ADR-0007).
 - `src/session.tsx` — `JobSessionProvider` (mounted in `App.tsx` only around the studio; `/guide` has no session and no `/api/network`) and `useJobSession()`:
   `{ mode: 'live'|'replay'; view: JobView; source: JobSource|null; network: NetworkInfo|null; jobId: string|null;
   run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; outputs: readonly string[]; selectedK: number|null; error: string|null; networkDown: boolean; jobNotFound: boolean; startLive(jobId); resetJob(); startReplay(); select(k|null) }`.
-  Live: `network` comes from `GET /api/network` on mount (failure -> `networkDown`, retry with growing interval 5, 10, 20, 30 s (request timeout 8 s); the "● Live · offline" badge is shown, scenes, upload and attacks are disabled); `GET /api/jobs/:id` -> 404 (`isNotFound`; the coordinator forgot the job) — `watchLive` (source/live.ts: WS subscription + JobInfo) closes the subscription (the WS does not reconnect), the session sets `jobNotFound` and `error` = `jobNotFoundMessage`; scenes stay available, the "Start a new job" button (`resetJob`, removes `?job=`) and a new `startLive` clear the error; `isNotFound` is in api.ts; a drop, a timeout and a 5xx are not 404, the behaviour is unchanged; `startLive` subscribes to `/ws/jobs/:id` and writes `?job=`
+  Live: `network` comes from `GET /api/network` on mount (failure -> `networkDown`, retry with growing interval 5, 10, 20, 30 s (request timeout 8 s); the "● Live · offline" badge is shown, scenes, upload and attacks are disabled); `GET /api/jobs/:id` -> 404 (`isNotFound`; the coordinator forgot the job) — `watchLive` (source/live.ts: WS subscription + JobInfo) closes the subscription (the WS does not reconnect), the session sets `jobNotFound` and `error` = `jobNotFoundMessage`; scenes stay available, the "Start a new job" button (`resetJob`, removes `?job=`) and a new `startLive` clear the error; `isNotFound` is in api.ts; a connection drop, a timeout and a 5xx are not 404 and keep the previous behaviour; `startLive` subscribes to `/ws/jobs/:id` and writes `?job=`
   (after a reload the subscription is restored). Replay (`?mode=replay`): run = `?run=` or `default` from
   `/replay/index.json`; no recording -> `error`, no crash; `?speed=` (0.1…100, default 1, garbage -> 1) is the Replay speed multiplier; `startReplay` plays again. `run` is the Replay recording name; `totalFrames`/`price` are `manifest.frames/price` (Replay) or `JobInfo.frames/price`
   (Live, `GET /api/jobs/:id`), `null` until known. `anchor` comes from the same `JobInfo` (restored after a reload); in Replay `manifest.json` is read once: counters and network both come from it; `outputs` are the recording's result files (`mp4`, `zip`) from `/replay/index.json` (`outputs[<run>]`), there are no requests to `output.*`. The only place that creates `WebSocket` and source requests. A change of source resets `view`, `selectedK`, `error`.
@@ -24,7 +24,7 @@ verification in the browser. No router and no state manager (ADR-0007).
   `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` from protocol), `explorerTxUrl` (https only, tx hex). A direct `fetch` outside api.ts, session.tsx, source/, verify/, guide/ is not allowed.
 - `src/format.ts` — `formatCkb`, `formatPaid(price, fee)`, `formatMs`, `formatMetric`, `shortHex`, `workerLabel` (W1…W3); formatting only from here.
 - `src/source/types.ts` — `checkHash`: the event's `payment_hash` is checked against `/^0x[0-9a-f]{64}$/` before a URL is built (Live and Replay); otherwise the error is `bad payment_hash` (Studio: "cannot verify: bad payment_hash") and no request is sent.
-- `src/session-logic.ts` — pure functions: `parseSessionQuery` (`?job=` not matching `JOB_ID_RE` -> no job selected, `badJob` + error text; `live.ts` encodes the id in paths), `badIdMessage` (text for bad `?run=` and `?job=`), `resolveRun` (the recording name from `?run=` and `default` is checked against `JOB_ID_RE` from protocol, else `null` — "no recording"), `replayBase`, `withJob`.
+- `src/session-logic.ts` — pure functions: `parseSessionQuery` (`?job=` not matching `JOB_ID_RE` -> no job selected, `badJob` + error text; `live.ts` encodes the id in paths), `badIdMessage` (text for bad `?run=` and `?job=`), `resolveRun` (the recording name from `?run=` and `default` is checked against `JOB_ID_RE` from protocol, else `null` — "no recording"), `metaFor`, `networkRetryMs`, `jobNotFoundMessage`, `replayBase`, `withJob`.
 - `src/source/` — `JobSource`, `createLiveSource`, `createReplaySource` (also `manifest()`, `outputs()`), `fetchReplayIndex`
   (`/replay/index.json` → `ReplayIndexResult`: `{index}` with `ReplayIndex` from protocol, `{error}` or `null`; the session makes one request per load, `/guide` makes its own), `eventLines`.
   `src/state/job.ts` — `jobReducer`, `JobView`.
@@ -33,7 +33,7 @@ verification in the browser. No router and no state manager (ADR-0007).
   `useFrameCheck(payment_hash)` → `FrameCheck {blob, refs, result, error}`, `useCheckVersion()`; the `checkStore` cache
   by `payment_hash` lives across replays. Pure functions for cells, progress and the payment log are in `verify/logic.ts`.
 - `src/guide/` — the `/guide` page (including the `addon-steps` block: add-on steps with `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
-- Areas (`src/ui/<Name>.tsx` + `<name>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
+- Areas (`src/ui/<Name>.tsx` + `<testid>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
   `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `inspector`, `rogue`), requests only through `api.ts`:
 
 | Component | data-testid | Note |
@@ -48,7 +48,7 @@ verification in the browser. No router and no state manager (ADR-0007).
 | JobOutput | job-output | final: video/ZIP/anchor |
 | CbBanner | cb-banner | above the `.studio` grid |
 
-## Image
+## Docker image
 
 `apps/web/Dockerfile` (context is the repo root): a Node 22 stage runs `npm run build -w @framemesh/web` (`dist` holds the Studio,
 the Replay recording from `public/replay`, `framemesh_addon.py` from `addon/`), a `caddy:2-alpine` stage serves `dist` on :80

@@ -38,7 +38,7 @@ single outliers); re-measure on the stand. 640×360 at 64 spp takes 17–80 s: a
 - Architectural Loft: a brick wall (Brick), a wooden floor (Wave), a sofa, a table, lamps; the camera moves
   along the wall, the "window" (area light) slides and changes the shadows.
 - Low-Poly Cyber Rover: flat shading of the terrain (Displace + Noise), a rover with neon stripes and rotating
-  wheels drives in a straight line, the camera circles around it.
+  wheels drives in a straight line, the camera swings around it (an arc of about 75°).
 
 ## Depends on
 
@@ -46,7 +46,7 @@ Blender 4.5.17 only (`bpy`, numpy from Blender for `ssim.py`).
 
 ## Notes for the worker
 
-Textures are bound to Object coordinates (meters), otherwise the scale drifts. `*.blend1` files are not committed.
+Textures are bound to Object coordinates (metres), otherwise the scale drifts. `*.blend1` files are not committed.
 
 ## Border tile probe (SPEC §5.2, framemesh-920.4)
 
@@ -63,7 +63,7 @@ Vectors: `packages/protocol/test/make-vectors.py` (`packages/protocol/test/vecto
 ## Verifier calibration (framemesh-920.4)
 
 Experiment: 3 scenes × k ∈ {1, 12, 24, 36, 42} (42 so that k+5 ≤ 47), 15 pairs. Level 1 SSIM (frame → gray →
-128×72 by area, Gaussian window 11) of an honest frame against the reference, a foreign frame k+5, an ×3 upscale
+128×72 by area, Gaussian window 11) of an honest frame against the reference, a different frame (k+5), a ×3 upscale
 (render 128×72 at 4 spp → Catmull-Rom bicubic to 384×216) and 1/8 (48×27, 4 spp → ×8). The reference is 128×72, time is the
 mean over frames, one Blender process, `-t 2`, machine under load (spread ×2–3).
 
