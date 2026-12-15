@@ -93,3 +93,46 @@ describe('checkStore: настоящая ошибка', () => {
     });
   }
 });
+
+describe('checkStore: завершённая проверка и новый источник', () => {
+  it('вердикт есть — новый источник ни blob, ни refs не запрашивает', async () => {
+    const store = createCheckStore();
+    const a = src(ct, () => Promise.resolve(refsJson));
+    store.verify(a, 0, attempt);
+    await flush();
+    await vi.waitFor(() => expect(store.get(h)?.result?.verdict).toBe('HASH_MISMATCH'));
+    const b = src(ct, () => Promise.resolve(refsJson));
+    store.verify(b, 0, attempt);
+    await flush();
+    expect(b.blob).not.toHaveBeenCalled();
+    expect(b.refs).not.toHaveBeenCalled();
+  });
+
+  it('ошибка refs: тот же источник не повторяет (ни запрос, ни 5 повторов), новый пробует заново', async () => {
+    const store = createCheckStore();
+    const a = src(ct, () => Promise.reject(new Error('request timed out')));
+    store.verify(a, 0, attempt);
+    await flush();
+    expect(store.get(h)?.error).toBe('request timed out');
+    store.verify(a, 0, attempt);
+    await flush();
+    expect(a.refs).toHaveBeenCalledTimes(1);
+    const b = src(ct, () => Promise.resolve(refsJson));
+    store.verify(b, 0, attempt);
+    await flush();
+    expect(b.refs).toHaveBeenCalledTimes(1);
+    expect(b.blob).not.toHaveBeenCalled();
+  });
+
+  it('refs не появились: тот же источник цикл 5 повторов заново не запускает', async () => {
+    const store = createCheckStore();
+    const a = src(ct, () => Promise.resolve(null));
+    store.verify(a, 0, attempt);
+    await flush();
+    expect(a.refs).toHaveBeenCalledTimes(6);
+    expect(store.get(h)?.error).toMatch(/not available/);
+    store.verify(a, 0, attempt);
+    await flush();
+    expect(a.refs).toHaveBeenCalledTimes(6);
+  });
+});
