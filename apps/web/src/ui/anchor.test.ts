@@ -58,4 +58,19 @@ describe('anchor', () => {
     stop();
     expect(errs).toHaveLength(2);
   });
+
+  it('зависший запрос: срок 8 с, пока он не завершён, новых запросов нет; потом опрос идёт дальше', async () => {
+    const f = vi.fn((_u: string, init?: RequestInit) => new Promise<Response>((_, rej) => init!.signal!.addEventListener('abort', () => rej(new Error('aborted')))));
+    vi.stubGlobal('fetch', f);
+    const errs: Error[] = [];
+    const stop = pollAnchor('j1', () => {}, (e) => errs.push(e), { intervalMs: 1000 });
+    await vi.advanceTimersByTimeAsync(8999); // первый опрос в 1000, срок до 9000
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(errs).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(errs.map((e) => e.message)).toEqual(['request timed out']);
+    await vi.advanceTimersByTimeAsync(1000); // следующий тик на 10000
+    expect(f).toHaveBeenCalledTimes(2);
+    stop();
+  });
 });

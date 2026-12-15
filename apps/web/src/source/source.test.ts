@@ -349,9 +349,10 @@ describe('live', () => {
     const fetch = vi.fn(async (u: string) => (urls.push(u), new Response('{}')));
     const paths: string[] = [];
     const src = createLiveSource({ jobId: 'a/b', createSocket: (p) => (paths.push(p), { onopen: null, onmessage: null, onclose: null, close() {} }), fetch });
-    src.subscribe(() => {})();
+    const unsub = src.subscribe(() => {});
     await src.blob(1, hash);
     await src.refs(1, hash);
+    unsub();
     expect(paths).toEqual(['/ws/jobs/a%2Fb']);
     expect(urls).toEqual([`/api/frames/a%2Fb/1?h=${hash}`, `/api/jobs/a%2Fb/refs/1?h=${hash}`]);
   });
