@@ -78,6 +78,6 @@ export function createLimiter(max = MAX_CONCURRENT_REQUESTS) {
 }
 
 export async function ok(res: Response): Promise<Response> {
-  if (!res.ok) throw new Error(`${res.url || 'request'}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`${res.url ? new URL(res.url).pathname : 'request'}: HTTP ${res.status}`);
   return res;
 }

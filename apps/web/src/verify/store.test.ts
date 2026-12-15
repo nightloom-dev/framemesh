@@ -95,6 +95,16 @@ describe('checkStore: настоящая ошибка', () => {
 });
 
 describe('checkStore: завершённая проверка и новый источник', () => {
+  it('ошибка старого источника снимается, когда новый загрузил blob', async () => {
+    const store = createCheckStore();
+    store.loadBlob(src(() => Promise.reject(new Error('request timed out')), ct), 0, attempt);
+    await flush();
+    expect(store.get(h)?.error).toBe('request timed out');
+    store.loadBlob(src(ct, ct), 0, attempt);
+    await flush();
+    expect(store.get(h)).toEqual({ blob: new Uint8Array([1, 2]), error: undefined });
+  });
+
   it('вердикт есть — новый источник ни blob, ни refs не запрашивает', async () => {
     const store = createCheckStore();
     const a = src(ct, () => Promise.resolve(refsJson));

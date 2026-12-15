@@ -5,7 +5,7 @@ import { HttpError } from '../api.ts';
 import { createLiveSource, watchLive, type SocketLike } from './live.ts';
 import { createReplaySource, eventLines, fetchReplayIndex, indexOf, type ReplayIndexResult } from './replay.ts';
 import { resolveRun } from '../session-logic.ts';
-import { withTimeout, type SourceEvent } from './types.ts';
+import { ok, withTimeout, type SourceEvent } from './types.ts';
 
 const ev = fixtures.events;
 const hash = ev.frame_encrypted.payment_hash;
@@ -472,4 +472,10 @@ describe('срок запросов источника (blob, refs)', () => {
     expect(signals[0]!.aborted).toBe(true);
     expect(await caught).toEqual(new Error('request timed out'));
   });
+});
+
+it('ok: текст ошибки — путь без хоста и параметров (он попадает в ячейку кадра)', async () => {
+  const res = Object.defineProperty(new Response('', { status: 500 }), 'url', { value: 'https://stand.example/api/frames/j1/3?h=0xab' });
+  await expect(ok(res)).rejects.toThrow(/^\/api\/frames\/j1\/3: HTTP 500$/);
+  await expect(ok(new Response('', { status: 404 }))).rejects.toThrow('request: HTTP 404');
 });

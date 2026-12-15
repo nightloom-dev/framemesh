@@ -38,7 +38,8 @@ export function createCheckStore() {
   const listeners = new Set<() => void>();
   let version = 0;
   const patch = (h: Hex, p: FrameCheck) => {
-    cache.set(h, { ...cache.get(h), ...p });
+    // новый успешный шаг снимает прежнюю ошибку кадра (её мог оставить старый источник); свежая ошибка приходит в `p`
+    cache.set(h, { ...cache.get(h), error: undefined, ...p });
     version++;
     listeners.forEach((l) => l());
   };
