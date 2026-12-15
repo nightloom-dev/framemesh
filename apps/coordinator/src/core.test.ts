@@ -51,7 +51,6 @@ function rig(r: Rig = {}) {
   const online = new Set<WorkerId>();
   const wait = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
   const assigns = new Map<WorkerId, number>();
-  const renders = new Map<WorkerId, ReturnType<typeof setTimeout>>();
   const calls = { check: 0, pay: new Map<Hex, number>(), prepare: new Map<number, number>() };
   const logs: string[] = [];
   const payments: Payments = {
@@ -79,7 +78,6 @@ function rig(r: Rig = {}) {
     workers: {
       send(w, msg) {
         sent.push({ w, msg });
-        if (msg.type === 'cancel') return clearTimeout(renders.get(w)); // the real worker aborts its render on cancel
         if (msg.type !== 'assign') return;
         // fake worker: renders, then announces frame_ready if still online
         const nth = (assigns.get(w) ?? 0) + 1;
@@ -88,12 +86,11 @@ function rig(r: Rig = {}) {
           setTimeout(() => c.onWorkerMessage(w, { type: 'frame_error', job_id: msg.job_id, k: msg.k, error: 'boom' }), 5);
           return;
         }
-        clearTimeout(renders.get(w));
-        renders.set(w, setTimeout(() => {
+        setTimeout(() => {
           if (online.has(w)) {
             c.onWorkerMessage(w, { ...frame_ready, job_id: msg.job_id, k: msg.k });
           }
-        }, r.render?.(w, msg.k) ?? 20));
+        }, r.render?.(w, msg.k) ?? 20);
       },
     },
     payments,
@@ -512,32 +509,27 @@ describe('race paths', () => {
     expect(ev(c, 'b', 'frame_assigned').some((e) => e.type === 'frame_assigned' && e.worker === 'w1')).toBe(true);
   });
 
-  it('assign goes out with the slot; payment waits for the references; a failed preparation re-queues the frame when the worker answered', async () => {
+  it('references are prepared before assign; a failed preparation re-queues the frame, nothing is sent', async () => {
     let release0!: () => void;
-    const { c, up, sent, calls } = rig({
+    const { c, up, sent } = rig({
       prepare: (k, n) => (k === 0 && n === 1 ? new Promise<void>((res) => (release0 = res)) : Promise.resolve()),
     });
     c.submit(spec('a', 1));
     up('w1');
     await vi.advanceTimersByTimeAsync(100);
-    // the worker renders while the references are prepared: assign is out, the frame is encrypted, nothing is paid yet
-    expect(assignsOf(sent, 'a')).toHaveLength(1);
+    // frame_assigned = the frame is reserved for w1, emitted at once; `assign` waits for the references
+    expect(sent).toHaveLength(0);
     expect(ev(c, 'a', 'frame_assigned')).toHaveLength(1);
-    expect(ev(c, 'a', 'frame_encrypted')).toHaveLength(1);
-    expect(ev(c, 'a', 'frame_paid')).toHaveLength(0);
-    expect(calls.pay.size).toBe(0);
     release0();
     await settle();
     expect(c.info('a')?.status).toBe('done');
     expect(ev(c, 'a', 'frame_assigned')).toHaveLength(1);
-    expect(calls.pay.size).toBe(1);
 
     const bad = rig({ prepare: (_k, n) => (n === 1 ? Promise.reject(new Error('no ref')) : Promise.resolve()) });
     bad.c.submit(spec('b', 1));
     bad.up('w1');
     await settle();
-    expect(assignsOf(bad.sent, 'b')).toHaveLength(2);
-    expect(bad.sent.filter((s) => s.msg.type === 'cancel')).toHaveLength(0); // the render was not cancelled, its answer freed the frame
+    expect(assignsOf(bad.sent, 'b')).toHaveLength(1);
     expect(bad.c.info('b')?.status).toBe('done');
     // the failed preparation announced the frame once, the re-queue announced it again (as after any re-queue)
     expect(ev(bad.c, 'b', 'frame_assigned')).toHaveLength(2);
@@ -550,7 +542,7 @@ describe('race paths', () => {
     W.forEach(up);
     await settle();
     expect(c.info('a')?.status).toBe('failed');
-    expect(sent.filter((s) => s.msg.type === 'assign').length).toBeGreaterThan(0);
+    expect(sent).toHaveLength(0);
     expect(logs.some((l) => l.includes('failed') && l.includes('prepare_failed'))).toBe(true);
     expect(MAX_REQUEUES).toBe(3);
   });
@@ -569,7 +561,6 @@ describe('preparation, failure cap, stop on fail', () => {
     const { c, up, sent } = rig({
       pay: () => 10,
       payOk: () => false,
-      render: (w) => (w === 'w1' ? 1 : 20),
       // frame 0 of job a: preparation fails 3 times (the first one late, while w2 is already paying frame 1)
       prepare: async (k, n) => {
         if (k !== 0 || n > 3) return;
@@ -581,25 +572,24 @@ describe('preparation, failure cap, stop on fail', () => {
     c.submit(spec('b', 2));
     up('w1');
     up('w2');
-    await vi.advanceTimersByTimeAsync(28); // w1 answers each attempt after 1 ms: re-queues at 25, 26, 27
+    await vi.advanceTimersByTimeAsync(26);
     expect(c.info('a')?.status).toBe('failed');
     expect(c.info('b')?.status).toBe('running');
-    // w1 had answered every attempt and holds nothing; w2 is paying frame 1 when the job fails
     expect(sent.filter((s) => s.msg.type === 'cancel' && s.msg.job_id === 'a').map((s) => s.w)).toEqual(['w2']);
     await vi.advanceTimersByTimeAsync(10); // w2's payment (20..30) failed once, job a is failed
     expect(assignsOf(sent, 'b').map((s) => s.w)).toContain('w2');
   });
 
-  it('frame_ready before the references are ready: the check waits, then verification and payment keep their order', async () => {
-    let ready!: () => void;
-    const { c, up, calls } = rig({ prepare: () => new Promise<void>((r) => (ready = r)) });
+  it('frame_ready and frame_error before assign was sent are ignored', async () => {
+    const { c, up, calls } = rig({ prepare: (k, n) => (k === 0 && n === 1 ? wait(50) : Promise.resolve()) });
     c.submit(spec('a', 1));
     up('w1');
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(ev(c, 'a', 'frame_encrypted')).toHaveLength(1);
-    expect(calls.pay.size).toBe(0); // 1 s after the frame was encrypted: still nothing paid
-    expect(c.info('a')?.status).toBe('running');
-    ready();
+    await vi.advanceTimersByTimeAsync(10);
+    c.onWorkerMessage('w1', { ...frame_ready, job_id: 'a', k: 0 });
+    c.onWorkerMessage('w1', { ...fe, job_id: 'a', k: 0 });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(calls.check).toBe(0);
+    expect(ev(c, 'a', 'frame_encrypted')).toHaveLength(0);
     await settle();
     expect(c.history('a').filter((e) => e.type.startsWith('frame_')).map((e) => e.type)).toEqual([
       'frame_assigned',
@@ -607,160 +597,78 @@ describe('preparation, failure cap, stop on fail', () => {
       'frame_paid',
       'frame_verified',
     ]);
-    expect(c.info('a')).toMatchObject({ status: 'done', verified: 1 });
-    expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(0);
+    expect(c.info('a')?.status).toBe('done');
   });
 
-  it('a failed preparation after the frame was encrypted drops that attempt unpaid; the retry is paid once; the worker is not blamed', async () => {
-    let fail!: (e: Error) => void;
-    const { c, up, sent, calls, logs } = rig({
-      prepare: (_k, n) => (n === 1 ? new Promise<void>((_, rej) => (fail = rej)) : Promise.resolve()),
-    });
-    c.submit(spec('a', 1));
-    up('w1');
-    await vi.advanceTimersByTimeAsync(100);
-    const first = c.latestAttempt('a', 0)!;
-    expect(first.paid).toBe(false);
-    fail(new Error('no ref'));
-    await settle();
-    expect(c.info('a')).toMatchObject({ status: 'done', verified: 1 });
-    expect(calls.pay.has(first.payment_hash)).toBe(false); // the invoice of the dropped attempt is never paid
-    expect(calls.pay.size).toBe(1);
-    expect(ev(c, 'a', 'frame_paid')).toHaveLength(1);
-    expect(ev(c, 'a', 'circuit_breaker')).toHaveLength(0);
-    expect(logs.filter((l) => l.includes('fault') || l.includes('excluded') || l.includes(' by w1'))).toHaveLength(0);
-    expect(c.attempt('a', first.payment_hash)).toMatchObject({ paid: false });
-    expect(sent.filter((s) => s.msg.type === 'cancel')).toHaveLength(0); // the worker had answered: nothing to stop
-  });
-
-  it('a failed preparation while the worker renders: the frame waits for its answer, which is never checked or paid; no fault', async () => {
-    let fail!: (e: Error) => void;
-    const { c, up, sent, calls, logs } = rig({
-      render: () => 1e9, // answers are sent by hand below
-      prepare: (_k, n) => (n === 1 ? new Promise<void>((_, rej) => (fail = rej)) : Promise.resolve()),
-    });
-    c.submit(spec('a', 1));
-    up('w1');
-    await vi.advanceTimersByTimeAsync(5);
-    fail(new Error('no ref'));
-    await vi.advanceTimersByTimeAsync(5);
-    // not cancelled, not re-issued: frame messages carry no attempt id, so w1's next answer for frame 0 is this attempt's
-    expect(sent.map((s) => s.msg.type)).toEqual(['assign']);
-    expect(c.hasActiveJob()).toBe(true);
-    c.onWorkerMessage('w1', { ...frame_ready, job_id: 'a', k: 0 }); // the dropped attempt's answer
-    await vi.advanceTimersByTimeAsync(5);
-    expect(calls.check).toBe(0);
-    expect(ev(c, 'a', 'frame_encrypted')).toHaveLength(0);
-    expect(assignsOf(sent, 'a')).toHaveLength(2); // re-issued only now
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(2);
-    c.onWorkerMessage('w1', { ...frame_ready, job_id: 'a', k: 0 }); // the new attempt's answer
-    await settle();
-    expect(c.info('a')).toMatchObject({ status: 'done', verified: 1 });
-    expect(calls.check).toBe(1);
-    expect(calls.pay.size).toBe(1);
-    expect(logs.some((l) => l.includes('re-queued: prepare_failed') && l.includes(`1/${MAX_REQUEUES}`))).toBe(true);
-    expect(logs.filter((l) => l.includes(' by w1') || l.includes('excluded'))).toHaveLength(0);
-  });
-
-  it('a failed preparation while the worker renders: frame_error or a disconnect then is a re-queue, not a fault', async () => {
-    const fails: ((e: Error) => void)[] = [];
-    const { c, up, down, logs } = rig({
-      render: () => 1e9,
-      prepare: (_k, n) => (n === 1 ? new Promise<void>((_, rej) => fails.push(rej)) : Promise.resolve()),
-    });
-    c.submit(spec('a', 2));
-    up('w1');
-    up('w2');
-    await vi.advanceTimersByTimeAsync(5);
-    fails.forEach((f) => f(new Error('no ref')));
-    await vi.advanceTimersByTimeAsync(5);
-    c.onWorkerMessage('w1', { ...fe, job_id: 'a', k: 0 });
-    down('w2');
-    up('w2');
-    await vi.advanceTimersByTimeAsync(5);
-    expect(logs.filter((l) => l.includes('re-queued: prepare_failed (1/'))).toHaveLength(2);
-    expect(logs.filter((l) => l.includes(' by w'))).toHaveLength(0);
-    // no `avoid` mark: each frame goes straight back to its worker
-    expect(assignedTo(c, 'a', 0)).toEqual(['w1', 'w1']);
-    expect(assignedTo(c, 'a', 1)).toEqual(['w2', 'w2']);
-  });
-
-  it('pause while the references are prepared: no new frames, a ready frame waits for resume, then it is paid once', async () => {
-    let ready!: () => void;
-    const { c, up, calls } = rig({ prepare: (k, n) => (k === 0 && n === 1 ? new Promise<void>((r) => (ready = r)) : Promise.resolve()) });
-    c.submit(spec('a', 2));
-    up('w1');
-    await vi.advanceTimersByTimeAsync(100); // f0 rendered and encrypted, references pending
+  it('pause during preparation: nothing is sent until resume, no re-queue is counted', async () => {
+    const { c, up, sent, logs, calls } = rig({ prepare: (_k, n) => (n === 1 ? wait(50) : Promise.resolve()) });
+    c.submit(spec('a', 3));
+    W.forEach(up);
+    await vi.advanceTimersByTimeAsync(10);
     c.pause('a');
-    ready();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(calls.pay.size).toBe(0);
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(1); // nothing new is assigned during the pause
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent).toHaveLength(0);
+    // the three frames were announced when the slots were taken, before the pause
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3);
     c.resume('a');
     await settle();
-    expect(c.info('a')).toMatchObject({ status: 'done', verified: 2 });
-    expect(ev(c, 'a', 'frame_paid').filter((e) => e.type === 'frame_paid' && e.k === 0)).toHaveLength(1);
-    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(2); // f0 once, f1 after resume
+    expect(c.info('a')).toMatchObject({ status: 'done', verified: 3 });
+    // after resume each frame is announced a second time (the first announcement was never followed by assign)
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(6);
+    expect(logs.filter((l) => l.includes('re-queued'))).toHaveLength(0);
+    expect([...calls.prepare.values()].every((n) => n >= 2)).toBe(true);
   });
 
-  it('resume while the references are still pending does not pay twice', async () => {
-    let ready!: () => void;
-    const { c, up, calls } = rig({ prepare: () => new Promise<void>((r) => (ready = r)) });
-    c.submit(spec('a', 1));
-    up('w1');
-    await vi.advanceTimersByTimeAsync(100);
-    c.pause('a');
-    c.resume('a'); // a second settle waits next to the one from frame_ready
-    ready();
-    await settle();
-    expect(c.info('a')?.status).toBe('done');
-    expect([...calls.pay.values()]).toEqual([1]);
-  });
-
-  it('cancel while the references are prepared: workers get cancel, a late preparation emits nothing and pays nothing', async () => {
-    let ready!: () => void;
-    const { c, up, sent, calls } = rig({ prepare: (_k, n) => (n === 1 ? new Promise<void>((r) => (ready = r)) : Promise.resolve()) });
-    c.submit(spec('a', 1));
-    c.submit(spec('b', 1));
-    up('w1');
-    await vi.advanceTimersByTimeAsync(100);
+  it('cancel during preparation: nothing is sent, workers are free for the next job', async () => {
+    const { c, up, sent } = rig({ prepare: (_k, n) => (n === 1 ? wait(50) : Promise.resolve()) });
+    c.submit(spec('a', 3));
+    c.submit(spec('b', 3));
+    W.forEach(up);
+    await vi.advanceTimersByTimeAsync(10);
     c.cancel('a');
-    const n = c.history('a').length;
-    expect(sent.filter((s) => s.msg.type === 'cancel' && s.msg.job_id === 'a')).toHaveLength(1);
-    ready();
-    await settle();
-    expect(c.history('a')).toHaveLength(n);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent.filter((s) => 'job_id' in s.msg && s.msg.job_id === 'a')).toHaveLength(0);
+    // announced before the cancel; nothing follows them except the cancelled state
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3);
     expect(c.history('a').at(-1)).toMatchObject({ type: 'job_state', status: 'cancelled' });
-    expect(calls.pay.size).toBe(1); // only job b's frame
+    await settle();
     expect(c.info('b')?.status).toBe('done');
   });
 
-  it('a failed preparation of a failed job emits nothing more', async () => {
-    let fail!: (e: Error) => void;
-    const { c, up } = rig({ prepare: () => new Promise<void>((_, rej) => (fail = rej)) });
-    c.submit(spec('a', 1));
-    up('w1');
-    await vi.advanceTimersByTimeAsync(100);
-    c.cancel('a');
-    const n = c.history('a').length;
-    fail(new Error('no ref'));
-    await settle();
-    expect(c.history('a')).toHaveLength(n);
-  });
-
-  it('assign is sent with the slot: three workers get it at once, a long preparation delays neither assign nor frame_encrypted', async () => {
-    const { c, up, sent } = rig({ prepare: () => wait(8_000) });
+  it('frame_assigned is emitted with job_state running, before the references are ready; assign follows the preparation', async () => {
+    let ready!: () => void;
+    const gate = new Promise<void>((res) => (ready = res));
+    const { c, up, sent } = rig({ prepare: () => gate });
     c.submit(spec('a', 3));
     W.forEach(up);
     await vi.advanceTimersByTimeAsync(0);
+    expect(c.history('a').map((e) => e.type === 'job_state' ? `job_state:${e.status}` : `${e.type}:${'worker' in e ? e.worker : ''}`)).toEqual([
+      'job_state:running',
+      'frame_assigned:w1',
+      'frame_assigned:w2',
+      'frame_assigned:w3',
+    ]);
+    expect(sent).toHaveLength(0);
+    ready();
+    await vi.advanceTimersByTimeAsync(0);
     expect(assignsOf(sent, 'a').map((s) => s.w)).toEqual(['w1', 'w2', 'w3']);
-    expect(c.history('a').map((e) => e.type)).toEqual(['job_state', 'frame_assigned', 'frame_assigned', 'frame_assigned']);
-    await vi.advanceTimersByTimeAsync(100);
-    expect(ev(c, 'a', 'frame_encrypted')).toHaveLength(3); // long before the preparation (8 s) ends
-    expect(ev(c, 'a', 'frame_paid')).toHaveLength(0);
     await settle();
     expect(ev(c, 'a', 'frame_assigned')).toHaveLength(3); // no second announcement without a re-queue
     expect(c.info('a')?.status).toBe('done');
+  });
+
+  it('a long preparation does not delay the event: first frame_assigned follows running by 0 ms with a 8 s preparation', async () => {
+    const { c, up, sent } = rig({ prepare: () => wait(8_000) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(0);
+    const evs = c.history('a');
+    const [running, assigned] = evs;
+    expect(types(evs)).toEqual(['job_state', 'frame_assigned']);
+    expect(assigned!.ts - running!.ts).toBe(0);
+    expect(sent).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(assignsOf(sent, 'a')).toHaveLength(1);
   });
 
   it('a preparation failure after the event is handled as prepare_failed: logged, counted per frame, announced again', async () => {
@@ -776,19 +684,33 @@ describe('preparation, failure cap, stop on fail', () => {
     await settle();
     expect(logs.some((l) => l.includes('prepare_failed') && l.includes(`1/${MAX_REQUEUES}`))).toBe(true);
     expect(ev(c, 'a', 'frame_assigned')).toHaveLength(2);
-    expect(assignsOf(sent, 'a')).toHaveLength(2);
+    expect(assignsOf(sent, 'a')).toHaveLength(1);
     expect(c.info('a')?.status).toBe('done');
   });
 
-  it('disconnect while the references are prepared: a fault like during rendering; the stale preparation sends nothing', async () => {
-    const { c, up, down, sent, logs } = rig({ prepare: (_k, n) => (n === 1 ? wait(50) : Promise.resolve()) });
+  it('pause during preparation: the second frame_assigned after resume is neither a re-queue nor a worker fault', async () => {
+    const { c, up, logs } = rig({ prepare: (_k, n) => (n === 1 ? wait(50) : Promise.resolve()) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(10);
+    c.pause('a');
+    await vi.advanceTimersByTimeAsync(100);
+    c.resume('a');
+    await settle();
+    expect(ev(c, 'a', 'frame_assigned')).toHaveLength(2);
+    expect(c.info('a')?.status).toBe('done');
+    expect(logs.filter((l) => l.includes('re-queued') || l.includes('fault') || l.includes('excluded'))).toHaveLength(0);
+  });
+
+  it('disconnect during preparation: the stale preparation sends nothing to the gone worker', async () => {
+    const { c, up, down, sent } = rig({ prepare: (_k, n) => (n === 1 ? wait(50) : Promise.resolve()) });
     c.submit(spec('a', 3));
     W.forEach(up);
     await vi.advanceTimersByTimeAsync(10);
     down('w2');
     await vi.advanceTimersByTimeAsync(100);
-    expect(logs.some((l) => l.includes('re-queued: disconnect by w2'))).toBe(true);
-    expect(sent.filter((s) => s.w === 'w2' && s.msg.type === 'assign')).toHaveLength(1);
+    expect(sent.filter((s) => s.w === 'w2')).toHaveLength(0);
+    // w2's frame was announced to w2, never sent; the re-queue announces it again to another worker
     expect(assignedTo(c, 'a', 1)).toEqual(['w2', expect.stringMatching(/^w[13]$/)]);
     up('w2');
     await settle();
@@ -801,7 +723,7 @@ describe('preparation, failure cap, stop on fail', () => {
     const { c, up } = rig({ prepare: () => (++fails <= MAX_REQUEUES - 1 ? Promise.reject(new Error('no ref')) : new Promise<void>((r) => (gate = r))) });
     c.submit(spec('a', 1));
     up('w1');
-    await vi.advanceTimersByTimeAsync(50); // each failed attempt is re-queued when w1 answers it (20 ms)
+    await vi.advanceTimersByTimeAsync(10);
     expect(fails).toBe(MAX_REQUEUES);
     expect(c.info('a')?.status).toBe('running'); // the third preparation is pending
     gate();
@@ -1087,6 +1009,30 @@ describe('eligibility of the other worker, per-job counters, disconnects (review
     await vi.advanceTimersByTimeAsync(100);
     expect(assignedTo(c, 'b', 0)).toEqual(['w2', 'w2']);
     expect(c.info('b')?.status).toBe('done');
+  });
+
+  it('a disconnect during reference preparation is a plain re-queue, not a fault', async () => {
+    const { c, up, down, logs } = rig({ prepare: (_k, n) => (n <= 3 ? new Promise<void>((r) => setTimeout(r, 50)) : Promise.resolve()) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w1');
+    up('w1');
+    await settle();
+    expect(logs.filter((l) => l.includes('excluded') || l.includes('/3)'))).toHaveLength(0);
+    expect(c.info('a')?.status).toBe('done');
+  });
+
+  it('the first drop of a frame during preparation is free for each worker, also after another worker dropped it', async () => {
+    const { c, up, down, logs } = rig({ prepare: () => new Promise<void>((r) => setTimeout(r, 1000)) });
+    c.submit(spec('a', 1));
+    up('w1');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w1'); // w1's first drop of frame 0
+    up('w2');
+    await vi.advanceTimersByTimeAsync(10);
+    down('w2'); // w2's first drop of the same frame: no fault
+    expect(logs.filter((l) => l.includes('re-queued: disconnect'))).toEqual([]);
   });
 
   it('a worker that keeps leaving during preparation of the same frame is excluded; the others finish the job', async () => {

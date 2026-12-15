@@ -53,7 +53,7 @@ export interface SceneStore {
 export interface ApiOptions {
   /** the payment agent (or a fake); the shell ties blobs to payment hashes around its `check` */
   payments: Payments;
-  /** engine port: references prepared while the worker renders; the frame is not paid before they are ready */
+  /** engine port: references prepared before `assign` is sent */
   references: Ports['references'];
   /** references read by the HTTP route after `frame_paid` */
   refs: FrameReferences;
