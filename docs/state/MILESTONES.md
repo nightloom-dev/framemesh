@@ -34,9 +34,9 @@
 - Критерии демо: джоб из 10 кадров на Pudge от Studio до расшифрованного таймлайна; верификатор на
   тест-векторах трёх сцен; чистый clone.
 - Как запустить демо (половина naezo; живой стенд — следующий пункт):
-  Replay без backend — `npm ci && npm run dev -w @framemesh/web`, открыть `/?mode=replay` (запись
+  Replay без backend — `npm ci && npm run dev -w @framemesh/web`, открыть `/app/replay` (запись
   `pudge-1` — настоящий джоб на Pudge: 30 кадров, чужой ключ W2 на кадре 1, Circuit Breaker, переназначение,
-  видео и ZIP; `?speed=20` — быстро; `&run=synthetic` — синтетическая запись из тестов, 12 кадров);
+  видео и ZIP; `?speed=20` — быстро; `/app/replay/synthetic` — синтетическая запись из тестов, 12 кадров);
   верификатор — `npx vitest run packages/protocol` (15 векторов на кадрах трёх сцен) и
   `npx playwright test e2e/ac-3.spec.ts` (Node и Chromium совпадают до 1e-9); UI-сценарии —
   `npx playwright test` (AC-22, AC-25, AC-26, AC-28, AC-29); локальный стенд без монет (настоящие
@@ -86,11 +86,14 @@
 ## M3: Replay, /guide, add-on, метрики, ребаланс, вёрстка — status: active (код-фриз 17.12 20:00Z)
 
 - Эпик: framemesh-ykp (срок 2026-12-17 20:00Z, код-фриз)
-- Сценарии: AC-16…AC-18, AC-23, AC-26…AC-30.
+- Сценарии: AC-16…AC-18, AC-23, AC-26…AC-30, AC-33.
 - Критерии демо: Replay без backend с настоящей криптой; `/guide`; add-on; метрики на 30 кадрах;
   ребаланс; прогон на чистом clone.
 - Как запустить демо (половина naezo; ребаланс и стенд к судейству — следующий пункт):
-  Replay — `npm ci && npm run dev -w @framemesh/web`, `/?mode=replay` (расшифровка и проверка идут в
+  сайт (ADR-0021, 16.12) — лендинг `/`, приложение `/app` (Overview, New render `/app/new`, Renders, страница
+  джоба `/app/renders/<id>`, Network, Add-on) и `/guide`; входа нет (аккаунт «Demo artist · simulated»), старые
+  ссылки `/?mode=replay` и `/?job=<id>` переводятся на новые адреса;
+  Replay — `npm ci && npm run dev -w @framemesh/web`, `/app/replay` (расшифровка и проверка идут в
   браузере, запросов к API нет); `/guide` — путь судьи и таблица метрик записи; add-on —
   `addon/framemesh_addon.py` (Blender 4.5: Install from Disk, адрес coordinator, Render on FrameMesh;
   `docs/modules/addon.md`); живой флоу —
@@ -109,7 +112,7 @@
   поток из 55 событий, поздние получают историю. Запись Replay со стенда `pudge-1` (15.12, 30 кадров,
   атака `wrong_key`, 11 МБ с видео и ZIP) — запись по умолчанию; запас по порогам в ней: SSIM ≥ 0,878 (порог 0,75),
   тайл ≥ 0,9957 (0,95), отношение Лапласа ≥ 0,998 (0,5).
-- Новые допущения: —
+- Новые допущения: A-13 (SPEC §9.1 описывает один экран; сайт разложен на страницы по ADR-0021 — решение человека naezo 16.12).
 - Отчёт арх-аудита M2 и M3 (naezo, 14.12, база 8cc7cb8): границы соблюдены (`npm run arch`, 216 модулей;
   INV-3, INV-6, INV-9…INV-11 проверены запрещёнными импортами в копии — краснеют). Контракты совпадают с
   кодом в обе стороны: 12 HTTP-маршрутов и 2 WS coordinator, сообщения coordinator↔worker, поля ADR-0009,
@@ -144,12 +147,12 @@
 | --- | --- |
 | AC-0.1, AC-31, AC-32 | verify и CI: гейт, сборка на чистом clone, gitleaks, тест переменных окружения |
 | AC-0.2, AC-0.3, AC-1, AC-2, AC-4, AC-5, AC-6 | verify: юнит-тесты `packages/fnn`, `packages/protocol`, coordinator |
-| AC-3, AC-22, AC-25…AC-29 | verify: Playwright (`e2e/ac-*.spec.ts`), Replay — на записи настоящего джоба `pudge-1` |
+| AC-3, AC-22, AC-25…AC-29, AC-33 | verify: Playwright (`e2e/ac-*.spec.ts`), Replay — на записи настоящего джоба `pudge-1` |
 | AC-7…AC-13, AC-15, AC-16, AC-21 | стенд: `npm run test:e2e`, 10 из 10 (unwinned, 15.12 07:13Z); AC-7, AC-13, AC-16 повторно (naezo, 15.12 13:51Z) |
 | AC-14 | стенд, руками: повторный `register-workers` и ячейки под lock воркеров (unwinned, 14.12 17:13Z, framemesh-920.25); автоматического сценария нет — адреса воркеров наружу не публикуются |
 | AC-17 | стенд: `npm run test:e2e` с каталогом записей, 30 из 30 (unwinned, 15.12 05:28Z); таблица — `npm run metrics` и `/guide` |
 | AC-18 | стенд, руками: три обратных платежа, остаток Artist 748,64 → 885,93 CKB (unwinned, 14.12 23:12Z); таймер — юнит-тесты; живого автоматического сценария нет |
 | AC-19, AC-20 | verify: юнит-тесты argv и срока рендера; пробы с настоящим Blender — `apps/worker/src/blender.probe.ts`; лимиты контейнеров — `infra/docker-compose.yml`; запрет сети из контейнера воркера на стенде отдельным свидетельством не записан |
-| AC-23, AC-24 | стенд: Playwright в настоящем браузере, 6 из 6 (unwinned, 15.12 07:04Z; naezo, 15.12 13:48Z) |
+| AC-23, AC-24 | стенд: Playwright в настоящем браузере, 6 из 6 (unwinned, 15.12 07:04Z; naezo, 15.12 13:48Z) — на прежней странице Studio. После перехода на страницы (ADR-0021, main 01ebdd3): локальный стенд — настоящие coordinator и Blender, сеть Fiber подменная — 5 из 5, Anchor пропущен: L1 там нет (naezo, 16.12 17:08Z); на публичном стенде новая сборка ещё не прогонялась |
 | AC-30 | руками: add-on из main в Blender 4.5 против стенда — 6 кадров скачаны за 19 с (naezo, 14.12); CI-джоб с Blender — регистрация панели и оператор против подменного coordinator |
 
