@@ -281,14 +281,17 @@ exit 0
 
   it('a signal while the request is still unread stops the entry', async () => {
     scene('s', 'ok');
-    const p = spawn(process.execPath, [CLI], { env: { PATH: '/usr/bin:/bin', TMPDIR: tmp, BLENDER_BIN: fake, SCENES_DIR: scenes }, stdio: ['pipe', 'pipe', 'pipe'] });
+    // Readiness without touching production code: a preload reports on fd 3 once the entry has registered its SIGTERM handler
+    // (before that, Node's default action would kill the process by the signal).
+    const preload = "const on=process.on;process.on=function(e,...a){const r=on.call(this,e,...a);if(e==='SIGTERM')process.getBuiltinModule('node:fs').writeSync(3,'r');return r};";
+    const p = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, CLI], { env: { PATH: '/usr/bin:/bin', TMPDIR: tmp, BLENDER_BIN: fake, SCENES_DIR: scenes }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
     children.push(p.pid!);
     let err = '';
     p.stderr.on('data', (c: Buffer) => (err += c));
     const closed = new Promise<number | null>((res) => p.on('close', res));
+    const ready = new Promise<void>((res) => p.stdio[3]!.once('data', () => res()));
     p.stdin.write('{"scene"'); // never finished
-    // No readiness signal exists (Node itself catches SIGTERM from the start): give the entry time to install its handler.
-    await new Promise((r) => setTimeout(r, 2000));
+    await ready;
     p.kill('SIGTERM');
     expect(await closed).toBe(6);
     expect(err).toBe('interrupted\n');
