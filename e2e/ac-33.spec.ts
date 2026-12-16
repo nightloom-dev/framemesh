@@ -74,7 +74,7 @@ test('/api недоступен: на /app и /app/new одно состояни
     await expect(offline.getByRole('link')).toHaveAttribute('href', '/app/replay');
     await expect(page.getByTestId('stand-offline')).toHaveCount(1);
   }
-  await expect(page.locator('[data-testid^="scene-"]')).toHaveCount(0);
+  await expect(page.locator('button[data-testid^="scene-"]')).toHaveCount(0);
   await expect(page.getByTestId('upload-blend')).toHaveCount(0);
 });
 
@@ -99,7 +99,7 @@ test('New render: сцена создаёт джоб, адрес — стран�
   test.fixme(!HAS_RECORDING, 'нет синтетической записи');
   await fakeCoordinator(page);
   await page.goto('/app/new');
-  await page.locator('[data-testid^="scene-"]').first().click();
+  await page.locator('button[data-testid^="scene-"]').first().click();
   await expect(page).toHaveURL(new RegExp(`/app/renders/${FAKE_JOB}$`));
   await waitJobDone(page);
   await page.getByTestId('app-nav').getByRole('link', { name: 'Renders' }).click();
