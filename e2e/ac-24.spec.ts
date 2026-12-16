@@ -15,7 +15,7 @@ for (const { mode, reason } of ATTACKS) {
     test.skip(!LIVE, NEEDS_STAND);
     test.setTimeout(12 * 60_000);
     const errors = collectErrors(page);
-    await page.goto('/');
+    await page.goto('/app/new');
     // Атака включается, когда идёт уже наш джоб (как в демо): режим W2 действует на его следующий кадр чьего
     // угодно джоба, и включённый заранее достался бы чужому джобу, если наш ещё в очереди.
     await startJob(page);
@@ -44,7 +44,7 @@ for (const { mode, reason } of ATTACKS) {
 test('Pause: остаток Artist показан, 10 с без новых оплат', async ({ page }) => {
   test.skip(!LIVE, NEEDS_STAND);
   test.setTimeout(12 * 60_000);
-  await page.goto('/');
+  await page.goto('/app/new');
   await startJob(page);
   const rows = page.getByTestId('payment-row');
   await expect(rows.nth(2)).toBeVisible({ timeout: 2 * 60_000 });

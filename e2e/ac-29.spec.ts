@@ -1,11 +1,20 @@
 // AC-29: вёрстка на 1440×900, 1280×720 и 375×812 (SPEC §9.3). Скриншоты — в артефактах теста.
 import { test, expect, type Page } from '@playwright/test';
-import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
+import { HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
 const SIZES = [
   [1440, 900],
   [1280, 720],
   [375, 812],
+] as const;
+const PAGES = [
+  ['/', 'page-landing'],
+  ['/app', 'page-overview'],
+  ['/app/new', 'page-new-render'],
+  ['/app/renders', 'page-renders'],
+  ['/app/network', 'page-network'],
+  ['/app/addon', 'page-addon'],
+  ['/guide', 'guide'],
 ] as const;
 const AREAS = ['topology-bar', 'timeline', 'inspector', 'rogue-panel', 'job-controls'];
 
@@ -18,7 +27,7 @@ for (const [width, height] of SIZES) {
   test(`вёрстка ${width}×${height}: без горизонтального скролла и наложений`, async ({ page }, info) => {
     test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
     await page.setViewportSize({ width, height });
-    await page.goto('/?mode=replay&speed=20');
+    await page.goto('/app/replay?speed=20');
     // запись проиграна до конца: страница больше не растёт, замер не гоняется с отрисовкой
     await waitJobDone(page);
     await info.attach(`studio-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
@@ -49,9 +58,13 @@ for (const [width, height] of SIZES) {
     );
     expect(overflowing).toEqual([]);
 
-    await page.goto('/guide');
-    await expect(page.getByTestId('guide')).toBeVisible();
-    await info.attach(`guide-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
-    await expectNoHorizontalScroll(page);
+    // остальные страницы сайта; сеть стенда подменена: страницы приложения её запрашивают
+    await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
+    for (const [path, testid] of PAGES) {
+      await page.goto(path);
+      await expect(page.getByTestId(testid)).toBeVisible();
+      await info.attach(`${testid}-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+      await expectNoHorizontalScroll(page);
+    }
   });
 }

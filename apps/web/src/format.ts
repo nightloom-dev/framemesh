@@ -8,6 +8,13 @@ export function formatCkb(shannons: Shannons): string {
   return `${shannons < 0 ? '-' : ''}${Math.floor(s / 1e8)}.${frac}`;
 }
 
+/** Короткий вид для тесной вёрстки: не больше 4 знаков после запятой, отбрасывание без округления вверх. Полное значение — в `title` (formatCkb). */
+export function formatCkbShort(shannons: Shannons): string {
+  const s = Math.abs(Math.round(shannons));
+  const frac = String(s % 1e8).padStart(8, '0').slice(0, 4).replace(/0+$/, '').padEnd(2, '0');
+  return `${shannons < 0 ? '-' : ''}${Math.floor(s / 1e8)}.${frac}`;
+}
+
 /** "0x02ab…9f3c" — короткий вид хэша или node_id; короткие строки не трогает. */
 export function shortHex(hex: string, head = 6, tail = 4): string {
   return hex.length <= head + tail + 1 ? hex : `${hex.slice(0, head)}…${hex.slice(-tail)}`;

@@ -48,7 +48,7 @@ a { color: var(--accent); text-decoration: none; }
       'output   output';
   }
   .area-topology-bar { grid-area: topology; }
-  .area-scene-picker { grid-area: scene; }
+  .area-job-state { grid-area: scene; }
   .area-job-controls { grid-area: controls; }
   .area-timeline { grid-area: timeline; }
   .area-inspector { grid-area: inspector; }
@@ -58,6 +58,9 @@ a { color: var(--accent); text-decoration: none; }
 }
 .panel { min-width: 0; min-height: 80px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
 .panel h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+/* ссылка-кнопка: «Launch app», «New render» */
+a.button { display: inline-block; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 
 /* одна кнопка на всю Studio; областные css уточняют (Timeline .frame, Inspector .attempts) */
 button, input[type='file']::file-selector-button { padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font: inherit; cursor: pointer; }

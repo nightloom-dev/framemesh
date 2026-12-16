@@ -6,11 +6,11 @@ import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseSteps, stageCells, S
 
 // SPEC §9.2: шаги и ссылка в Studio.
 const STEPS: { text: string; href: string }[] = [
-  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/' },
-  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/' },
-  { text: 'Pause: the unspent remainder stays in the channel.', href: '/' },
-  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/' },
-  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/' },
+  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new' },
+  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/app/new' },
+  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/new' },
+  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/new' },
+  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/new' },
 ];
 
 // SPEC §11, дословно по смыслу.

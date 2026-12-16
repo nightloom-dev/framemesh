@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, formatMetric, formatMs, formatPaid, shortHex, workerLabel } from './format.ts';
+import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, shortHex, workerLabel } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -8,6 +8,16 @@ test('formatCkb: целые shannon без потери точности', () =>
   expect(formatCkb(1)).toBe('0.00000001');
   expect(formatCkb(0)).toBe('0.00');
   expect(formatCkb(-15_750_000)).toBe('-0.1575');
+});
+
+test('formatCkbShort: не больше 4 знаков, отбрасывание без округления вверх', () => {
+  expect(formatCkbShort(99_984_985_000)).toBe('999.8498');
+  expect(formatCkbShort(99_999_999)).toBe('0.9999');
+  expect(formatCkbShort(15_000_000)).toBe('0.15');
+  expect(formatCkbShort(100_000_000)).toBe('1.00');
+  expect(formatCkbShort(1)).toBe('0.00');
+  expect(formatCkbShort(0)).toBe('0.00');
+  expect(formatCkbShort(-15_750_000)).toBe('-0.1575');
 });
 
 test('shortHex: сокращает длинное, короткое не трогает', () => {
