@@ -9,11 +9,11 @@ const STEPS = [
   ['Render', 'A worker renders the frame with Blender Cycles.'],
   ['Encrypt', 'The worker encrypts it with a key that is also the preimage of its payment invoice.'],
   ['Pay', 'You pay the invoice over Fiber and receive the key privately inside the channel.'],
-  ['Verify', 'Your browser decrypts and verifies the frame in about 20 ms. A worker that cheats is cut off after the first bad frame.'],
+  ['Verify', 'Your browser decrypts and verifies the frame itself. A worker that cheats is cut off after the first bad frame.'],
 ];
 
 const WHY = [
-  'Sub-cent payments: paying per frame is cheap enough to make sense.',
+  'Payments are small and fast enough to pay for every single frame.',
   'The preimage reaches only the payer, inside the channel, so it works as a decryption key (on a public chain everyone would see it).',
   'The Hub fee is taken by the protocol while forwarding. The Hub holds no deposits, and on pause the unspent remainder stays in your channel.',
 ];
