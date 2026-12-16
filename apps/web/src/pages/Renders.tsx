@@ -7,33 +7,32 @@ import { loadReplayIndex } from '../guide/guide.ts';
 import { renderHref, replayHref } from '../routes.ts';
 import { indexOf } from '../source/replay.ts';
 import { INFO_TIMEOUT_MS, withTimeout } from '../source/types.ts';
-import { buildRows, loadStatuses, replayRuns, type JobStatus } from './renders.ts';
+import { buildRows, loadStatuses, replayRuns, type StatusResult } from './renders.ts';
 import './renders.css';
 
 /** История браузера (первые `limit`) и статусы с стенда; при `down` статусы не запрашиваются. */
 export function useRenderRows(limit: number) {
-  const { down } = useNetwork();
+  const { network, down } = useNetwork();
   const [history, setHistory] = useState<RenderEntry[]>(() => loadRenders(localStorage));
-  const [statuses, setStatuses] = useState<Record<string, JobStatus>>({});
+  const [statuses, setStatuses] = useState<Record<string, StatusResult>>({});
   const shown = useMemo(() => history.slice(0, limit), [history, limit]);
   const ids = shown.map((e) => e.job_id).join(',');
   useEffect(() => {
-    if (down || !ids) return;
-    let stopped = false;
+    if (!network || down || !ids) return; // до первого ответа сети статусы не запрашиваем
+    const ac = new AbortController();
     void loadStatuses(
       ids.split(','),
-      (id) => withTimeout(INFO_TIMEOUT_MS, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(id)}`, signal)),
-      (id, s) => !stopped && setStatuses((m) => ({ ...m, [id]: s })),
+      (id, parent) => withTimeout(INFO_TIMEOUT_MS, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(id)}`, signal), parent),
+      (id, s) => setStatuses((m) => ({ ...m, [id]: s })),
+      ac.signal,
     );
-    return () => {
-      stopped = true;
-    };
-  }, [ids, down]);
+    return () => ac.abort();
+  }, [ids, network, down]);
   const remove = (id: string) => {
     removeRender(localStorage, id);
     setHistory(loadRenders(localStorage));
   };
-  return { rows: buildRows(shown, statuses, down), remove, total: history.length };
+  return { rows: buildRows(shown, statuses, down), remove };
 }
 
 function RecordedRuns() {

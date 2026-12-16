@@ -1,15 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JobInfo } from '@framemesh/protocol';
 import { HttpError } from '../api.ts';
 import type { RenderEntry } from '../renders-history.ts';
-import { buildRows, formatStarted, loadStatuses, replayRuns, type JobStatus } from './renders.ts';
+import { buildRows, formatStarted, loadStatuses, replayRuns, type StatusResult } from './renders.ts';
 
 const entry = (id: string, scene: RenderEntry['scene'] = 'upload'): RenderEntry => ({ job_id: id, scene, created_at: '2026-12-16T10:42:30Z' });
 const info = { job_id: 'a', scene: 'neon-fiber-crystal', status: 'running', frames: 24, price: 15_000_000, verified: 7, verdicts: [] } as JobInfo;
 
 describe('buildRows', () => {
   it('ok / forgotten / unavailable / loading', () => {
-    const st: Record<string, JobStatus> = { a: { kind: 'ok', info }, b: { kind: 'forgotten' }, c: { kind: 'unavailable' } };
+    const st: Record<string, StatusResult> = { a: { kind: 'ok', info }, b: { kind: 'forgotten' }, c: { kind: 'unavailable' } };
     const rows = buildRows([entry('a', 'neon-fiber-crystal'), entry('b'), entry('c'), entry('d')], st);
     expect(rows[0]).toMatchObject({ title: 'Neon Fiber Crystal', status: 'running', verified: '7 / 24', price: '0.15', started: '2026-12-16 10:42Z' });
     expect(rows[1]).toMatchObject({ title: 'Custom .blend', status: 'Forgotten by the stand', forgotten: true, verified: '—' });
@@ -38,9 +38,26 @@ describe('loadStatuses', () => {
       return info;
     };
     const got: Record<string, string> = {};
-    await loadStatuses(['gone', 'bad', 'a', 'b', 'c', 'd', 'e', 'f'], get, (id, s) => (got[id] = s.kind));
+    await loadStatuses(['gone', 'bad', 'a', 'b', 'c', 'd', 'e', 'f'], get, (id, s) => (got[id] = s.kind), new AbortController().signal);
     expect(got).toMatchObject({ gone: 'forgotten', bad: 'unavailable', a: 'ok', f: 'ok' });
     expect(peak).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('loadStatuses: abort', () => {
+  it('после abort очередь не шлёт запросы и onStatus молчит', async () => {
+    vi.useFakeTimers();
+    const ac = new AbortController();
+    const get = vi.fn((_id: string, signal: AbortSignal) => new Promise<JobInfo>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')))));
+    const onStatus = vi.fn();
+    const done = loadStatuses(['1', '2', '3', '4', '5', '6', '7', '8'], get, onStatus, ac.signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(get).toHaveBeenCalledTimes(4);
+    ac.abort();
+    await done;
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(onStatus).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });
 

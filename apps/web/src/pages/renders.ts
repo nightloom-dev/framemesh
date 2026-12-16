@@ -6,7 +6,7 @@ import type { RenderEntry } from '../renders-history.ts';
 import { createLimiter } from '../source/types.ts';
 
 /** Ответ стенда по одному джобу: известен, забыт (404: джобы живут в памяти coordinator) или не получен. */
-export type JobStatus = { kind: 'ok'; info: JobInfo } | { kind: 'forgotten' } | { kind: 'unavailable' };
+export type StatusResult = { kind: 'ok'; info: JobInfo } | { kind: 'forgotten' } | { kind: 'unavailable' };
 
 export interface RenderRow {
   id: string;
@@ -28,7 +28,7 @@ export function formatStarted(iso: string): string {
 }
 
 /** История + известные статусы (по id) → строки таблицы. Нет записи в `statuses` — статус грузится. */
-export function buildRows(history: RenderEntry[], statuses: Record<string, JobStatus>, standDown = false): RenderRow[] {
+export function buildRows(history: RenderEntry[], statuses: Record<string, StatusResult>, standDown = false): RenderRow[] {
   return history.map((e) => {
     const st = statuses[e.job_id];
     const ok = st?.kind === 'ok' ? st.info : null;
@@ -46,19 +46,23 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, JobSt
   });
 }
 
-/** Статусы джобов, не больше 4 запросов разом; `onStatus` зовётся по мере ответов. */
+/** Статусы джобов, не больше 4 запросов разом; `onStatus` зовётся по мере ответов, после `signal.abort()` — нет. */
 export async function loadStatuses(
   ids: string[],
-  get: (id: string) => Promise<JobInfo>,
-  onStatus: (id: string, s: JobStatus) => void,
+  get: (id: string, signal: AbortSignal) => Promise<JobInfo>,
+  onStatus: (id: string, s: StatusResult) => void,
+  signal: AbortSignal,
 ): Promise<void> {
   const limit = createLimiter();
   await Promise.all(
     ids.map((id) =>
       limit(async () => {
+        if (signal.aborted) return; // очередь после abort запросов не делает
         try {
-          onStatus(id, { kind: 'ok', info: await get(id) });
+          const info = await get(id, signal);
+          if (!signal.aborted) onStatus(id, { kind: 'ok', info });
         } catch (e) {
+          if (signal.aborted) return;
           onStatus(id, { kind: isNotFound(e) ? 'forgotten' : 'unavailable' });
         }
       }),

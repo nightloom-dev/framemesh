@@ -43,7 +43,7 @@ export function JudgeSteps() {
           <label>
             <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} /> <span>{st.text}</span>
           </label>{' '}
-          <a href={st.href}>{i === 0 ? 'Open New render' : 'Open renders'}</a>
+          <a href={st.href}>{st.link}</a>
         </li>
       ))}
     </ol>

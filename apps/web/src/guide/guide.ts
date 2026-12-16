@@ -8,12 +8,12 @@ import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 export const STEPS_KEY = 'framemesh.guide.steps';
 
 /** Judges' 2-Minute Test (SPEC §9.2): один список для /guide и Overview. Шаги 2–5 идут на страницу последнего рендера. */
-export const JUDGE_STEPS: { text: string; href: string }[] = [
-  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new' },
-  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/app/renders' },
-  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/renders' },
-  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/renders' },
-  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/renders' },
+export const JUDGE_STEPS: { text: string; href: string; link: string }[] = [
+  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new', link: 'Open New render' },
+  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/app/renders', link: 'Open renders' },
+  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/renders', link: 'Open renders' },
+  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/renders', link: 'Open renders' },
+  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/renders', link: 'Open renders' },
 ];
 export const STEP_COUNT = JUDGE_STEPS.length;
 
