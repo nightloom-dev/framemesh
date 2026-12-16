@@ -88,6 +88,11 @@ export function Inspector() {
       </section>
     );
   }
+  const close = () => {
+    select(null);
+    // фокус не теряется в body: возвращаем на ячейку кадра в таймлайне
+    document.querySelector<HTMLElement>(`[data-testid="frame-${selectedK}"]`)?.focus();
+  };
   const r = paidResult(a, check?.result);
   const sha = !a.preimage ? 'not paid yet' : shaOk === null ? '...' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
   const th = DEFAULT_THRESHOLDS;
@@ -96,11 +101,11 @@ export function Inspector() {
       className="panel area-inspector inspector"
       data-testid="inspector"
       data-status={view.status ?? ''}
-      onKeyDown={(e) => isEscape(e) && select(null)}
+      onKeyDown={(e) => isEscape(e) && close()}
     >
       <div className="inspector-head">
         <h2>Inspector - frame {selectedK}</h2>
-        <button type="button" data-testid="inspector-close" onClick={() => select(null)}>Close</button>
+        <button type="button" data-testid="inspector-close" onClick={close}>Close</button>
       </div>
       {list.length > 1 && (
         <div className="attempts">
