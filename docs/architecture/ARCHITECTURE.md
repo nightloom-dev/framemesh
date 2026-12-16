@@ -15,7 +15,7 @@ Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruis
 | --- | --- | --- | --- |
 | root | workspaces, TS, lint, vitest, Playwright, CI, `npm run` скриптов | naezo | ADR-0003 |
 | protocol | контракт: типы, общие константы (ADR-0015), `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, `summarizeMetrics`, фикстуры | naezo | `docs/modules/protocol.md` |
-| web | Studio, `/guide`, проверка кадров в браузере, Replay; образ `apps/web/Dockerfile` | naezo | `docs/modules/web.md` |
+| web | лендинг `/`, приложение `/app/*` (Overview, New render, Renders, страница джоба, Replay, Network, Add-on — ADR-0021), `/guide`, проверка кадров в браузере; образ `apps/web/Dockerfile` | naezo | `docs/modules/web.md`, `web-site.md` |
 | addon | `framemesh_addon.py` на `urllib` | naezo | `docs/modules/addon.md` |
 | scenes | 3 демо-сцены `.blend` | naezo | `docs/modules/scenes.md` |
 | acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | шапки скриптов, `e2e/README.md` |
@@ -71,7 +71,7 @@ add-on (он опрашивает `GET /api/jobs/:id` до `done`); `POST /api/j
 
 Replay: coordinator пишет `replays/<run>/` (формат — `contracts/protocol.md`; в конце джоба — и `output.{zip,mp4}`) → `npm run export-replay -- <run>`
 копирует в `apps/web/public/replay/<run>/` и делает записью по умолчанию (`/replay/index.json`: `default`,
-`outputs`) → web в `?mode=replay` читает её
+`outputs`) → web на `/app/replay` читает её
 статикой через `createReplaySource` (тот же интерфейс `JobSource`), без backend. `npm run metrics` и `/guide`
 считают сводку `summarizeMetrics`.
 
@@ -91,5 +91,6 @@ Replay: coordinator пишет `replays/<run>/` (формат — `contracts/pro
 0013 — двойники в `apps/*` под INV-9, внешний пакет только из своего манифеста (INV-13);
 0015 — protocol v0.2: общие константы контракта вместо копий в модулях; 0016 — coordinator на `node:http`
 без Fastify; 0017 — заметки модулей и контракты на английском (их читает судья), процесс — на русском;
-0019 — каждый сетевой запрос web со сроком и отменой, `fetch` только в четырёх местах (INV-14).
-Номеров 0008, 0010, 0012, 0014 и 0018 нет.
+0019 — каждый сетевой запрос web со сроком и отменой, `fetch` только в четырёх местах (INV-14);
+0021 — структура сайта: лендинг, приложение под `/app` из страниц, маршруты своим кодом, без логина.
+Номеров 0008, 0010, 0012, 0014, 0018 и 0020 нет.
