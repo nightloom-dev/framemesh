@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RogueMode } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
 import { useJobSession } from '../session.tsx';
+import { isFinished } from './controls.ts';
 import { activeMode, arm, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
@@ -34,6 +35,9 @@ export function RoguePanel() {
     <section className="panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <h2>Inject Rogue Worker</h2>
       <p className="rogue-lead"><strong>Demo controls.</strong> Make worker W2 cheat to see the circuit breaker</p>
+      {isFinished(view.status) ? (
+        <p>The render has finished. Start a new render to try an attack.</p>
+      ) : (
       <div className="rogue-buttons">
         {ROGUE_OPTIONS.map(({ mode, label }) => (
           <button
@@ -49,6 +53,7 @@ export function RoguePanel() {
           </button>
         ))}
       </div>
+      )}
       {unavailable && <p className="rogue-error" data-testid="rogue-unavailable">{ROGUE_UNAVAILABLE}</p>}
       {err && !unavailable && <p className="rogue-error" role="alert">{err}</p>}
     </section>

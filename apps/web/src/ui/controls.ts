@@ -15,6 +15,9 @@ export function availableActions(status: JobStatus | null): JobAction[] {
   return (status && BY_STATUS[status]) || [];
 }
 
+/** Джоб завершён (done, cancelled, failed): статус известен и действий нет. */
+export const isFinished = (status: JobStatus | null): boolean => status !== null && availableActions(status).length === 0;
+
 /** POST /api/jobs/:id/<action>; ошибка API — исключение с её текстом. */
 export async function postJobAction(jobId: string, action: JobAction): Promise<void> {
   await postJson(`/api/jobs/${encodeURIComponent(jobId)}/${action}`);

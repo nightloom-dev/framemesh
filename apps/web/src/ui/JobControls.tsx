@@ -4,7 +4,7 @@ import { formatCkb } from '../format.ts';
 import { replayHref } from '../routes.ts';
 import { useRoute } from '../nav.tsx';
 import { parseSpeed } from '../session-logic.ts';
-import { availableActions, jobTitle, postJobAction, REPLAY_SPEEDS, type JobAction } from './controls.ts';
+import { availableActions, isFinished, jobTitle, postJobAction, REPLAY_SPEEDS, type JobAction } from './controls.ts';
 import './job-controls.css';
 
 const LABEL: Record<JobAction, string> = { pause: 'Pause', resume: 'Resume', cancel: 'Cancel' };
@@ -59,6 +59,7 @@ export function JobControls() {
           ))}
         </div>
       )}
+      {!replay && isFinished(status) && <p><a className="button" href="/app/new">New render</a></p>}
       {error && <p className="job-controls-error" role="alert">{error}</p>}
       {status === 'paused' && (
         <p className="job-controls-paused">
