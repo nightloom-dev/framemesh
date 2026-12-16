@@ -31,3 +31,9 @@ export const workerLabel = (w: string): string => w.toUpperCase();
 
 /** Оплачено за кадр: цена + комиссия; цены нет (Replay без манифеста, Live без JobInfo) — "-". */
 export const formatPaid = (price: Shannons | null, fee: Shannons | undefined): string => (price == null ? '-' : formatCkb(price + (fee ?? 0)));
+
+/** Итог по оплаченным кадрам: сколько, сумма Paid (цена + комиссия; цены нет — null) и сумма комиссии. */
+export function paymentTotals(rows: { fee?: Shannons }[], price: Shannons | null): { frames: number; paid: Shannons | null; fee: Shannons } {
+  const fee = rows.reduce((sum, r) => sum + (r.fee ?? 0), 0);
+  return { frames: rows.length, paid: price == null ? null : price * rows.length + fee, fee };
+}
