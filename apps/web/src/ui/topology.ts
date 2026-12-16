@@ -1,4 +1,7 @@
-import type { NetworkChannel, NodeRole } from '@framemesh/protocol';
+import { WORKER_IDS, type NetworkChannel, type NodeRole } from '@framemesh/protocol';
+
+/** Роли нод в порядке показа (полоса баланса и Topology). */
+export const ROLES: NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
 
 /** Что делает нода (SPEC §3.3) и симулирована ли она на нашем VPS (SPEC §11: Artist и воркеры). */
 export const ROLE_INFO: Record<NodeRole, { does: string; simulated: boolean }> = {

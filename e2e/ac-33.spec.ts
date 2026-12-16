@@ -66,6 +66,9 @@ test('старые ссылки заменяются, неизвестный п�
 
 test('/api недоступен: на /app и /app/new одно состояние «стенд недоступен» со ссылкой на запись', async ({ page }) => {
   await page.route('**/api/**', (r) => r.abort());
+  await page.addInitScript(() => localStorage.setItem('framemesh.renders', JSON.stringify([{ job_id: 'old-job', scene: 'upload', created_at: '2026-12-16T10:42:30Z' }])));
+  const jobRequests: string[] = [];
+  page.on('request', (r) => new URL(r.url()).pathname.startsWith('/api/jobs/') && jobRequests.push(r.url()));
   for (const path of ['/app', '/app/new']) {
     await page.goto(path);
     const offline = page.getByTestId('stand-offline');
@@ -73,9 +76,16 @@ test('/api недоступен: на /app и /app/new одно состояни
     await expect(offline).toContainText('Live stand is offline');
     await expect(offline.getByRole('link')).toHaveAttribute('href', '/app/replay');
     await expect(page.getByTestId('stand-offline')).toHaveCount(1);
+    await expect(page.getByTestId('scene-picker')).toHaveCount(0);
   }
   await expect(page.locator('button[data-testid^="scene-"]')).toHaveCount(0);
   await expect(page.getByTestId('upload-blend')).toHaveCount(0);
+  // история в localStorage: при недоступном /api статусы джобов не запрашиваются ни на /app, ни на /app/renders
+  await page.goto('/app/renders');
+  await expect(page.getByTestId('renders-list').getByRole('link', { name: 'old-job' })).toBeVisible();
+  await page.goto('/app');
+  await expect(page.getByTestId('recent-renders')).toContainText('old-job');
+  expect(jobRequests).toEqual([]);
 });
 
 test('/app/addon: файл add-on отдаётся с кодом 200; на /app/replay запросов к /api и /ws нет', async ({ page, request }) => {

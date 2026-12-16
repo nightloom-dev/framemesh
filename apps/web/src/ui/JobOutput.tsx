@@ -77,7 +77,7 @@ function JobOutputBody() {
   };
 
   return (
-    <section className="panel area-job-output job-output" data-testid="job-output" data-status={view.status ?? ''}>
+    <section className="panel job-output" data-testid="job-output" data-status={view.status ?? ''}>
       <h2>Output</h2>
       {base && (
         <>

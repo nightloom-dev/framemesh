@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { formatCkb, formatCkbShort, shortHex } from '../format.ts';
 import { useNetwork } from '../network.tsx';
 import type { Route } from '../routes.ts';
-import { channelBalance, networkBadge } from '../ui/channel.ts';
+import { artistChannel, networkBadge } from '../ui/channel.ts';
 import './shell.css';
 
 const MENU: { href: string; label: string; testid: string; on: (r: Route) => boolean }[] = [
@@ -32,8 +32,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const replay = route.name === 'replay';
   const { network, down } = useNetwork();
   const { text, simulated, muted } = networkBadge(replay ? 'replay' : 'live', network, down);
-  const channel = network?.channels.find((c) => c.from === 'artist' && c.to === 'hub');
-  const balance = channel ? channelBalance(channel, null).shannons : null;
+  const { balance } = artistChannel(network);
   const artist = network?.nodes.find((n) => n.role === 'artist');
   return (
     <div className="shell">
@@ -48,7 +47,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
               Artist balance: <span className="num">{balance == null ? '—' : formatCkbShort(balance)}</span> CKB
             </span>
           )}
-          <span data-testid="account">Demo artist · simulated{artist && <> <span className="num" title={artist.node_id}>{shortHex(artist.node_id)}</span></>}</span>
+          <span data-testid="account">Demo artist · simulated{artist && !replay && <> <span className="num" title={artist.node_id}>{shortHex(artist.node_id)}</span></>}</span>
         </span>
       </header>
       <nav className="shell-nav" aria-label="App" data-testid="app-nav">

@@ -17,7 +17,7 @@ function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
   const { view, error, jobNotFound, mode } = useJobSession();
   if (state === 'job' && !error) return null;
   return (
-    <section className="panel area-job-state job-state">
+    <section className="panel job-state">
       {state === 'queued' && (
         <p data-testid="queue-info">
           Queued{view.position != null && <> — position <span className="num">{view.position}</span></>}

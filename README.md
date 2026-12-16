@@ -16,7 +16,7 @@ Node 22.18+ is required; Blender 4.5 LTS only for the local stand and the add-on
 
 ```sh
 # Replay in the browser, no backend: a recorded job with real ciphertext, preimages and verification
-npm run dev -w @framemesh/web        # open http://localhost:5173/?mode=replay  (add &speed=20 to fast-forward)
+npm run dev -w @framemesh/web        # open http://localhost:5173/app/replay  (add ?speed=20 to fast-forward)
 
 # Local stand without coins: the real coordinator, three real workers with Blender, a simulated Fiber network
 BLENDER_BIN=/path/to/blender node apps/coordinator/scripts/dev-stand.ts

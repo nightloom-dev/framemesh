@@ -26,6 +26,15 @@ export const formatMetric = (v: number | null | undefined): string => (v == null
 /** Миллисекунды целыми: 11.734918000000022 → "12". */
 export const formatMs = (ms: number): string => String(Math.round(ms));
 
+/** "2026-12-13 10:42Z" (UTC, до минуты); не дата — как есть. */
+export function formatUtcMinute(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 16).replace('T', ' ')}Z`;
+}
+
+/** Размер файла: от 1 МБ — "1.5 MB", иначе целые "KB" (не меньше 1). */
+export const formatSize = (b: number): string => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
 /** Имя воркера для UI: w1 -> "W1". */
 export const workerLabel = (w: string): string => w.toUpperCase();
 

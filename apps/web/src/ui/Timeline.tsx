@@ -88,7 +88,7 @@ export function Timeline() {
   const total = totalFrames ?? seen;
   const ks = Object.keys(view.frames).map(Number).sort((a, b) => a - b);
   return (
-    <section className="panel area-timeline timeline" data-testid="timeline" data-status={view.status ?? ''}>
+    <section className="panel timeline" data-testid="timeline" data-status={view.status ?? ''}>
       <h2>Timeline</h2>
       <p className="progress num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
         {done} / {total} frames verified{failed > 0 && ` · ${failed} could not be verified`}

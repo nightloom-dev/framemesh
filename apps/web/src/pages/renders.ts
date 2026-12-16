@@ -1,7 +1,7 @@
 // Чистая сборка строк списка рендеров: история браузера + ответы GET /api/jobs/<id> (ADR-0021). Без DOM.
 import { DEMO_SCENES, type JobInfo, type ReplayIndex } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { formatCkb } from '../format.ts';
+import { formatCkb, formatUtcMinute } from '../format.ts';
 import type { RenderEntry } from '../renders-history.ts';
 import { createLimiter } from '../source/types.ts';
 
@@ -21,12 +21,6 @@ export interface RenderRow {
 
 export const sceneTitle = (scene: string): string => DEMO_SCENES.find((s) => s.scene_id === scene)?.title ?? 'Custom .blend';
 
-/** "2026-12-13 10:42Z"; не дата — как есть. */
-export function formatStarted(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 16).replace('T', ' ')}Z`;
-}
-
 /** История + известные статусы (по id) → строки таблицы. Нет записи в `statuses` — статус грузится. */
 export function buildRows(history: RenderEntry[], statuses: Record<string, StatusResult>, standDown = false): RenderRow[] {
   return history.map((e) => {
@@ -41,7 +35,7 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, Statu
       forgotten: st?.kind === 'forgotten',
       verified: ok ? `${ok.verified} / ${ok.frames}` : '—',
       price: ok ? formatCkb(ok.price) : '—',
-      started: formatStarted(e.created_at),
+      started: formatUtcMinute(e.created_at),
     };
   });
 }
@@ -68,6 +62,18 @@ export async function loadStatuses(
       }),
     ),
   );
+}
+
+/** Загрузка статусов для эффекта: сети нет, стенд недоступен или ids пусты — запросов нет (undefined); иначе возвращает очистку, прерывающую запросы и очередь. */
+export function watchStatuses(
+  { network, down, ids }: { network: unknown; down: boolean; ids: string[] },
+  get: (id: string, signal: AbortSignal) => Promise<JobInfo>,
+  onStatus: (id: string, s: StatusResult) => void,
+): (() => void) | undefined {
+  if (!network || down || !ids.length) return;
+  const ac = new AbortController();
+  void loadStatuses(ids, get, onStatus, ac.signal);
+  return () => ac.abort();
 }
 
 /** Записи из индекса: запись по умолчанию первой, дальше ключи outputs без повторов. */

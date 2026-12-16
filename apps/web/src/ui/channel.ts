@@ -9,6 +9,12 @@ export function channelBalance(c: NetworkChannel, b: Balances | null): { owner: 
   return { owner: workerLabel(c.to), shannons: b?.workers[w] ?? c.remote_balance };
 }
 
+/** Канал Artist→Hub и баланс Artist в нём (до событий джоба); сети или канала нет — оба null. */
+export function artistChannel(network: Pick<NetworkInfo, 'channels'> | null): { channel: NetworkChannel | null; balance: Shannons | null } {
+  const channel = network?.channels.find((c) => c.from === 'artist' && c.to === 'hub') ?? null;
+  return { channel, balance: channel && channelBalance(channel, null).shannons };
+}
+
 /** Бейдж шапки (SPEC §9.1): Replay; Live — «● Live» до загрузки сети, «● Live · offline» — coordinator недоступен, «● Live Pudge Testnet» или «● Live · Simulated network» (локальный стенд). */
 export function networkBadge(mode: 'live' | 'replay', network: Pick<NetworkInfo, 'simulated'> | null, down = false): { text: string; simulated: boolean; muted: boolean } {
   if (mode === 'replay') return { text: 'Replay', simulated: false, muted: false };

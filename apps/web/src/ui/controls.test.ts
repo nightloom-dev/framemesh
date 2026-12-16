@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobStatus } from '@framemesh/protocol';
-import { availableActions, jobTitle, pageState, postJobAction } from './controls.ts';
+import { availableActions, isFinished, jobTitle, pageState, postJobAction } from './controls.ts';
 
 describe('availableActions', () => {
   const cases: [JobStatus | null, string[]][] = [
@@ -54,4 +54,8 @@ describe('pageState', () => {
     ['replay without a recording', { mode: 'replay', error: 'x', networkDown: true }, 'error'],
     ['replay loading', { mode: 'replay' }, 'job'],
   ] as const)('%s', (_n, over, expected) => expect(pageState({ ...base, ...over })).toBe(expected));
+});
+
+it('isFinished: только done, cancelled, failed', () => {
+  expect((['queued', 'running', 'paused', 'done', 'cancelled', 'failed', null] as const).map(isFinished)).toEqual([false, false, false, true, true, true, false]);
 });

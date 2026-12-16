@@ -26,3 +26,19 @@ it('ответ null — down и повтор через 5 с; следующий
   expect(state).toEqual({ network: net, down: false });
   stop();
 });
+
+it('stop() прерывает запрос в полёте; состояние после него не меняется', async () => {
+  let state: NetworkState = { network: null, down: false };
+  let signal: AbortSignal | undefined;
+  const get = vi.fn((s: AbortSignal) => {
+    signal = s;
+    return new Promise<unknown>(() => {});
+  });
+  const stop = pollNetwork(get, (u) => (state = u(state)));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(signal?.aborted).toBe(false);
+  stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(signal?.aborted).toBe(true);
+  expect(state).toEqual({ network: null, down: false });
+});

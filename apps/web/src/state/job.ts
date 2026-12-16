@@ -63,6 +63,8 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
   switch (e.type) {
     case 'reset':
       return initialJobView;
+    case 'job_info': // состояние из JobInfo действует, пока событий джоба не было: событие WS главнее
+      return view.status === null ? { ...view, status: e.status, position: e.position, eta_s: e.eta_s } : view;
     case 'job_state':
       return { ...view, status: e.status, position: e.position, eta_s: e.eta_s };
     case 'frame_assigned': {

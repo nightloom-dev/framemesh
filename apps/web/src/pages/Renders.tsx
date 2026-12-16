@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JobInfo, ReplayIndex } from '@framemesh/protocol';
 import { getJson } from '../api.ts';
 import { useNetwork } from '../network.tsx';
 import { loadRenders, removeRender, type RenderEntry } from '../renders-history.ts';
-import { loadReplayIndex } from '../guide/guide.ts';
 import { renderHref, replayHref } from '../routes.ts';
-import { indexOf } from '../source/replay.ts';
+import { fetchReplayIndex, indexOf } from '../source/replay.ts';
 import { INFO_TIMEOUT_MS, withTimeout } from '../source/types.ts';
-import { buildRows, loadStatuses, replayRuns, type StatusResult } from './renders.ts';
+import { buildRows, replayRuns, watchStatuses, type StatusResult } from './renders.ts';
 import './renders.css';
 
 /** История браузера (первые `limit`) и статусы с стенда; при `down` статусы не запрашиваются. */
@@ -17,17 +16,18 @@ export function useRenderRows(limit: number) {
   const [statuses, setStatuses] = useState<Record<string, StatusResult>>({});
   const shown = useMemo(() => history.slice(0, limit), [history, limit]);
   const ids = shown.map((e) => e.job_id).join(',');
-  useEffect(() => {
-    if (!network || down || !ids) return; // до первого ответа сети статусы не запрашиваем
-    const ac = new AbortController();
-    void loadStatuses(
-      ids.split(','),
-      (id, parent) => withTimeout(INFO_TIMEOUT_MS, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(id)}`, signal), parent),
-      (id, s) => setStatuses((m) => ({ ...m, [id]: s })),
-      ac.signal,
-    );
-    return () => ac.abort();
-  }, [ids, network, down]);
+  const known = useRef(statuses);
+  known.current = statuses;
+  useEffect(
+    () =>
+      watchStatuses(
+        // после Remove спрашиваем только тех, чей статус неизвестен (или не получен)
+        { network, down, ids: ids ? ids.split(',').filter((id) => known.current[id]?.kind !== 'ok' && known.current[id]?.kind !== 'forgotten') : [] },
+        (id, parent) => withTimeout(INFO_TIMEOUT_MS, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(id)}`, signal), parent),
+        (id, s) => setStatuses((m) => ({ ...m, [id]: s })),
+      ),
+    [ids, network, down],
+  );
   const remove = (id: string) => {
     removeRender(localStorage, id);
     setHistory(loadRenders(localStorage));
@@ -38,7 +38,7 @@ export function useRenderRows(limit: number) {
 function RecordedRuns() {
   const [index, setIndex] = useState<ReplayIndex | null | 'loading' | 'error'>('loading');
   useEffect(() => {
-    void loadReplayIndex().then((r) => setIndex(r && 'error' in r ? 'error' : indexOf(r)));
+    void fetchReplayIndex().then((r) => setIndex(r && 'error' in r ? 'error' : indexOf(r)));
   }, []);
   const runs = typeof index === 'object' ? replayRuns(index) : [];
   return (

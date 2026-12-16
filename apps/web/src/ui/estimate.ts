@@ -11,6 +11,3 @@ export function maxFeePpm(network: NetworkInfo | null): number | null {
   const fees = network?.channels.filter((c) => c.from === 'hub').map((c) => c.fee_ppm) ?? [];
   return fees.length ? Math.max(...fees) : null;
 }
-
-/** local_balance Artist из канала artist→hub; нет канала — null. */
-export const artistBalance = (network: NetworkInfo | null): Shannons | null => network?.channels.find((c) => c.from === 'artist')?.local_balance ?? null;
