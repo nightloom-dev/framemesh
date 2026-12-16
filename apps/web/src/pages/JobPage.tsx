@@ -47,7 +47,7 @@ function JobBody() {
   const inspector = selectedK !== null;
   return (
     <main className="job-page" data-testid="page-job">
-      <div className={`job-grid${inspector ? ' has-inspector' : ''}`}>
+      <div className="job-grid">
         <JobControls />
         <CbBanner />
         <NetworkStrip network={network} down={networkDown} balances={view.balances} cut={view.breakers.map((b) => b.worker)} status={view.status} />
@@ -55,8 +55,10 @@ function JobBody() {
         <JobState state={state} />
         {state === 'job' && (
           <>
-            <Timeline />
-            {inspector ? <Inspector /> : <p className="job-hint">Select a frame to inspect its payment and verification</p>}
+            <div className={`job-frames${inspector ? ' has-inspector' : ''}`}>
+              <Timeline />
+              {inspector ? <Inspector /> : <p className="job-hint">Select a frame to inspect its payment and verification</p>}
+            </div>
             <PaymentLog />
             <JobOutput />
           </>

@@ -33,8 +33,8 @@ export function RoguePanel() {
   if (sessionMode === 'replay') return null; // Demo controls только в Live
   return (
     <section className="panel area-rogue-panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
-      <h2>Demo controls</h2>
-      <p className="rogue-lead">Make worker W2 cheat to see the circuit breaker</p>
+      <h2>Inject Rogue Worker</h2>
+      <p className="rogue-lead"><strong>Demo controls.</strong> Make worker W2 cheat to see the circuit breaker</p>
       <div className="rogue-buttons">
         {ROGUE_OPTIONS.map(({ mode, label }) => (
           <button
