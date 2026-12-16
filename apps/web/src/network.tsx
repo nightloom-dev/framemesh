@@ -13,24 +13,36 @@ export interface NetworkState {
 
 const Ctx = createContext<NetworkState>({ network: null, down: false });
 
+/** Ответ похож на NetworkInfo: копия сайта без backend отдаёт html/пусто с кодом 200 — это сбой, а не сеть. */
+export const isNetworkInfo = (x: unknown): x is NetworkInfo =>
+  typeof x === 'object' && x !== null && Array.isArray((x as NetworkInfo).nodes) && Array.isArray((x as NetworkInfo).channels);
+
+/** Запрашивает сеть, пока не ответит; сбой (в том числе ответ не той формы) — `down` и повтор `networkRetryMs`. Возвращает остановку. */
+export function pollNetwork(get: (signal: AbortSignal) => Promise<unknown>, set: (update: (s: NetworkState) => NetworkState) => void): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  let stopped = false;
+  let attempt = 0;
+  const fail = () => {
+    if (stopped) return;
+    set((s) => ({ ...s, down: true }));
+    timer = setTimeout(load, networkRetryMs(attempt++));
+  };
+  const load = () =>
+    withTimeout(INFO_TIMEOUT_MS, get).then((r) => {
+      if (stopped) return;
+      if (isNetworkInfo(r)) set(() => ({ network: r, down: false }));
+      else fail();
+    }, fail);
+  void load();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 export function NetworkProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [state, setState] = useState<NetworkState>({ network: null, down: false });
-  useEffect(() => {
-    if (!enabled) return;
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    let attempt = 0;
-    const load = () =>
-      withTimeout(INFO_TIMEOUT_MS, (signal) => getJson<NetworkInfo>('/api/network', signal)).then(
-        (network) => !stopped && setState({ network, down: false }),
-        () => !stopped && (setState((s) => ({ ...s, down: true })), (timer = setTimeout(load, networkRetryMs(attempt++)))),
-      );
-    void load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [enabled]);
+  useEffect(() => (enabled ? pollNetwork((signal) => getJson<NetworkInfo>('/api/network', signal), setState) : undefined), [enabled]);
   const value = useMemo(() => state, [state]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

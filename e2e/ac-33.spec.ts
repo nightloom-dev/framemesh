@@ -105,3 +105,9 @@ test('New render: сцена создаёт джоб, адрес — стран�
   await page.getByTestId('app-nav').getByRole('link', { name: 'Renders' }).click();
   await expect(page.getByTestId('renders-list').getByRole('link', { name: FAKE_JOB })).toHaveAttribute('href', `/app/renders/${FAKE_JOB}`);
 });
+
+test('/api/network отвечает 200 text/html (копия сайта без backend): stand-offline на /app', async ({ page }) => {
+  await page.route('**/api/network', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }));
+  await page.goto('/app');
+  await expect(page.getByTestId('stand-offline')).toBeVisible();
+});
