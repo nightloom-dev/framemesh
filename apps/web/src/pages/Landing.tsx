@@ -33,7 +33,7 @@ export function Landing() {
     <main className="page page-landing" data-testid="page-landing">
       <section id="hero">
         <h1>Peer-to-peer Blender Cycles rendering, paid frame by frame over Fiber.</h1>
-        <p>You pay only for a frame you have verified, and you never lose more than the price of one frame.</p>
+        <p>Each frame is encrypted with a key that is the preimage of its payment: you unlock it by paying, check it in your browser, and never lose more than the price of one frame.</p>
         <p className="actions">
           <a className="button" href="/app" data-testid="launch-app">Launch app</a>
           <a href={replayHref()} data-testid="watch-replay">Watch a recorded run</a>
@@ -75,7 +75,7 @@ export function Landing() {
 
       <section id="pricing">
         <h2>Pricing</h2>
-        <p>Default price: <span className="num">{formatCkb(DEFAULT_PRICE_PER_FRAME)}</span> CKB per frame. The Hub fee is 5%, taken by the protocol while forwarding. The Hub holds no deposits; on pause the unspent remainder stays in the artist&apos;s channel.</p>
+        <p>Default price: <span className="num">{formatCkb(DEFAULT_PRICE_PER_FRAME)}</span> CKB per frame. The Hub fee is 5%, taken by the protocol while forwarding. The Hub holds no deposits; on pause the unspent remainder stays in your channel.</p>
       </section>
 
       <section id="addon">
@@ -85,8 +85,8 @@ export function Landing() {
 
       <section id="real-vs-simulated">
         <h2>Real vs simulated</h2>
-        <p>Real: fnn v0.10.1 nodes and channels on Pudge Testnet, multihop with the 5% Hub fee, Blender Cycles rendering, AES-256-GCM encryption, verification in your browser, the Circuit Breaker and the three attacks.</p>
-        <p>Simulated: the artist side (our node pays, not your wallet), the three workers (our containers on one VPS), channel rebalancing, and the money itself (test CKB with no value). Replay is a recording of a real past run. <a href="/guide">Full table</a></p>
+        <p>Real: fnn v0.10.1 nodes and channels on Pudge Testnet, multihop with the 5% Hub fee, Blender Cycles rendering, AES-256-GCM encryption, verification in your browser, the Circuit Breaker and the three attacks, the Worker Stake Cell and Reputation Cell on Pudge Testnet, the Blender add-on.</p>
+        <p>Simulated: the artist side (our node pays, not your wallet), the three workers (our containers on one VPS), and the money itself (test CKB with no value). Channel rebalancing is a service step: workers return CKB to the artist so the demo keeps running. Replay is a recording of a real past run. <a href="/guide">Full table</a></p>
       </section>
 
       <section id="judges">
