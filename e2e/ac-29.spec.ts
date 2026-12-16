@@ -16,11 +16,19 @@ const PAGES = [
   ['/app/addon', 'page-addon'],
   ['/guide', 'guide'],
 ] as const;
-const AREAS = ['topology-bar', 'timeline', 'inspector', 'rogue-panel', 'job-controls'];
+const AREAS = ['job-controls', 'network-strip', 'timeline', 'inspector', 'payment-log'];
 
 async function expectNoHorizontalScroll(page: Page) {
   const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(scroll).toBeLessThanOrEqual(client!);
+}
+
+/** числа и хэши не вылезают из своих элементов */
+async function expectNumsFit(page: Page) {
+  const overflowing = await page.locator('.num').evaluateAll((els) =>
+    els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+  );
+  expect(overflowing).toEqual([]);
 }
 
 for (const [width, height] of SIZES) {
@@ -30,6 +38,9 @@ for (const [width, height] of SIZES) {
     await page.goto('/app/replay?speed=20');
     // запись проиграна до конца: страница больше не растёт, замер не гоняется с отрисовкой
     await waitJobDone(page);
+    // кадр выбран: Inspector занимает место в сетке только тогда
+    await page.getByTestId('frame-0').click();
+    await expect(page.getByTestId('inspector')).toBeVisible();
     await info.attach(`studio-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
     await expectNoHorizontalScroll(page);
 
@@ -52,11 +63,7 @@ for (const [width, height] of SIZES) {
         }
       }
     }
-    // числа и хэши не вылезают из своих элементов
-    const overflowing = await page.locator('.num').evaluateAll((els) =>
-      els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
-    );
-    expect(overflowing).toEqual([]);
+    await expectNumsFit(page);
 
     // остальные страницы сайта; сеть стенда подменена: страницы приложения её запрашивают
     await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
@@ -65,6 +72,7 @@ for (const [width, height] of SIZES) {
       await expect(page.getByTestId(testid)).toBeVisible();
       await info.attach(`${testid}-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
       await expectNoHorizontalScroll(page);
+      await expectNumsFit(page); // баланс и node id оболочки видны на /app/*
     }
   });
 }

@@ -1,0 +1,39 @@
+.job-grid { display: grid; gap: 12px; padding: 12px; grid-template-columns: 1fr; }
+.job-grid > * { min-width: 0; }
+.job-grid .job-hint { margin: 0; color: var(--muted); }
+.job-state .err { color: var(--danger); }
+@media (min-width: 900px) {
+  /* Inspector занимает правую колонку, только когда кадр выбран; без него таймлайн на всю ширину */
+  .job-grid {
+    grid-template-columns: 2fr 1fr;
+    grid-template-areas:
+      'head   head'
+      'cb     cb'
+      'strip  strip'
+      'rogue  rogue'
+      'state  state'
+      'frames frames'
+      'hint   hint'
+      'pay    pay'
+      'out    out';
+  }
+  .job-grid.has-inspector { grid-template-areas:
+      'head   head'
+      'cb     cb'
+      'strip  strip'
+      'rogue  rogue'
+      'state  state'
+      'frames insp'
+      'pay    pay'
+      'out    out'; }
+  .job-grid > .area-job-controls { grid-area: head; }
+  .job-grid > .area-cb-banner { grid-area: cb; }
+  .job-grid > .area-network-strip { grid-area: strip; }
+  .job-grid > .area-rogue-panel { grid-area: rogue; }
+  .job-grid > .area-job-state { grid-area: state; }
+  .job-grid > .area-timeline { grid-area: frames; }
+  .job-grid > .job-hint { grid-area: hint; }
+  .job-grid > .area-inspector { grid-area: insp; }
+  .job-grid > .area-payment-log { grid-area: pay; }
+  .job-grid > .area-job-output { grid-area: out; }
+}

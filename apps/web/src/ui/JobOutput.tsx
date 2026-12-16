@@ -12,7 +12,8 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // key=jobId: локальное состояние (tx, status, err) пересоздаётся в том же рендере, что и смена джоба
 export function JobOutput() {
-  return <JobOutputBody key={useJobSession().jobId} />;
+  const { jobId, view } = useJobSession();
+  return view.done ? <JobOutputBody key={jobId} /> : null; // рисуется, только когда есть что показать
 }
 
 function JobOutputBody() {
@@ -78,7 +79,7 @@ function JobOutputBody() {
   return (
     <section className="panel area-job-output job-output" data-testid="job-output" data-status={view.status ?? ''}>
       <h2>Output</h2>
-      {view.done && base && (
+      {base && (
         <>
           {showMp4 && <video controls preload="none" src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
           {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available</p>}
@@ -108,9 +109,6 @@ function JobOutputBody() {
           {err && <p className="error">{err}</p>}
         </>
       )}
-      <p>
-        <a href="/framemesh_addon.py" download data-testid="addon-link">Download Add-on</a>
-      </p>
     </section>
   );
 }

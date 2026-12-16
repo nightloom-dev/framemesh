@@ -1,5 +1,8 @@
 import { useJobSession, JobSessionProvider, type SessionParams } from '../session.tsx';
 import { replayHref } from '../routes.ts';
+import { jobTitle, pageState } from '../ui/controls.ts';
+import { NetworkStrip } from '../ui/NetworkStrip.tsx';
+import { StandOffline } from './StandOffline.tsx';
 import { CbBanner } from '../ui/CbBanner.tsx';
 import { Inspector } from '../ui/Inspector.tsx';
 import { JobControls } from '../ui/JobControls.tsx';
@@ -7,17 +10,15 @@ import { JobOutput } from '../ui/JobOutput.tsx';
 import { PaymentLog } from '../ui/PaymentLog.tsx';
 import { RoguePanel } from '../ui/RoguePanel.tsx';
 import { Timeline } from '../ui/Timeline.tsx';
-import { TopologyBar } from '../ui/TopologyBar.tsx';
-import './job.css';
+import './job-page.css';
 
-/** Состояния джоба, которые раньше показывал ScenePicker: очередь, ошибка сессии, «джоб не найден». */
-function JobState() {
-  const { view, error, jobNotFound } = useJobSession();
-  const queued = view.status === 'queued';
-  if (!queued && !error) return null;
+/** Очередь, ошибка сессии, «джоб не найден» и Replay без записи; области джоба при этом не рисуются (кроме очереди — там шапка). */
+function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
+  const { view, error, jobNotFound, mode } = useJobSession();
+  if (state === 'job' && !error) return null;
   return (
     <section className="panel area-job-state job-state">
-      {queued && (
+      {state === 'queued' && (
         <p data-testid="queue-info">
           Queued{view.position != null && <> — position <span className="num">{view.position}</span></>}
           {view.eta_s != null && <>, ETA <span className="num">{view.eta_s}</span> s</>}{' '}
@@ -26,30 +27,40 @@ function JobState() {
       )}
       {error && <p className="err" role="alert" data-testid="session-error">{error}</p>}
       {jobNotFound && <a className="button" data-testid="job-reset" href="/app/new">Start a new render</a>}
+      {mode === 'replay' && state === 'error' && <a className="button" href="/app">Back to the app</a>}
     </section>
   );
 }
 
-function JobTopology() {
-  const { view, network, networkDown } = useJobSession();
-  return <TopologyBar network={network} down={networkDown} balances={view.balances} cut={view.breakers.map((b) => b.worker)} status={view.status} />;
-}
-
-function JobBody({ title }: { title: string }) {
+function JobBody() {
+  const { view, network, networkDown, mode, jobId, run, error, jobNotFound, selectedK } = useJobSession();
+  const state = pageState({ mode, status: view.status, error, jobNotFound, networkDown });
+  if (state === 'error' || state === 'offline') {
+    return (
+      <main className="job-page" data-testid="page-job">
+        <h1>{jobTitle(mode, jobId, run)}</h1>
+        <div className="job-grid">{state === 'offline' ? <StandOffline /> : <JobState state="error" />}</div>
+      </main>
+    );
+  }
+  const live = mode === 'live';
+  const inspector = selectedK !== null;
   return (
     <main className="job-page" data-testid="page-job">
-      <h1>{title}</h1>
-      <CbBanner />
-      {/* job-controls выше остальных в DOM: на мобильной ширине он сверху; на десктопе позицию задаёт grid-area */}
-      <div className="studio">
-        <JobTopology />
+      <div className={`job-grid${inspector ? ' has-inspector' : ''}`}>
         <JobControls />
-        <JobState />
-        <Timeline />
-        <Inspector />
-        <PaymentLog />
-        <RoguePanel />
-        <JobOutput />
+        <CbBanner />
+        <NetworkStrip network={network} down={networkDown} balances={view.balances} cut={view.breakers.map((b) => b.worker)} status={view.status} />
+        {live && state === 'job' && <RoguePanel />}
+        <JobState state={state} />
+        {state === 'job' && (
+          <>
+            <Timeline />
+            {inspector ? <Inspector /> : <p className="job-hint">Select a frame to inspect its payment and verification</p>}
+            <PaymentLog />
+            <JobOutput />
+          </>
+        )}
       </div>
     </main>
   );
@@ -60,7 +71,7 @@ export function JobPage(p: SessionParams) {
   const key = p.mode === 'live' ? `live:${p.jobId}` : `replay:${p.run ?? ''}:${p.speed}`;
   return (
     <JobSessionProvider key={key} {...p}>
-      <JobBody title={p.mode === 'live' ? 'Render' : 'Recorded run'} />
+      <JobBody />
     </JobSessionProvider>
   );
 }
