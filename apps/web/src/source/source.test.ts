@@ -69,7 +69,7 @@ describe('replay', () => {
     createReplaySource({ base, fetch }).subscribe(() => {}, onError);
     await vi.advanceTimersByTimeAsync(0);
     expect(onError.mock.calls[0]![0].message).toContain('Replay recording not found');
-    await expect(createReplaySource({ base, fetch }).network()).rejects.toThrow('Replay recording not found');
+    await expect(createReplaySource({ base, fetch }).manifest()).rejects.toThrow('Replay recording not found');
   });
 
   it('refs с text/html и 404 на manifest/events -> «Replay recording not found»', async () => {
@@ -78,7 +78,7 @@ describe('replay', () => {
     const fetch = fakeFetch({ [`${base}/refs/${hash}.json`]: html, [`${base}/manifest.json`]: nf });
     const s = createReplaySource({ base, fetch });
     await expect(s.refs(3, hash)).rejects.toThrow('Replay recording not found');
-    await expect(s.network()).rejects.toThrow('Replay recording not found');
+    await expect(s.manifest()).rejects.toThrow('Replay recording not found');
   });
 
   it('blob с text/html (SPA-фолбэк) -> «Replay recording not found», не шифротекст', async () => {
@@ -96,7 +96,7 @@ describe('replay', () => {
     const f = fakeFetch({ [url]: () => new Response(JSON.stringify(fixtures.replayManifest)) });
     const s = createReplaySource({ base, fetch: f });
     expect(await s.manifest()).toEqual(fixtures.replayManifest);
-    expect(await s.network()).toEqual(fixtures.networkInfo);
+    expect((await s.manifest()).network).toEqual(fixtures.networkInfo);
     expect(f).toHaveBeenCalledTimes(1);
   });
 
@@ -198,7 +198,6 @@ describe('replay', () => {
     expect([...(await s.blob(3, hash))]).toEqual([1, 2, 3]);
     expect(await s.refs(3, hash)).toEqual(fixtures.frameRefs);
     expect(await s.refs(3, '0x' + 'ab'.repeat(32))).toBeNull();
-    expect(await s.network()).toEqual(fixtures.networkInfo);
   });
 });
 
@@ -357,16 +356,14 @@ describe('live', () => {
     expect(urls).toEqual([`/api/frames/a%2Fb/1?h=${hash}`, `/api/jobs/a%2Fb/refs/1?h=${hash}`]);
   });
 
-  it('HTTP: blob, refs 404 → null, network', async () => {
+  it('HTTP: blob, refs 404 → null', async () => {
     const { src } = setup({
       [`/api/frames/j1/3?h=${hash}`]: () => new Response(new Uint8Array([9])),
       [`/api/jobs/j1/refs/3?h=${hash}`]: () => new Response(JSON.stringify(fixtures.frameRefs)),
-      '/api/network': () => new Response(JSON.stringify(fixtures.networkInfo)),
     });
     expect([...(await src.blob(3, hash))]).toEqual([9]);
     expect(await src.refs(3, hash)).toEqual(fixtures.frameRefs);
     expect(await src.refs(4, hash)).toBeNull();
-    expect(await src.network()).toEqual(fixtures.networkInfo);
   });
 });
 
@@ -462,15 +459,6 @@ describe('срок запросов источника (blob, refs)', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(await caught).toEqual(new Error('request timed out'));
     expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it('live.network: без ответа 8 с — ошибка, запрос прерван', async () => {
-    const signals: AbortSignal[] = [];
-    const fetch = vi.fn((_u: string, init?: { signal?: AbortSignal }) => new Promise<Response>((_, rej) => (signals.push(init!.signal!), init!.signal!.addEventListener('abort', () => rej(new Error('x'))))));
-    const caught = live(fetch).network().catch((e: Error) => e);
-    await vi.advanceTimersByTimeAsync(8000);
-    expect(signals[0]!.aborted).toBe(true);
-    expect(await caught).toEqual(new Error('request timed out'));
   });
 });
 

@@ -73,6 +73,3 @@ export function addonSteps(origin: string): string[] {
 }
 
 export const ADDON_LIMITS = 'The stand accepts up to 48 frames and up to 256 Cycles samples. Rendering is on CPU: a small size such as 384×216 takes seconds.';
-
-/** Индекс записей для списков (Renders): `fetch` по умолчанию живёт здесь (INV-14: разрешённый файл). */
-export const loadReplayIndex = (fetchFn: typeof fetch = fetch) => fetchReplayIndex(fetchFn);

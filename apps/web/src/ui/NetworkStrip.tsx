@@ -1,7 +1,8 @@
 import type { NetworkInfo, WorkerId } from '@framemesh/protocol';
 import { formatCkb, formatCkbShort, workerLabel } from '../format.ts';
 import type { Balances } from '../state/job.ts';
-import { STRIP_ROLES, stripBalance } from './network-strip.ts';
+import { stripBalance } from './network-strip.ts';
+import { ROLES } from './topology.ts';
 import './network-strip.css';
 
 export interface NetworkStripProps {
@@ -18,13 +19,13 @@ export interface NetworkStripProps {
 /** Пять нод и их балансы в строке джоба; каналы, funding tx и пиры — на /app/network. */
 export function NetworkStrip({ network, down, balances, cut, status }: NetworkStripProps) {
   return (
-    <section className="panel area-network-strip network-strip" data-testid="network-strip" data-status={status ?? ''}>
+    <section className="panel network-strip" data-testid="network-strip" data-status={status ?? ''}>
       <h2>Network</h2>
       {!network ? (
         <p className="muted">{down ? 'Coordinator is unreachable. Retrying…' : 'Waiting for network info…'}</p>
       ) : (
         <ul className="strip-nodes">
-          {STRIP_ROLES.map((role) => {
+          {ROLES.map((role) => {
             const v = stripBalance(role, network, balances);
             const isCut = (cut as readonly string[]).includes(role);
             return (

@@ -1,4 +1,4 @@
-import type { FrameRefs, JobEvent, JobInfo, NetworkInfo } from '@framemesh/protocol';
+import type { FrameRefs, JobEvent, JobInfo } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
 import { INFO_RETRY_MS, INFO_TIMEOUT_MS, createLimiter, SOURCE_TIMEOUT_MS, checkHash, ok, withTimeout, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
 
@@ -67,10 +67,6 @@ export function createLiveSource(o: LiveOptions): JobSource {
         if (res.status === 404) return null;
         return (await (await ok(res)).json()) as FrameRefs;
       }, ac.signal));
-    },
-    // молчащий coordinator не должен вешать страницу
-    network() {
-      return withTimeout(INFO_TIMEOUT_MS, async (signal) => (await (await ok(await fetch('/api/network', { signal }))).json()) as NetworkInfo, ac.signal);
     },
   };
 }

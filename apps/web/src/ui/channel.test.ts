@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NetworkChannel } from '@framemesh/protocol';
-import { channelBalance, networkBadge } from './channel.ts';
+import { artistChannel, channelBalance, networkBadge } from './channel.ts';
 
 const ch = (from: 'artist' | 'hub', to: 'hub' | 'w1'): NetworkChannel => ({
   channel_id: '0x01', from, to, funding_tx: '0x02', capacity: 100, local_balance: 100, remote_balance: 0, fee_ppm: 0, ready: true,
@@ -28,5 +28,14 @@ describe('networkBadge', () => {
     expect(networkBadge('live', { simulated: false }, true)).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
     expect(networkBadge('replay', null, true)).toEqual({ text: 'Replay', simulated: false, muted: false });
     expect(networkBadge('replay', { simulated: true })).toEqual({ text: 'Replay', simulated: false, muted: false });
+  });
+});
+
+describe('artistChannel', () => {
+  it('канал artist→hub и баланс Artist; нет сети или канала — null', () => {
+    const net = { channels: [ch('hub', 'w1'), { ...ch('artist', 'hub'), local_balance: 77 }] };
+    expect(artistChannel(net)).toEqual({ channel: net.channels[1], balance: 77 });
+    expect(artistChannel({ channels: [ch('hub', 'w1')] })).toEqual({ channel: null, balance: null });
+    expect(artistChannel(null)).toEqual({ channel: null, balance: null });
   });
 });

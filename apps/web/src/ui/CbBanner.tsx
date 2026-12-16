@@ -14,7 +14,7 @@ export function CbBanner() {
   const cb = view.breakers[view.breakers.length - 1];
   if (!cb) return null;
   return (
-    <section className="panel area-cb-banner cb-banner" data-testid="cb-banner" data-reason={cb.reason} role="alert">
+    <section className="panel cb-banner" data-testid="cb-banner" data-reason={cb.reason} role="alert">
       <strong>Circuit breaker</strong>
       <span className="cb-reason">{CB_REASON_TEXT[cb.reason]}</span>
       <span>

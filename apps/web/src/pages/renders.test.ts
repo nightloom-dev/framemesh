@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobInfo } from '@framemesh/protocol';
 import { HttpError } from '../api.ts';
 import type { RenderEntry } from '../renders-history.ts';
-import { buildRows, formatStarted, loadStatuses, replayRuns, type StatusResult } from './renders.ts';
+import { buildRows, loadStatuses, replayRuns, watchStatuses, type StatusResult } from './renders.ts';
+
+afterEach(() => vi.useRealTimers());
 
 const entry = (id: string, scene: RenderEntry['scene'] = 'upload'): RenderEntry => ({ job_id: id, scene, created_at: '2026-12-16T10:42:30Z' });
 const info = { job_id: 'a', scene: 'neon-fiber-crystal', status: 'running', frames: 24, price: 15_000_000, verified: 7, verdicts: [] } as JobInfo;
@@ -18,9 +20,6 @@ describe('buildRows', () => {
   });
   it('стенд недоступен: строки без статусов', () => {
     expect(buildRows([entry('a')], {}, true)[0]!.status).toBeNull();
-  });
-  it('formatStarted: не дата остаётся как есть', () => {
-    expect(formatStarted('вчера')).toBe('вчера');
   });
 });
 
@@ -57,7 +56,29 @@ describe('loadStatuses: abort', () => {
     await done;
     expect(get).toHaveBeenCalledTimes(4);
     expect(onStatus).not.toHaveBeenCalled();
-    vi.useRealTimers();
+  });
+});
+
+describe('watchStatuses', () => {
+  const never = (_id: string, signal: AbortSignal) => new Promise<JobInfo>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
+  it('сети нет, стенд недоступен или ids пусты — запросов нет и очистки нет', () => {
+    const get = vi.fn(never);
+    expect(watchStatuses({ network: null, down: false, ids: ['a'] }, get, vi.fn())).toBeUndefined();
+    expect(watchStatuses({ network: {}, down: true, ids: ['a'] }, get, vi.fn())).toBeUndefined();
+    expect(watchStatuses({ network: {}, down: false, ids: [] }, get, vi.fn())).toBeUndefined();
+    expect(get).not.toHaveBeenCalled();
+  });
+  it('очистка прерывает запросы в полёте и очередь', async () => {
+    vi.useFakeTimers();
+    const get = vi.fn(never);
+    const onStatus = vi.fn();
+    const stop = watchStatuses({ network: {}, down: false, ids: ['1', '2', '3', '4', '5', '6'] }, get, onStatus)!;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(get).toHaveBeenCalledTimes(4);
+    stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(onStatus).not.toHaveBeenCalled();
   });
 });
 

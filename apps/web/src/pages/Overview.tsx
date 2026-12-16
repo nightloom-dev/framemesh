@@ -2,7 +2,7 @@ import { formatCkb, formatCkbShort } from '../format.ts';
 import { JudgeSteps } from '../guide/Guide.tsx';
 import { useNetwork } from '../network.tsx';
 import { renderHref, replayHref } from '../routes.ts';
-import { channelBalance } from '../ui/channel.ts';
+import { artistChannel } from '../ui/channel.ts';
 import { useRenderRows } from './Renders.tsx';
 import { StandOffline } from './StandOffline.tsx';
 import './overview.css';
@@ -10,8 +10,7 @@ import './overview.css';
 function Stand() {
   const { network } = useNetwork();
   if (!network) return <p className="muted" data-testid="stand-state">Checking the stand…</p>;
-  const channel = network.channels.find((c) => c.from === 'artist' && c.to === 'hub');
-  const balance = channel && channelBalance(channel, null).shannons;
+  const { channel, balance } = artistChannel(network);
   const ckb = (v: number) => <span className="num" title={`${formatCkb(v)} CKB`}>{formatCkbShort(v)}</span>;
   return (
     <section className="panel" data-testid="stand-state">

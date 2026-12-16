@@ -32,7 +32,7 @@ export function JobControls() {
   }
 
   return (
-    <section className="panel area-job-controls job-controls" data-testid="job-controls" data-status={status ?? ''}>
+    <section className="panel job-controls" data-testid="job-controls" data-status={status ?? ''}>
       <h1>{jobTitle(mode, jobId, run)}</h1>
       <p>
         Status: <span data-testid="job-status">{status ?? '—'}</span>

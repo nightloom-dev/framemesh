@@ -1,32 +1,31 @@
 import { useRef, useState } from 'react';
 import { DEFAULT_JOB_FRAMES, DEFAULT_PRICE_PER_FRAME, DEMO_SCENES, type DemoSceneId } from '@framemesh/protocol';
 import { createJob, MAX_BLEND_MB, sceneBody, uploadBody, validateBlend } from '../api.ts';
-import { formatCkb } from '../format.ts';
+import { formatCkb, formatSize } from '../format.ts';
 import { navigate } from '../nav.tsx';
 import { useNetwork } from '../network.tsx';
 import { addRender } from '../renders-history.ts';
 import { renderHref, replayHref } from '../routes.ts';
-import { artistBalance, estimate, maxFeePpm } from '../ui/estimate.ts';
+import { artistChannel } from '../ui/channel.ts';
+import { estimate, maxFeePpm } from '../ui/estimate.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './new-render.css';
 
-const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-
 export function NewRender() {
   const { down, network } = useNetwork();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<DemoSceneId | 'upload' | null>(null); // что стартует сейчас
   const [apiError, setApiError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const fee = maxFeePpm(network);
   const est = estimate(DEFAULT_JOB_FRAMES, DEFAULT_PRICE_PER_FRAME, fee ?? 0);
-  const balance = artistBalance(network);
+  const balance = artistChannel(network).balance;
   const feeNote = fee === null ? ' plus Hub fee' : '';
 
   const run = async (scene: DemoSceneId | 'upload', body: object | FormData) => {
     setApiError(null);
-    setBusy(true);
+    setBusy(scene);
     try {
       const r = await createJob(body);
       addRender(localStorage, { job_id: r.job_id, scene, created_at: new Date().toISOString() });
@@ -34,7 +33,7 @@ export function NewRender() {
     } catch (e) {
       setApiError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
   const pick = (f: File | undefined) => {
@@ -54,7 +53,7 @@ export function NewRender() {
         <section className="panel scene-picker" data-testid="scene-picker">
           <h2>Scene</h2>
           <p data-testid="balance-note">
-            {balance === null ? null : balance >= est ? 'Channel balance covers this render.' : 'Channel balance is lower than the estimate: the job will stop when it runs out.'}
+            {!network ? 'Channel balance: waiting for network info…' : balance === null ? null : balance >= est ? 'Channel balance covers this render.' : 'Channel balance is lower than the estimate: the job will stop when it runs out.'}
             {balance !== null && <> Artist channel: {formatCkb(balance)} CKB.</>}
           </p>
           <div className="scenes">
@@ -64,8 +63,8 @@ export function NewRender() {
                 <p>{DEFAULT_JOB_FRAMES} frames, {s.res.width}×{s.res.height}, {s.spp} spp</p>
                 <p>{formatCkb(DEFAULT_PRICE_PER_FRAME)} CKB per frame</p>
                 <p className="num">Up to {formatCkb(est)} CKB{feeNote}</p>
-                <button type="button" data-testid={`scene-${s.scene_id}`} disabled={busy} onClick={() => void run(s.scene_id, sceneBody(s.scene_id))}>
-                  Start render
+                <button type="button" data-testid={`scene-${s.scene_id}`} disabled={busy !== null} onClick={() => void run(s.scene_id, sceneBody(s.scene_id))}>
+                  {busy === s.scene_id ? 'Starting…' : 'Start render'}
                 </button>
               </article>
             ))}
@@ -73,14 +72,14 @@ export function NewRender() {
           <div className="upload" data-testid="upload-card">
             <h3>Your own scene</h3>
             <p>A packed .blend, up to {MAX_BLEND_MB} MB. Scripts inside the file are not executed.</p>
-            <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy !== null} onChange={(e) => pick(e.target.files?.[0])} />
             {file && (
               <>
-                <p data-testid="upload-file">{file.name}, {fmtSize(file.size)}. {DEFAULT_JOB_FRAMES} frames, up to {formatCkb(est)} CKB{feeNote}.</p>
-                <button type="button" data-testid="upload-start" disabled={busy} onClick={() => void run('upload', uploadBody(file))}>
-                  {busy ? 'Uploading…' : 'Start render'}
+                <p data-testid="upload-file">{file.name}, {formatSize(file.size)}. {DEFAULT_JOB_FRAMES} frames, up to {formatCkb(est)} CKB{feeNote}.</p>
+                <button type="button" data-testid="upload-start" disabled={busy !== null} onClick={() => void run('upload', uploadBody(file))}>
+                  {busy === 'upload' ? 'Uploading…' : 'Start render'}
                 </button>{' '}
-                <button type="button" disabled={busy} onClick={() => { setFile(null); fileRef.current?.click(); }}>Choose another file</button>
+                <button type="button" disabled={busy !== null} onClick={() => { setFile(null); fileRef.current?.click(); }}>Choose another file</button>
               </>
             )}
           </div>

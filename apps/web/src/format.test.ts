@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, paymentTotals, shortHex, workerLabel } from './format.ts';
+import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, formatSize, formatUtcMinute, paymentTotals, shortHex, workerLabel } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -53,4 +53,15 @@ test('paymentTotals: Paid = цена + комиссия на кадр, коми�
   expect(paymentTotals(rows, 100_000_000)).toEqual({ frames: 3, paid: 320_000_000, fee: 20_000_000 });
   expect(paymentTotals(rows, null).paid).toBeNull();
   expect(paymentTotals([], 1)).toEqual({ frames: 0, paid: 0, fee: 0 });
+});
+
+test('formatUtcMinute: UTC до минуты; не дата остаётся как есть', () => {
+  expect(formatUtcMinute('2026-12-16T10:42:30Z')).toBe('2026-12-16 10:42Z');
+  expect(formatUtcMinute('вчера')).toBe('вчера');
+});
+
+test('formatSize: KB (не меньше 1) и MB с одним знаком', () => {
+  expect(formatSize(1)).toBe('1 KB');
+  expect(formatSize(2048)).toBe('2 KB');
+  expect(formatSize(1.5 * 1024 * 1024)).toBe('1.5 MB');
 });

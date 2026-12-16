@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { summarizeMetrics, type MetricsSummary } from '@framemesh/protocol';
+import { useState } from 'react';
 import { formatCkb } from '../format.ts';
 import './guide.css';
-import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
+import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
+import { metricsNote, useDefaultMetrics } from './metrics.ts';
 
 // SPEC §11, дословно по смыслу.
 const REAL_VS_SIMULATED: [string, string, string][] = [
@@ -25,8 +25,6 @@ const STAGES = [
   ['Payment', 'payment_ms'],
   ['Verify', 'verify_ms'],
 ] as const;
-
-type Metrics = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; run: string; s: MetricsSummary };
 
 /** Чеклист судьи: общий для /guide и Overview, отметки — в localStorage (STEPS_KEY). */
 export function JudgeSteps() {
@@ -51,14 +49,7 @@ export function JudgeSteps() {
 }
 
 export function Guide() {
-  const [m, setM] = useState<Metrics>({ state: 'loading' });
-
-  useEffect(() => {
-    loadDefaultMetrics().then(
-      (r) => setM(r ? { state: 'ok', run: r.run, s: summarizeMetrics(r.rows) } : { state: 'none' }),
-      (e: unknown) => setM({ state: 'error', message: e instanceof Error ? e.message : String(e) }),
-    );
-  }, []);
+  const m = useDefaultMetrics();
 
   return (
     <main className="page guide" data-testid="guide">
@@ -105,7 +96,7 @@ export function Guide() {
                 <tr><td>Fees total, CKB</td><td colSpan={2} className="num">{formatCkb(m.s.fee_total)}</td></tr>
               </>
             ) : (
-              <tr><td colSpan={3}>{m.state === 'loading' ? 'Loading…' : m.state === 'none' ? 'No recorded run yet' : `Metrics unavailable: ${m.message}`}</td></tr>
+              <tr><td colSpan={3}>{metricsNote(m)}</td></tr>
             )}
           </tbody>
         </table>

@@ -11,7 +11,7 @@ export function PaymentLog() {
   const rows = paymentRows(view.frames, (h) => checkStore.get(h)?.result);
   const t = paymentTotals(rows, price);
   return (
-    <section className="panel area-payment-log payment-log" data-testid="payment-log" data-status={view.status ?? ''}>
+    <section className="panel payment-log" data-testid="payment-log" data-status={view.status ?? ''}>
       <h2>Payments</h2>
       {rows.length === 0 ? (
         <p>Payments appear here as frames are paid</p>
@@ -39,7 +39,7 @@ export function PaymentLog() {
             </tbody>
           </table>
           <p className="totals num" data-testid="payment-totals">
-            {t.frames} frames paid, {t.paid == null ? '-' : formatCkb(t.paid)} CKB total, {formatCkb(t.fee)} CKB hub fees
+            {t.frames} payments, {t.paid == null ? '-' : formatCkb(t.paid)} CKB total, {formatCkb(t.fee)} CKB hub fees
           </p>
         </>
       )}

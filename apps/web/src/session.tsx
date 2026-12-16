@@ -83,7 +83,7 @@ export function JobSessionProvider(p: SessionParams & { children: ReactNode }) {
         unsub = watchLive(src, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`, signal), {
           onEvent: dispatch,
           onError: (e) => setError(msg(e)),
-          onInfo: (i) => setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
+          onInfo: (i) => (dispatch({ type: 'job_info', status: i.status, position: i.position, eta_s: i.eta_s }), setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] })),
           onNotFound: () => (setError(jobNotFoundMessage), setJobNotFound(true)),
         });
       }

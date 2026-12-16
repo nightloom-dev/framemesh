@@ -1,7 +1,7 @@
-import type { FrameRefs, JobEvent, NetworkInfo } from '@framemesh/protocol';
+import type { FrameRefs, JobEvent, JobStatus } from '@framemesh/protocol';
 
 /** `reset` — история начинается заново (подключение/переподключение WS, старт Replay): редьюсер сбрасывается. */
-export type SourceEvent = JobEvent | { type: 'reset' };
+export type SourceEvent = JobEvent | { type: 'reset' } | { type: 'job_info'; status: JobStatus; position?: number; eta_s?: number };
 
 /** Один интерфейс для Live и Replay (ADR-0007). */
 export interface JobSource {
@@ -11,7 +11,6 @@ export interface JobSource {
   blob(k: number, payment_hash: string): Promise<Uint8Array>;
   /** null — эталона ещё нет (404). */
   refs(k: number, payment_hash: string): Promise<FrameRefs | null>;
-  network(): Promise<NetworkInfo>;
 }
 
 /** Формат payment_hash (Hex из protocol, 32 байта): значение приходит из события и попадает в URL — проверка до запроса. */

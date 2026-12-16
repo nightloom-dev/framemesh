@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { DEFAULT_PRICE_PER_FRAME, summarizeMetrics, type MetricsSummary } from '@framemesh/protocol';
+import { DEFAULT_PRICE_PER_FRAME } from '@framemesh/protocol';
 import { formatCkb } from '../format.ts';
-import { loadDefaultMetrics, stageCells } from '../guide/guide.ts';
+import { stageCells } from '../guide/guide.ts';
+import { metricsNote, useDefaultMetrics } from '../guide/metrics.ts';
 import { replayHref } from '../routes.ts';
 import './landing.css';
 
@@ -18,16 +18,8 @@ const WHY = [
   'The Hub fee is taken by the protocol while forwarding. The Hub holds no deposits, and on pause the unspent remainder stays in your channel.',
 ];
 
-type Metrics = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; run: string; s: MetricsSummary };
-
 export function Landing() {
-  const [m, setM] = useState<Metrics>({ state: 'loading' });
-  useEffect(() => {
-    loadDefaultMetrics().then(
-      (r) => setM(r ? { state: 'ok', run: r.run, s: summarizeMetrics(r.rows) } : { state: 'none' }),
-      (e: unknown) => setM({ state: 'error', message: e instanceof Error ? e.message : String(e) }),
-    );
-  }, []);
+  const m = useDefaultMetrics();
 
   return (
     <main className="page page-landing" data-testid="page-landing">
@@ -69,7 +61,7 @@ export function Landing() {
             </table>
           </>
         ) : (
-          <p>{m.state === 'loading' ? 'Loading…' : m.state === 'none' ? 'No recorded run yet' : `Metrics unavailable: ${m.message}`}</p>
+          <p>{metricsNote(m)}</p>
         )}
       </section>
 
@@ -85,7 +77,7 @@ export function Landing() {
 
       <section id="real-vs-simulated">
         <h2>Real vs simulated</h2>
-        <p>Real: fnn v0.10.1 nodes and channels on Pudge Testnet, multihop with the 5% Hub fee, Blender Cycles rendering, AES-256-GCM encryption, verification in your browser, the Circuit Breaker and the three attacks, the Worker Stake Cell and Reputation Cell on Pudge Testnet, the Blender add-on.</p>
+        <p>Real: fnn v0.10.1 nodes and channels on Pudge Testnet, multihop with the 5% Hub fee, Blender Cycles rendering, AES-256-GCM encryption, verification in your browser, the Circuit Breaker, the three attacks, the Worker Stake Cell and Reputation Cell on Pudge Testnet, and the Blender add-on.</p>
         <p>Simulated: the artist side (our node pays, not your wallet), the three workers (our containers on one VPS), and the money itself (test CKB with no value). Channel rebalancing is a service step: workers return CKB to the artist so the demo keeps running. Replay is a recording of a real past run. <a href="/guide">Full table</a></p>
       </section>
 

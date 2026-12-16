@@ -31,7 +31,7 @@ export function RoguePanel() {
   }
 
   return (
-    <section className="panel area-rogue-panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
+    <section className="panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <h2>Inject Rogue Worker</h2>
       <p className="rogue-lead"><strong>Demo controls.</strong> Make worker W2 cheat to see the circuit breaker</p>
       <div className="rogue-buttons">

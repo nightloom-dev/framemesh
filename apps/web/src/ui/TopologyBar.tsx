@@ -1,13 +1,12 @@
-import { WORKER_IDS, type NetworkInfo, type NodeRole, type WorkerId } from '@framemesh/protocol';
+import { type NetworkInfo, type NodeRole, type WorkerId } from '@framemesh/protocol';
 import { channelBalance } from './channel.ts';
-import { hubFeePercent, ROLE_INFO } from './topology.ts';
+import { hubFeePercent, ROLE_INFO, ROLES } from './topology.ts';
 import { explorerTxUrl } from '../api.ts';
 import { formatCkb, formatCkbShort, shortHex, workerLabel } from '../format.ts';
 import { replayHref } from '../routes.ts';
 import type { Balances } from '../state/job.ts';
 import './topology-bar.css';
 
-const ROLES: NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
 const roleLabel = (r: NodeRole) => (r === 'artist' || r === 'hub' ? r[0]!.toUpperCase() + r.slice(1) : workerLabel(r));
 const CKB = (s: number) => <span className="num" title={`${formatCkb(s)} CKB`}>{formatCkbShort(s)}</span>;
 
@@ -26,7 +25,7 @@ export interface TopologyBarProps {
 export function TopologyBar({ network, down, balances: b, cut: cutWorkers, status }: TopologyBarProps) {
   const cut = new Set<string>(cutWorkers);
   return (
-    <section className="panel area-topology-bar topology-bar" data-testid="topology-bar" data-status={status ?? ''}>
+    <section className="panel topology-bar" data-testid="topology-bar" data-status={status ?? ''}>
       <h2>Topology</h2>
       {!network ? (
         down ? (

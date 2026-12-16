@@ -1,5 +1,5 @@
 // Сеть стенда на уровне приложения: GET /api/network с повтором (ADR-0021). Replay её не запрашивает (AC-26).
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { NetworkInfo } from '@framemesh/protocol';
 import { getJson } from './api.ts';
 import { networkRetryMs } from './session-logic.ts';
@@ -22,13 +22,14 @@ export function pollNetwork(get: (signal: AbortSignal) => Promise<unknown>, set:
   let timer: ReturnType<typeof setTimeout>;
   let stopped = false;
   let attempt = 0;
+  const ac = new AbortController();
   const fail = () => {
     if (stopped) return;
     set((s) => ({ ...s, down: true }));
     timer = setTimeout(load, networkRetryMs(attempt++));
   };
   const load = () =>
-    withTimeout(INFO_TIMEOUT_MS, get).then((r) => {
+    withTimeout(INFO_TIMEOUT_MS, get, ac.signal).then((r) => {
       if (stopped) return;
       if (isNetworkInfo(r)) set(() => ({ network: r, down: false }));
       else fail();
@@ -37,14 +38,14 @@ export function pollNetwork(get: (signal: AbortSignal) => Promise<unknown>, set:
   return () => {
     stopped = true;
     clearTimeout(timer);
+    ac.abort();
   };
 }
 
 export function NetworkProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [state, setState] = useState<NetworkState>({ network: null, down: false });
   useEffect(() => (enabled ? pollNetwork((signal) => getJson<NetworkInfo>('/api/network', signal), setState) : undefined), [enabled]);
-  const value = useMemo(() => state, [state]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={state}>{children}</Ctx.Provider>;
 }
 
 export const useNetwork = (): NetworkState => useContext(Ctx);

@@ -31,9 +31,9 @@ const parseIndex = (raw: unknown): ReplayIndex | null => {
   return index;
 };
 
-export const fetchReplayIndex = (fetch: FetchFn): Promise<ReplayIndexResult> =>
+export const fetchReplayIndex = (fetchFn: FetchFn = fetch): Promise<ReplayIndexResult> =>
   withTimeout(INFO_TIMEOUT_MS, async (signal): Promise<ReplayIndexResult> => {
-    const res = await fetch('/replay/index.json', { signal });
+    const res = await fetchFn('/replay/index.json', { signal });
     if (res.status === 404 || (res.ok && res.headers.get('content-type')?.includes('text/html'))) return null;
     if (!res.ok) return { error: `/replay/index.json: HTTP ${res.status}` };
     return { index: parseIndex(await res.json()) };
@@ -64,7 +64,7 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
       throw notFound();
     }
   };
-  // один manifest.json на источник: network() и сессия читают общий промис
+  // один manifest.json на источник: все вызовы читают общий промис
   let manifestP: Promise<ReplayManifest> | undefined;
   const manifest = () => (manifestP ??= text('manifest.json', INFO_TIMEOUT_MS).then((s) => parse<ReplayManifest>(s)));
   // какие файлы результата есть у записи: index.outputs[<run>] (HEAD по output.* на настоящем сервере даёт 404 в Console)
@@ -118,9 +118,6 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
         if (isHtml(res)) throw notFound();
         return (await (await ok(res)).json()) as FrameRefs;
       }, ac.signal));
-    },
-    async network() {
-      return (await manifest()).network;
     },
   };
 }

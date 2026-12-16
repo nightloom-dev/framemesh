@@ -9,4 +9,3 @@
   /* Inspector занимает правую колонку, только когда кадр выбран; без него таймлайн на всю ширину */
   .job-frames.has-inspector { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
 }
-.job-frames > .panel { grid-area: auto; } /* перебивает area-* из styles.css */

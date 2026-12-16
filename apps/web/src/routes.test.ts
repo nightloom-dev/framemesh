@@ -47,6 +47,8 @@ describe('legacyRedirect', () => {
     expect(legacyRedirect('?mode=replay&speed=20')).toBe('/app/replay?speed=20');
     expect(legacyRedirect('?mode=replay&run=r1&speed=20')).toBe('/app/replay/r1?speed=20');
     expect(legacyRedirect('?mode=replay&run=')).toBe('/app/replay');
+    expect(legacyRedirect('?mode=replay&run=..&speed=20')).toBe('/app/replay?speed=20');
+    expect(legacyRedirect('?mode=replay&run=a%2Fb')).toBe('/app/replay');
   });
   it('?job= годный → страница джоба, негодный → список', () => {
     expect(legacyRedirect('?job=job-1')).toBe('/app/renders/job-1');

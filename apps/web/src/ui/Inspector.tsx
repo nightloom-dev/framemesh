@@ -82,7 +82,7 @@ export function Inspector() {
   // ponytail: без кадра — только подсказка в корне (ac-29 ждёт inspector видимым); раскладку решает ykp.46
   if (!a || selectedK === null) {
     return (
-      <section className="panel area-inspector inspector" data-testid="inspector" data-status={view.status ?? ''}>
+      <section className="panel inspector" data-testid="inspector" data-status={view.status ?? ''}>
         <h2>Inspector</h2>
         <p>Select a frame in the timeline.</p>
       </section>
@@ -98,7 +98,7 @@ export function Inspector() {
   const th = DEFAULT_THRESHOLDS;
   return (
     <section
-      className="panel area-inspector inspector"
+      className="panel inspector"
       data-testid="inspector"
       data-status={view.status ?? ''}
       onKeyDown={(e) => isEscape(e) && close()}
@@ -118,9 +118,9 @@ export function Inspector() {
       )}
       <h3>Payment</h3>
       <dl className="num">
-        <dt>Invoice</dt><LongValue value={a.invoice ?? '-'} testid="inspector-invoice" head={12} />
-        <dt>Payment hash</dt><LongValue value={a.payment_hash ?? '-'} testid="inspector-payment-hash" />
-        <dt>Preimage</dt>{a.preimage ? <LongValue value={a.preimage} testid="inspector-preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
+        <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
+        <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
+        <dt>Preimage</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
         <dt>SHA-256 check</dt><dd data-testid="inspector-sha-match" className={shaOk === null ? '' : shaOk ? 'ok' : 'bad'}>{sha}</dd>
         <dt>Payment time, ms</dt><dd data-testid="inspector-payment-ms">{a.payment_ms ?? '-'}</dd>
       </dl>

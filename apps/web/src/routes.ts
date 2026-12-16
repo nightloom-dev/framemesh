@@ -54,7 +54,10 @@ export const replayHref = (run?: string | null, speed?: number | string | null) 
 /** Старые ссылки на корень: `?mode=replay[&run=][&speed=]`, `?job=<id>`. Новый адрес или null, если ссылка не старая. */
 export function legacyRedirect(search: string): string | null {
   const q = new URLSearchParams(search);
-  if (q.get('mode') === 'replay') return replayHref(q.get('run'), q.get('speed'));
+  if (q.get('mode') === 'replay') {
+    const run = q.get('run');
+    return replayHref(run && JOB_ID_RE.test(run) ? run : null, q.get('speed'));
+  }
   const job = q.get('job');
   if (!job) return null;
   return JOB_ID_RE.test(job) ? renderHref(job) : '/app/renders';
