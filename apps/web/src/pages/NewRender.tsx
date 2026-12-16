@@ -53,15 +53,16 @@ export function NewRender() {
         <section className="panel scene-picker" data-testid="scene-picker">
           <h2>Scene</h2>
           <p data-testid="balance-note">
-            {!network ? 'Channel balance: waiting for network info…' : balance === null ? null : balance >= est ? 'Channel balance covers this render.' : 'Channel balance is lower than the estimate: the job will stop when it runs out.'}
+            {!network ? 'Channel balance: waiting for network info…' : balance === null ? null : balance >= est ? 'Channel balance covers this render.' : 'Channel balance is lower than this estimate. At the default price the job stops when the channel runs out; the unspent remainder stays in the channel.'}
             {balance !== null && <> Artist channel: {formatCkb(balance)} CKB.</>}
+            {' '}The stand sets the actual frame price; you see it in the payments on the job page.
           </p>
           <div className="scenes">
             {DEMO_SCENES.map((s) => (
               <article key={s.scene_id} className="scene-card" data-testid={`card-${s.scene_id}`}>
                 <h3>{s.title}</h3>
                 <p>{DEFAULT_JOB_FRAMES} frames, {s.res.width}×{s.res.height}, {s.spp} spp</p>
-                <p>{formatCkb(DEFAULT_PRICE_PER_FRAME)} CKB per frame</p>
+                <p>{formatCkb(DEFAULT_PRICE_PER_FRAME)} CKB per frame at the default price</p>
                 <p className="num">Up to {formatCkb(est)} CKB{feeNote}</p>
                 <button type="button" data-testid={`scene-${s.scene_id}`} disabled={busy !== null} onClick={() => void run(s.scene_id, sceneBody(s.scene_id))}>
                   {busy === s.scene_id ? 'Starting…' : 'Start render'}
