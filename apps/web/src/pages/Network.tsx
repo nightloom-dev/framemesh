@@ -12,8 +12,8 @@ export function Network() {
         <span className="badge" data-testid="network-kind">{network.simulated ? 'Simulated network' : 'CKB Pudge Testnet'}</span>
       )}
       <p>
-        Five <code>fnn</code> nodes. A payment always goes Artist → Hub → Worker; the Hub takes its fee
-        from the protocol while forwarding.
+        Five <code>fnn</code> nodes. A payment always goes Artist → Hub → Worker; the protocol deducts the Hub
+        fee while forwarding.
       </p>
       {down && !network ? <StandOffline /> : <TopologyBar network={network} down={down} balances={null} cut={[]} />}
     </main>

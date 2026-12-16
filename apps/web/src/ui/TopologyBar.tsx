@@ -1,6 +1,6 @@
 import { WORKER_IDS, type NetworkInfo, type NodeRole, type WorkerId } from '@framemesh/protocol';
 import { channelBalance } from './channel.ts';
-import { feePercent, ROLE_INFO } from './topology.ts';
+import { hubFeePercent, ROLE_INFO } from './topology.ts';
 import { explorerTxUrl } from '../api.ts';
 import { formatCkb, formatCkbShort, shortHex, workerLabel } from '../format.ts';
 import { replayHref } from '../routes.ts';
@@ -73,7 +73,7 @@ export function TopologyBar({ network, down, balances: b, cut: cutWorkers, statu
                       <th scope="row">{roleLabel(c.from)} → {roleLabel(c.to)}</th>
                       <td>{CKB(c.capacity)}</td>
                       <td>{bal.owner}: {CKB(bal.shannons)}</td>
-                      <td className="num">{feePercent(c.fee_ppm)}</td>
+                      <td className="num">{hubFeePercent(c) ?? '—'}</td>
                       <td>
                         {url ? (
                           <a data-testid="funding-link" href={url} target="_blank" rel="noreferrer">{tx}</a>

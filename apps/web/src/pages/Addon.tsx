@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ADDON_LIMITS, addonSteps } from '../guide/guide.ts';
 import './addon.css';
 
 export function Addon() {
   const origin = window.location.origin;
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
   const copy = () => void navigator.clipboard.writeText(origin).then(() => setCopied(true), () => setCopied(false));
   return (
     <main className="page page-addon" data-testid="page-addon">
