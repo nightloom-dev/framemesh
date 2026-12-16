@@ -1,2 +1,5 @@
-.page-new-render .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.page-new-render .scenes { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.page-new-render .scene-card { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border, currentColor); border-radius: 6px; padding: 8px 12px; }
+.page-new-render .scene-card h3, .page-new-render .upload h3 { margin: 0 0 4px; }
+.page-new-render .scene-card p, .page-new-render .upload p { margin: 4px 0; overflow-wrap: anywhere; }
 .page-new-render .err { color: var(--danger); }
