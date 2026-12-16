@@ -1,22 +1,33 @@
-import { WORKER_IDS, type NodeRole, type WorkerId } from '@framemesh/protocol';
+import { WORKER_IDS, type NetworkInfo, type NodeRole, type WorkerId } from '@framemesh/protocol';
 import { channelBalance } from './channel.ts';
 import { explorerTxUrl } from '../api.ts';
 import { formatCkb, shortHex } from '../format.ts';
-import { useJobSession } from '../session.tsx';
+import { replayHref } from '../routes.ts';
+import type { Balances } from '../state/job.ts';
 import './topology-bar.css';
 
 const ROLES: NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
 
-export function TopologyBar() {
-  const { view, network, networkDown } = useJobSession();
-  const cut = new Set(view.breakers.map((b) => b.worker));
-  const b = view.balances;
+export interface TopologyBarProps {
+  network: NetworkInfo | null;
+  /** /api/network недоступен */
+  down: boolean;
+  /** балансы джоба; null — берутся из сети */
+  balances: Balances | null;
+  /** воркеры, отрезанные Circuit Breaker */
+  cut: readonly WorkerId[];
+  /** статус джоба для `data-status`; страница без джоба не передаёт */
+  status?: string | null;
+}
+
+export function TopologyBar({ network, down, balances: b, cut: cutWorkers, status }: TopologyBarProps) {
+  const cut = new Set<string>(cutWorkers);
   return (
-    <section className="panel area-topology-bar topology-bar" data-testid="topology-bar" data-status={view.status ?? ''}>
+    <section className="panel area-topology-bar topology-bar" data-testid="topology-bar" data-status={status ?? ''}>
       <h2>Topology</h2>
       {!network ? (
-        networkDown ? (
-          <p>Coordinator is unreachable. Retrying… <a href="/?mode=replay">Watch the recorded run</a></p>
+        down ? (
+          <p>Coordinator is unreachable. Retrying… <a href={replayHref()}>Watch the recorded run</a></p>
         ) : (
           <p className="muted">Waiting for network info…</p>
         )
@@ -26,7 +37,7 @@ export function TopologyBar() {
             {ROLES.map((role) => {
               const n = network.nodes.find((x) => x.role === role);
               return (
-                <li key={role} className="node" data-testid={`node-${role}`} data-cut={cut.has(role as WorkerId) ? 'true' : undefined}>
+                <li key={role} className="node" data-testid={`node-${role}`} data-cut={cut.has(role) ? 'true' : undefined}>
                   <strong>{role}</strong>
                   <span className="num">{n ? shortHex(n.node_id) : '—'}</span>
                   {role === 'hub' && b && <span className="num">{formatCkb(b.hub)} CKB</span>}

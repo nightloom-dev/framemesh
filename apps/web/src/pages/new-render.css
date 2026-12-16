@@ -1,0 +1,2 @@
+.page-new-render .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.page-new-render .err { color: var(--danger); }

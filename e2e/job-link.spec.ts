@@ -1,4 +1,4 @@
-// Ссылка Studio на джоб (`/?job=<id>`): джоб, которого coordinator не знает, и негодный id — понятный текст
+// Ссылка Studio на джоб (`/app/renders/<id>`): джоб, которого coordinator не знает, и негодный id — понятный текст
 // вместо пустого экрана (framemesh-ykp.25, framemesh-ykp.26). DOM-тестов в web нет (ADR-0007) — держим здесь.
 import { test, expect } from '@playwright/test';
 import { recording } from './fake-coordinator.ts';
@@ -16,7 +16,7 @@ test('джоб, которого coordinator не знает: текст, оди
     ws.close();
   });
   await page.clock.install();
-  await page.goto('/?job=nosuchjob123');
+  await page.goto('/app/renders/nosuchjob123');
   await expect(page.getByTestId('session-error')).toHaveText('Job not found: it may have been forgotten after a stand restart.');
   // минута спустя: без 404-остановки сокет переподключался бы раз в секунду
   await page.clock.fastForward(60_000);
@@ -24,7 +24,7 @@ test('джоб, которого coordinator не знает: текст, оди
   expect(sockets).toBeLessThanOrEqual(1);
 
   await page.getByTestId('job-reset').click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app\/new$/);
   await expect(page.getByTestId('session-error')).toHaveCount(0);
   await expect(page.getByTestId('job-reset')).toHaveCount(0);
   await expect(page.getByTestId('scene-picker')).toBeVisible();
@@ -41,7 +41,7 @@ test('негодный id в ссылке: текст об ошибке, зап�
     hits.push(ws.url());
     ws.close();
   });
-  await page.goto('/?job=..%2Fx');
+  await page.goto('/app/renders/..%2Fx');
   await expect(page.getByTestId('session-error')).toHaveText('Invalid job id "../x": use letters, digits, - and _ (up to 64 characters)');
   await expect(page.getByTestId('job-reset')).toHaveCount(0);
   expect(hits).toEqual([]);
