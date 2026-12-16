@@ -1,50 +1,50 @@
-# coordinator — output.zip и output.mp4 (framemesh-920.32)
+# coordinator — output.zip and output.mp4 (framemesh-920.32)
 
-`apps/coordinator/src/output.ts`: `GET /api/jobs/:id/output.zip` и `output.mp4` (SPEC §6.1) для завершённого джоба (`done`, `cancelled`, `failed`): в результате проверенные кадры, какие есть.
-В `server.ts` три крючка: опция `output`, маршрут, `output.forget` при забывании джоба; в `main.ts` сборка из конфигурации.
+`apps/coordinator/src/output.ts`: `GET /api/jobs/:id/output.zip` and `output.mp4` (SPEC §6.1) for a finished job (`done`, `cancelled`, `failed`): the result is the verified frames, whatever there are.
+`server.ts` has three hooks: the `output` option, the route, `output.forget` when a job is forgotten; `main.ts` builds it from configuration.
 
-## Откуда кадры
-Расшифрованный PNG существует только внутри `verifyFrame`. `output.wrap(payments)` оборачивает `verify` и при вердикте `PASS`
-держит PNG **в памяти**, обрезанный по концу чанка IEND (декодер останавливается там, дописанное после IEND не проверялось) (второго хранилища на диске нет; зашифрованные blob в `blobs.ts` вытесняемы и без ключа бесполезны).
-Потолок `OUTPUT_MAX_BYTES` (по умолчанию 256 МиБ, максимум 1 ГиБ) — память на все джобы (кадры и закэшированный mp4) и предел одного джоба; mp4 уходит вместе с джобом при вытеснении. Не влезает кадр:
-сначала уходят завершённые джобы (старые первыми), идущий не трогается; всё ещё не влезает — у джоба нет результата (413), в логе строка.
-Кадры и mp4 живут до `jobForgotten` (`refsKeepMs`, 10 минут после конца джоба); после этого 404.
+## Where frames come from
+The decrypted PNG exists only inside `verifyFrame`. `output.wrap(payments)` wraps `verify` and on a `PASS` verdict
+keeps the PNG **in memory**, cut at the end of the IEND chunk (the decoder stops there, anything appended after IEND was not verified) (there is no second storage on disk; encrypted blobs in `blobs.ts` are evictable and useless without the key).
+The `OUTPUT_MAX_BYTES` ceiling (default 256 MiB, max 1 GiB) is memory for all jobs (frames and the cached mp4) and the limit of one job; the mp4 leaves with its job on eviction. A frame does not fit:
+finished jobs go first (oldest first), a running one is not touched; still does not fit — the job has no result (413), a line in the log.
+Frames and mp4 live until `jobForgotten` (`refsKeepMs`, 10 minutes after the job ends); after that 404.
 
-## Ответы
-| Случай | Код |
+## Responses
+| Case | Code |
 | --- | --- |
-| джоба нет / у него нет проверенных кадров / они забыты | 404 |
-| джоб в очереди, идёт или на паузе | 409 |
-| кадры не влезли в потолок | 413 |
-| mp4: нет `FFMPEG_BIN` или он не исполняемый файл | 503 (zip работает) |
-| mp4: время вышло / результат больше `MP4_MAX_BYTES` / ffmpeg упал | 504 / 413 / 502 |
+| no such job / it has no verified frames / they are forgotten | 404 |
+| job queued, running or paused | 409 |
+| frames did not fit the ceiling | 413 |
+| mp4: no `FFMPEG_BIN` or it is not an executable file | 503 (zip works) |
+| mp4: time ran out / result larger than `MP4_MAX_BYTES` / ffmpeg crashed | 504 / 413 / 502 |
 
 ## ZIP
-Метод «stored» (PNG уже сжат), свой писатель: локальные заголовки, центральный каталог, CRC-32 из `node:zlib`, без zip64.
-`Content-Length` известен заранее; отдача потоком с ожиданием `drain`. Имена только `frame_NNNN.png`, NNNN = номер кадра + 1
-(кадры джоба нумеруются с 0), время файлов фиксировано.
+Method "stored" (PNG is already compressed), own writer: local headers, central directory, CRC-32 from `node:zlib`, no zip64.
+`Content-Length` is known in advance; served as a stream waiting for `drain`. Names only `frame_NNNN.png`, NNNN = frame number + 1
+(job frames are numbered from 0), file time is fixed.
 
 ## MP4
-`ffmpeg` как дочерний процесс без оболочки, массив аргументов; PNG идут в stdin (`image2pipe`, 24 к/с, libx264 yuv420p,
-размеры добиваются до чётных), на диск пишется только `output.mp4` во временный каталог, который удаляется всегда.
-Пределы: `FFMPEG_TIMEOUT_MS` (по умолчанию 120000, SIGKILL), `-fs` и проверка `MP4_MAX_BYTES` (по умолчанию 64 МиБ).
-Одна сборка за раз (очередь), параллельные запросы одного джоба делят одну сборку; начатая сборка доходит до конца (с лимитом времени) даже если клиенты ушли, результат идёт в кэш; `forget` и вытеснение джоба её останавливают.
-Результат кэшируется в памяти до `forget`. Образ coordinator (`apps/coordinator/Dockerfile`) несёт ffmpeg из Debian, путь — в `FFMPEG_BIN`.
+`ffmpeg` as a child process without a shell, argument array; PNGs go to stdin (`image2pipe`, 24 fps, libx264 yuv420p,
+sizes padded to even), only `output.mp4` is written to disk, in a temp directory that is always removed.
+Limits: `FFMPEG_TIMEOUT_MS` (default 120000, SIGKILL), `-fs` and the `MP4_MAX_BYTES` check (default 64 MiB).
+One build at a time (queue), parallel requests for one job share one build; a started build runs to the end (with the time limit) even if clients left, the result goes to the cache; `forget` and job eviction stop it.
+The result is cached in memory until `forget`. The coordinator image (`apps/coordinator/Dockerfile`) carries ffmpeg from Debian, the path is in `FFMPEG_BIN`.
 
-## Конфигурация
-`OUTPUT_MAX_BYTES`, `FFMPEG_BIN` (абсолютный путь), `FFMPEG_TIMEOUT_MS`, `MP4_MAX_BYTES` — см. `.env.example`.
+## Configuration
+`OUTPUT_MAX_BYTES`, `FFMPEG_BIN` (absolute path), `FFMPEG_TIMEOUT_MS`, `MP4_MAX_BYTES` — see `.env.example`.
 
-## Тесты
-`output.test.ts`: zip читает независимый разборщик (центральный каталог + CRC каждого кадра); не-done без архива; потолок и
-лимит времени (фейковые таймеры) с отдельными тестами; поддельный бинарь; живой тест с настоящим ffmpeg пропускается без `FFMPEG_BIN`.
+## Tests
+`output.test.ts`: the zip is read by an independent parser (central directory + CRC of each frame); non-done has no archive; ceiling and
+time limit (fake timers) with separate tests; fake binary; the live test with real ffmpeg is skipped without `FFMPEG_BIN`.
 
-## Правки framemesh-920.45
-- Новый кадр джоба (PASS после cancel) сбрасывает кэш mp4 и возвращает его байты в бюджет; у джоба счётчик `gen`, растёт на каждый кадр.
-  Сборка, начатая при меньшем `gen`, не кэшируется и не принимается новыми запросами (те запускают свою); её ждущие получают свой результат.
-- mp4, который не влезает в `OUTPUT_MAX_BYTES` даже после вытеснения старых завершённых джобов, не кэшируется. Выбрано «запомнить»
-  (не «вытеснять ещё»): вытеснять больше нечего, а повторный ffmpeg на каждый запрос не нужен. Ждущие и следующие запросы получают 413
-  без запуска, пока не изменится `gen`.
-- `forget` или вытеснение во время сборки: ждущие получают 404 (джоба больше нет), не 499.
-- Простой ответа: читатель, не двигающий байты `RESPONSE_IDLE_MS` (30 с), обрывается (`res.setTimeout`) для zip, mp4 и blob-маршрута
-  кадра; держать кадры в памяти дальше он не может.
-- Каталог ffmpeg создаётся в `tmpDir` (опция `createOutput`, по умолчанию `os.tmpdir()`); тесты задают свой корень и ищут остатки только в нём.
+## Fixes framemesh-920.45
+- A new job frame (PASS after cancel) resets the mp4 cache and returns its bytes to the budget; the job has a `gen` counter, growing with each frame.
+  A build started at a lower `gen` is not cached and not accepted by new requests (they start their own); its waiters get their own result.
+- An mp4 that does not fit `OUTPUT_MAX_BYTES` even after evicting old finished jobs is not cached. Chosen "remember"
+  (not "evict more"): there is nothing more to evict, and a repeated ffmpeg per request is not needed. Waiting and following requests get 413
+  without a launch until `gen` changes.
+- `forget` or eviction during a build: waiters get 404 (the job is gone), not 499.
+- Response idle: a reader that moves no bytes for `RESPONSE_IDLE_MS` (30 s) is cut off (`res.setTimeout`) for zip, mp4 and the frame blob route;
+  it cannot keep frames in memory any longer.
+- The ffmpeg directory is created in `tmpDir` (option `createOutput`, default `os.tmpdir()`); tests set their own root and look for leftovers only there.
