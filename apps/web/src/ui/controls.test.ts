@@ -39,7 +39,7 @@ describe('jobTitle', () => {
 });
 
 describe('pageState', () => {
-  const base = { mode: 'live', status: null, error: null, jobNotFound: false, networkDown: false } as const;
+  const base = { mode: 'live', status: null, error: null, jobNotFound: false, networkDown: false, jobId: 'j1' } as const;
   it.each([
     ['no events yet', {}, 'job'],
     ['queued keeps the page', { status: 'queued' }, 'queued'],
@@ -50,6 +50,7 @@ describe('pageState', () => {
     ['stand down with a socket error', { networkDown: true, error: 'x' }, 'offline'],
     ['stand down but events flow', { networkDown: true, status: 'running' }, 'job'],
     ['error mid-job keeps areas', { status: 'running', error: 'x' }, 'job'],
+    ['bad id, stand down', { jobId: null, error: 'Invalid job id', networkDown: true }, 'error'],
     ['replay without a recording', { mode: 'replay', error: 'x', networkDown: true }, 'error'],
     ['replay loading', { mode: 'replay' }, 'job'],
   ] as const)('%s', (_n, over, expected) => expect(pageState({ ...base, ...over })).toBe(expected));

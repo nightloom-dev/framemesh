@@ -9,7 +9,7 @@ const b = { artist: 90, hub: 50, workers: { w1: 11, w2: 12, w3: 13 } };
 describe('stripBalance', () => {
   it('before the first event: from the network', () => {
     expect(stripBalance('artist', net, null)).toBe(100);
-    expect(stripBalance('hub', net, null)).toBe(40);
+    expect(stripBalance('hub', net, null)).toBe(54); // 40 + 7 + 7: его стороны всех каналов
     expect(stripBalance('w1', net, null)).toBe(3);
     expect(stripBalance('w3', net, null)).toBeNull();
   });

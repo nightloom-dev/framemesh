@@ -6,7 +6,7 @@ import { activeMode, arm, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Arme
 import './rogue-panel.css';
 
 export function RoguePanel() {
-  const { mode: sessionMode, view, networkDown } = useJobSession();
+  const { view, networkDown } = useJobSession();
   const [armed, setArmed] = useState<Armed | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -30,7 +30,6 @@ export function RoguePanel() {
     }
   }
 
-  if (sessionMode === 'replay') return null; // Demo controls только в Live
   return (
     <section className="panel area-rogue-panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <h2>Inject Rogue Worker</h2>

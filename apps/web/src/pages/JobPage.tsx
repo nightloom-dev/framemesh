@@ -34,7 +34,7 @@ function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
 
 function JobBody() {
   const { view, network, networkDown, mode, jobId, run, error, jobNotFound, selectedK } = useJobSession();
-  const state = pageState({ mode, status: view.status, error, jobNotFound, networkDown });
+  const state = pageState({ mode, status: view.status, error, jobNotFound, networkDown, jobId });
   if (state === 'error' || state === 'offline') {
     return (
       <main className="job-page" data-testid="page-job">
@@ -50,7 +50,7 @@ function JobBody() {
       <div className="job-grid">
         <JobControls />
         <CbBanner />
-        <NetworkStrip network={network} down={networkDown} balances={view.balances} cut={view.breakers.map((b) => b.worker)} status={view.status} />
+        {state === 'job' && <NetworkStrip network={network} down={networkDown} balances={view.balances} cut={view.breakers.map((b) => b.worker)} status={view.status} />}
         {live && state === 'job' && <RoguePanel />}
         <JobState state={state} />
         {state === 'job' && (

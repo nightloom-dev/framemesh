@@ -34,9 +34,10 @@ export type PageState = 'job' | 'queued' | 'error' | 'offline';
 /**
  * Одно состояние страницы вместо выключенных панелей. Пока событий джоба нет: ошибка (джоб не найден, негодный id,
  * сбой Replay) — `error`, но Live при недоступном стенде — `offline`; очередь — `queued` (шапка остаётся).
- * Есть события — `job`, ошибка при этом показывается строкой над областями.
+ * Live без годного id — всегда `error`. Есть события — `job`, ошибка при этом показывается строкой над областями.
  */
-export function pageState(p: { mode: 'live' | 'replay'; status: JobStatus | null; error: string | null; jobNotFound: boolean; networkDown: boolean }): PageState {
+export function pageState(p: { mode: 'live' | 'replay'; status: JobStatus | null; error: string | null; jobNotFound: boolean; networkDown: boolean; jobId: string | null }): PageState {
+  if (p.mode === 'live' && !p.jobId) return 'error'; // негодный id: запрос не уходит при любом стенде
   if (p.status === null) {
     const offline = p.mode === 'live' && p.networkDown && !p.jobNotFound;
     if (p.error && !offline) return 'error';
