@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { summarizeMetrics } from '@framemesh/protocol';
-import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
+import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, STEP_COUNT, toggleStep } from './guide.ts';
 
 const row = '{"k":0,"worker":"w1","render_ms":2626,"encrypt_ms":7,"payment_ms":107,"verify_ms":12,"blob_bytes":1,"fee":750000,"verdict":"PASS"}';
 
@@ -91,5 +91,12 @@ describe('addonSteps', () => {
     expect(steps.some((t) => t.includes('live FrameMesh stand') && t.includes('Replay-only'))).toBe(true);
     expect(steps.some((t) => t.includes('Install from Disk'))).toBe(true);
     expect(ADDON_LIMITS).toMatch(/48 frames.*256/);
+  });
+});
+
+describe('JUDGE_STEPS', () => {
+  it('5 шагов, адреса по ADR-0021', () => {
+    expect(JUDGE_STEPS.map((s) => s.href)).toEqual(['/app/new', '/app/renders', '/app/renders', '/app/renders', '/app/renders']);
+    expect(STEP_COUNT).toBe(5);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRender, loadRenders, MAX_RENDERS, RENDERS_KEY, type RenderEntry } from './renders-history.ts';
+import { addRender, loadRenders, removeRender, MAX_RENDERS, RENDERS_KEY, type RenderEntry } from './renders-history.ts';
 
 const mem = (init?: string) => {
   const m = new Map<string, string>(init === undefined ? [] : [[RENDERS_KEY, init]]);
@@ -32,5 +32,14 @@ describe('renders-history', () => {
   });
   it('записи не той формы пропускаются, годные остаются', () => {
     expect(loadRenders(mem(JSON.stringify([e('ok'), { job_id: 5 }, null])))).toEqual([e('ok')]);
+  });
+  it('removeRender убирает одну запись, остальные на месте', () => {
+    const s = mem();
+    addRender(s, e('a'));
+    addRender(s, e('b'));
+    removeRender(s, 'a');
+    expect(loadRenders(s).map((x) => x.job_id)).toEqual(['b']);
+    removeRender(s, 'zzz');
+    expect(loadRenders(s)).toHaveLength(1);
   });
 });
