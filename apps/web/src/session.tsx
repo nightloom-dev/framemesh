@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import type { AnchorInfo, JobInfo, NetworkInfo, Shannons } from '@framemesh/protocol';
 import { getJson } from './api.ts';
-import { createLiveSource, type SocketLike } from './source/live.ts';
+import { createLiveSource, watchLive, type SocketLike } from './source/live.ts';
 import { createReplaySource, fetchReplayIndex, indexOf } from './source/replay.ts';
-import type { JobSource } from './source/types.ts';
+import type { FetchFn, JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { badIdMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { badIdMessage, jobNotFoundMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -27,14 +27,18 @@ export interface JobSession {
   error: string | null;
   /** Live: /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит) */
   networkDown: boolean;
+  /** Live: coordinator не знает джоб из ?job= (404) */
+  jobNotFound: boolean;
   startLive(jobId: string): void;
+  /** убрать ?job= из адреса: стартовый экран без джоба */
+  resetJob(): void;
   startReplay(): void;
   select(k: number | null): void;
 }
 
 const Ctx = createContext<JobSession | null>(null);
 
-const realFetch = (url: string) => fetch(url);
+const realFetch: FetchFn = (url, init) => fetch(url, init);
 const createSocket = (path: string) =>
   new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`) as unknown as SocketLike;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -51,6 +55,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
   const [selectedK, select] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [networkDown, setNetworkDown] = useState(false);
+  const [jobNotFound, setJobNotFound] = useState(false);
 
   // network: Live — всегда при монтировании (источник без job только для /api/network)
   useEffect(() => {
@@ -58,10 +63,9 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     let attempt = 0;
-    // молчащий coordinator не должен вешать страницу: по таймауту — тот же путь networkDown
-    const timed = (url: string) => fetch(url, { signal: AbortSignal.timeout(8000) });
+    // таймаут network() — тот же путь networkDown
     const load = () =>
-      createLiveSource({ jobId: '', createSocket, fetch: timed }).network().then(
+      createLiveSource({ jobId: '', createSocket, fetch: realFetch }).network().then(
         (n) => !stopped && (setNetwork(n), setNetworkDown(false)),
         () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, networkRetryMs(attempt++)))),
       );
@@ -79,6 +83,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'reset' });
     select(null);
     setError(null);
+    setJobNotFound(false);
     setMeta(null);
     setRun(null);
     const attach = (src: JobSource) => {
@@ -87,12 +92,14 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     };
     if (mode === 'live') {
       if (jobId) {
-        attach(createLiveSource({ jobId, createSocket, fetch: realFetch }));
-        // нет JobInfo (старый coordinator, сбой) — число кадров вычислится по событиям
-        getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`).then(
-          (i) => !cancelled && i && setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
-          () => {},
-        );
+        const src = createLiveSource({ jobId, createSocket, fetch: realFetch });
+        setSource(src);
+        unsub = watchLive(src, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`, signal), {
+          onEvent: dispatch,
+          onError: (e) => setError(msg(e)),
+          onInfo: (i) => setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
+          onNotFound: () => (setError(jobNotFoundMessage), setJobNotFound(true)),
+        });
       }
       else {
         setSource(null);
@@ -127,12 +134,17 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     if (id !== jobId) dispatch({ type: 'reset' }); // тем же рендером, что и setJobId: ни одного кадра с view прежнего джоба
     setJobId(id);
   }, [jobId]);
+  const resetJob = useCallback(() => {
+    history.replaceState(null, '', location.pathname + withJob(location.search, null));
+    dispatch({ type: 'reset' });
+    setJobId(null);
+  }, []);
   const startReplay = useCallback(() => setReplayRun((n) => n + 1), []);
 
   const cur = metaFor(meta, mode === 'live' ? jobId : null);
   const value = useMemo<JobSession>(
-    () => ({ mode, view, source, network, jobId, run, totalFrames: cur?.totalFrames ?? null, price: cur?.price ?? null, anchor: cur?.anchor ?? null, outputs: cur?.outputs ?? [], selectedK, error, networkDown, startLive, startReplay, select }),
-    [mode, view, source, network, jobId, run, cur, selectedK, error, networkDown, startLive, startReplay],
+    () => ({ mode, view, source, network, jobId, run, totalFrames: cur?.totalFrames ?? null, price: cur?.price ?? null, anchor: cur?.anchor ?? null, outputs: cur?.outputs ?? [], selectedK, error, networkDown, jobNotFound, startLive, resetJob, startReplay, select }),
+    [mode, view, source, network, jobId, run, cur, selectedK, error, networkDown, jobNotFound, startLive, resetJob, startReplay],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

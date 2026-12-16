@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { summarizeMetrics } from '@framemesh/protocol';
 import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, toggleStep } from './guide.ts';
 
@@ -50,6 +50,26 @@ describe('loadDefaultMetrics', () => {
   it('index.json with an "error" key reads as a normal index', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1","error":5}', 'application/json') : resp(row, 'text/plain'))) as typeof fetch;
     expect((await loadDefaultMetrics(f))?.run).toBe('r1');
+  });
+  it('metrics.jsonl без ответа: ошибка через 30 с, не раньше, запрос прерван', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      const f = ((u: string, init?: RequestInit) => {
+        if (u === '/replay/index.json') return Promise.resolve(resp('{"default":"r1"}', 'application/json'));
+        signal = init?.signal ?? undefined;
+        return new Promise<never>(() => {});
+      }) as typeof fetch;
+      let err: Error | undefined;
+      loadDefaultMetrics(f).catch((e: Error) => (err = e));
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(err).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(err?.message).toBe('request timed out');
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('html 200 for missing metrics means no run', async () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1"}', 'application/json') : resp('<!doctype html>', 'text/html'))) as typeof fetch;

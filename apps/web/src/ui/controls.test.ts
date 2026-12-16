@@ -21,7 +21,7 @@ describe('postJobAction', () => {
     const f = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal('fetch', f);
     await postJobAction('j 1', 'pause');
-    expect(f).toHaveBeenCalledWith('/api/jobs/j%201/pause', { method: 'POST' });
+    expect(f).toHaveBeenCalledWith('/api/jobs/j%201/pause', { method: 'POST', signal: expect.any(AbortSignal) });
   });
   it('throws the ApiError text, not the raw body', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"job not running"}', { status: 409 })));

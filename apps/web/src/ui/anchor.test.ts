@@ -1,6 +1,7 @@
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mp4Plan, mp4Source, pollAnchor } from './anchor.ts';
+import { ANCHOR_TIMEOUT_MS } from '../api.ts';
+import { mp4Plan, mp4Source, pollAnchor, postAnchor } from './anchor.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const job = (status: 'pending' | 'committed') => ({ anchor: { tx_hash: fixtures.anchorResponse.tx_hash, status } });
@@ -10,6 +11,16 @@ describe('anchor', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('postAnchor: зависший POST — ошибка ровно через ANCHOR_TIMEOUT_MS', async () => {
+    vi.stubGlobal('fetch', () => new Promise<never>(() => {}));
+    let err: Error | undefined;
+    postAnchor('j 1').catch((e: Error) => (err = e));
+    await vi.advanceTimersByTimeAsync(ANCHOR_TIMEOUT_MS - 1);
+    expect(err).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(err?.message).toMatch(/No answer from the coordinator/);
   });
 
   it('mp4Plan', () => {
@@ -57,5 +68,20 @@ describe('anchor', () => {
     await vi.advanceTimersByTimeAsync(2000);
     stop();
     expect(errs).toHaveLength(2);
+  });
+
+  it('зависший запрос: срок 8 с, пока он не завершён, новых запросов нет; потом опрос идёт дальше', async () => {
+    const f = vi.fn((_u: string, init?: RequestInit) => new Promise<Response>((_, rej) => init!.signal!.addEventListener('abort', () => rej(new Error('aborted')))));
+    vi.stubGlobal('fetch', f);
+    const errs: Error[] = [];
+    const stop = pollAnchor('j1', () => {}, (e) => errs.push(e), { intervalMs: 1000 });
+    await vi.advanceTimersByTimeAsync(8999); // первый опрос в 1000, срок до 9000
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(errs).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(errs.map((e) => e.message)).toEqual(['request timed out']);
+    await vi.advanceTimersByTimeAsync(1000); // следующий тик на 10000
+    expect(f).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

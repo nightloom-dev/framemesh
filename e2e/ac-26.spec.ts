@@ -1,6 +1,6 @@
 // AC-26: Replay работает без сервера и с настоящей криптой (SPEC §9.4).
 import { test, expect, type Page } from '@playwright/test';
-import { HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
+import { DEFAULT_RUN_DIR, HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
 /** Режет все обращения к backend и возвращает их список. */
 async function blockBackend(page: Page): Promise<string[]> {
@@ -30,7 +30,8 @@ test('запись проигрывается целиком без backend: CB,
 
 test('подменённый байт в blob записи → GCM_AUTH_FAIL', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
-  const enc = recording().events.find((e) => e.type === 'frame_encrypted' && e.k === 0);
+  // страница играет запись по умолчанию — подменяем blob её кадра 0
+  const enc = recording(DEFAULT_RUN_DIR).events.find((e) => e.type === 'frame_encrypted' && e.k === 0);
   if (enc?.type !== 'frame_encrypted') throw new Error('в записи нет frame_encrypted для кадра 0');
   await blockBackend(page);
   await page.route(`**/blobs/${enc.payment_hash}.bin`, async (r) => {

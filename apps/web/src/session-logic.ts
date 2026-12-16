@@ -39,6 +39,8 @@ export function metaFor<T extends { jobId: string | null }>(meta: T | null, jobI
 /** what: `recording name` (?run=) или `job id` (?job=) */
 export const badIdMessage = (what: 'recording name' | 'job id', name: string) => `Invalid ${what} "${name}": use letters, digits, - and _ (up to 64 characters)`;
 
+export const jobNotFoundMessage = 'Job not found: it may have been forgotten after a stand restart.';
+
 export const replayBase = (run: string) => `/replay/${encodeURIComponent(run)}`;
 
 /** Новая query-строка с ?job=<id> (null — убрать), остальные параметры сохраняются. */
