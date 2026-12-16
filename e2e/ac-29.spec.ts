@@ -1,26 +1,46 @@
 // AC-29: вёрстка на 1440×900, 1280×720 и 375×812 (SPEC §9.3). Скриншоты — в артефактах теста.
 import { test, expect, type Page } from '@playwright/test';
-import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
+import { HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
 const SIZES = [
   [1440, 900],
   [1280, 720],
   [375, 812],
 ] as const;
-const AREAS = ['topology-bar', 'timeline', 'inspector', 'rogue-panel', 'job-controls'];
+const PAGES = [
+  ['/', 'page-landing'],
+  ['/app', 'page-overview'],
+  ['/app/new', 'page-new-render'],
+  ['/app/renders', 'page-renders'],
+  ['/app/network', 'page-network'],
+  ['/app/addon', 'page-addon'],
+  ['/guide', 'guide'],
+] as const;
+const AREAS = ['job-controls', 'network-strip', 'timeline', 'inspector', 'payment-log'];
 
 async function expectNoHorizontalScroll(page: Page) {
   const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(scroll).toBeLessThanOrEqual(client!);
 }
 
+/** числа и хэши не вылезают из своих элементов */
+async function expectNumsFit(page: Page) {
+  const overflowing = await page.locator('.num').evaluateAll((els) =>
+    els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+  );
+  expect(overflowing).toEqual([]);
+}
+
 for (const [width, height] of SIZES) {
   test(`вёрстка ${width}×${height}: без горизонтального скролла и наложений`, async ({ page }, info) => {
     test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
     await page.setViewportSize({ width, height });
-    await page.goto('/?mode=replay&speed=20');
+    await page.goto('/app/replay?speed=20');
     // запись проиграна до конца: страница больше не растёт, замер не гоняется с отрисовкой
     await waitJobDone(page);
+    // кадр выбран: Inspector занимает место в сетке только тогда
+    await page.getByTestId('frame-0').click();
+    await expect(page.getByTestId('inspector')).toBeVisible();
     await info.attach(`studio-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
     await expectNoHorizontalScroll(page);
 
@@ -43,15 +63,16 @@ for (const [width, height] of SIZES) {
         }
       }
     }
-    // числа и хэши не вылезают из своих элементов
-    const overflowing = await page.locator('.num').evaluateAll((els) =>
-      els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
-    );
-    expect(overflowing).toEqual([]);
+    await expectNumsFit(page);
 
-    await page.goto('/guide');
-    await expect(page.getByTestId('guide')).toBeVisible();
-    await info.attach(`guide-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
-    await expectNoHorizontalScroll(page);
+    // остальные страницы сайта; сеть стенда подменена: страницы приложения её запрашивают
+    await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
+    for (const [path, testid] of PAGES) {
+      await page.goto(path);
+      await expect(page.getByTestId(testid)).toBeVisible();
+      await info.attach(`${testid}-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+      await expectNoHorizontalScroll(page);
+      await expectNumsFit(page); // баланс и node id оболочки видны на /app/*
+    }
   });
 }

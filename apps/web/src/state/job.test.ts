@@ -8,6 +8,13 @@ const run = (events: SourceEvent[]) => events.reduce(jobReducer, initialJobView)
 const happy: SourceEvent[] = [ev.job_state, ev.frame_assigned, ev.frame_encrypted, ev.frame_paid, ev.frame_verified, ev.balances];
 
 describe('jobReducer', () => {
+  it('job_info кладёт состояние из JobInfo, пока событий не было; позднее job_state главнее, поздний job_info не затирает', () => {
+    const info: SourceEvent = { type: 'job_info', status: 'queued', position: 2, eta_s: 40 };
+    const v = run([info]);
+    expect([v.status, v.position, v.eta_s]).toEqual(['queued', 2, 40]);
+    expect(run([info, ev.job_state]).status).toBe('running');
+    expect(run([ev.job_state, info]).status).toBe('running');
+  });
   it('собирает попытку кадра из событий фикстур', () => {
     const v = run([...happy, ev.job_done]);
     expect(v.status).toBe('running');

@@ -2,16 +2,16 @@ import { useEffect, useState } from 'react';
 import type { RogueMode } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
 import { useJobSession } from '../session.tsx';
+import { isFinished } from './controls.ts';
 import { activeMode, arm, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
 export function RoguePanel() {
-  const { mode: sessionMode, view, networkDown } = useJobSession();
+  const { view, networkDown } = useJobSession();
   const [armed, setArmed] = useState<Armed | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const active = activeMode(armed, view.breakers);
-  const replay = sessionMode === 'replay';
 
   // CB на W2 сбросил режим на сервере — забываем его и здесь, чтобы он не «ожил» в следующем джобе.
   useEffect(() => {
@@ -32,8 +32,12 @@ export function RoguePanel() {
   }
 
   return (
-    <section className="panel area-rogue-panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
+    <section className="panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <h2>Inject Rogue Worker</h2>
+      <p className="rogue-lead"><strong>Demo controls.</strong> Make worker W2 cheat to see the circuit breaker</p>
+      {isFinished(view.status) ? (
+        <p>The render has finished. Start a new render to try an attack.</p>
+      ) : (
       <div className="rogue-buttons">
         {ROGUE_OPTIONS.map(({ mode, label }) => (
           <button
@@ -41,15 +45,15 @@ export function RoguePanel() {
             type="button"
             data-testid={`rogue-${mode}`}
             aria-pressed={active === mode}
-            disabled={replay || unavailable || networkDown}
-            title={replay ? 'Unavailable in Replay: the recording is fixed' : networkDown ? 'Coordinator is unreachable' : unavailable ? 'Not available on this stand' : `Make W2 misbehave: ${label}`}
+            disabled={unavailable || networkDown}
+            title={networkDown ? 'Coordinator is unreachable' : unavailable ? 'Not available on this stand' : `Make W2 misbehave: ${label}`}
             onClick={() => void pick(mode)}
           >
             {label}
           </button>
         ))}
       </div>
-      {replay && <p className="rogue-hint">Not available in Replay</p>}
+      )}
       {unavailable && <p className="rogue-error" data-testid="rogue-unavailable">{ROGUE_UNAVAILABLE}</p>}
       {err && !unavailable && <p className="rogue-error" role="alert">{err}</p>}
     </section>

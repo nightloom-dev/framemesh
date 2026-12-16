@@ -93,13 +93,11 @@ describe('срок index, manifest, events Replay', () => {
     expect(r).toEqual({ error: 'request timed out' });
   });
 
-  it('manifest без ответа 8 с — ошибка с именем файла; network() то же', async () => {
+  it('manifest без ответа 8 с — ошибка с именем файла', async () => {
     const src = replay(never);
     const m = src.manifest().catch((e: Error) => e);
-    const n = src.network().catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(8000);
     expect(await m).toEqual(new Error('/replay/r1/manifest.json: request timed out'));
-    expect(await n).toEqual(await m);
   });
 
   it('events.jsonl без ответа 30 с — onError, событий нет', async () => {
@@ -199,18 +197,6 @@ describe('отписка источника отменяет его запрос
       await expect(ok[op](0, hashes[0]!)).resolves.toEqual(op === 'refs' ? null : new TextEncoder().encode('ct'));
     });
   }
-
-  it('live.network: запрос в полёте прерывается отпиской, ошибка AbortedError', async () => {
-    let signal: AbortSignal | undefined;
-    const src = live((u, init) => ((signal = init!.signal), never(u, init)));
-    const unsub = src.subscribe(() => {}, () => {});
-    const n = src.network().catch((e: Error) => e);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(signal!.aborted).toBe(false);
-    unsub();
-    expect(signal!.aborted).toBe(true);
-    expect(await n).toBeInstanceOf(AbortedError);
-  });
 
   it('replay: manifest в полёте прерывается отпиской без unhandled rejection', async () => {
     const src = replay(never);

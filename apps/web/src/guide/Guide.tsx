@@ -1,17 +1,8 @@
-import { useEffect, useState } from 'react';
-import { summarizeMetrics, type MetricsSummary } from '@framemesh/protocol';
+import { useState } from 'react';
 import { formatCkb } from '../format.ts';
 import './guide.css';
-import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
-
-// SPEC §9.2: шаги и ссылка в Studio.
-const STEPS: { text: string; href: string }[] = [
-  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/' },
-  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/' },
-  { text: 'Pause: the unspent remainder stays in the channel.', href: '/' },
-  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/' },
-  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/' },
-];
+import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
+import { metricsNote, useDefaultMetrics } from './metrics.ts';
 
 // SPEC §11, дословно по смыслу.
 const REAL_VS_SIMULATED: [string, string, string][] = [
@@ -35,24 +26,30 @@ const STAGES = [
   ['Verify', 'verify_ms'],
 ] as const;
 
-type Metrics = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; run: string; s: MetricsSummary };
-
-export function Guide() {
+/** Чеклист судьи: общий для /guide и Overview, отметки — в localStorage (STEPS_KEY). */
+export function JudgeSteps() {
   const [steps, setSteps] = useState(() => parseSteps(localStorage.getItem(STEPS_KEY)));
-  const [m, setM] = useState<Metrics>({ state: 'loading' });
-
-  useEffect(() => {
-    loadDefaultMetrics().then(
-      (r) => setM(r ? { state: 'ok', run: r.run, s: summarizeMetrics(r.rows) } : { state: 'none' }),
-      (e: unknown) => setM({ state: 'error', message: e instanceof Error ? e.message : String(e) }),
-    );
-  }, []);
-
   const toggle = (i: number) => {
     const next = toggleStep(steps, i);
     setSteps(next);
     localStorage.setItem(STEPS_KEY, JSON.stringify(next));
   };
+  return (
+    <ol className="steps">
+      {JUDGE_STEPS.map((st, i) => (
+        <li key={i} data-testid={`guide-step-${i + 1}`}>
+          <label>
+            <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} /> <span>{st.text}</span>
+          </label>{' '}
+          <a href={st.href}>{st.link}</a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Guide() {
+  const m = useDefaultMetrics();
 
   return (
     <main className="page guide" data-testid="guide">
@@ -60,16 +57,7 @@ export function Guide() {
 
       <section>
         <h2>Judges&apos; 2-Minute Test</h2>
-        <ol className="steps">
-          {STEPS.map((st, i) => (
-            <li key={i} data-testid={`guide-step-${i + 1}`}>
-              <label>
-                <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} /> <span>{st.text}</span>
-              </label>{' '}
-              <a href={st.href}>Open Studio</a>
-            </li>
-          ))}
-        </ol>
+        <JudgeSteps />
         <p>
           <a href="/framemesh_addon.py" download data-testid="addon-link">Download Add-on</a>
         </p>
@@ -108,7 +96,7 @@ export function Guide() {
                 <tr><td>Fees total, CKB</td><td colSpan={2} className="num">{formatCkb(m.s.fee_total)}</td></tr>
               </>
             ) : (
-              <tr><td colSpan={3}>{m.state === 'loading' ? 'Loading…' : m.state === 'none' ? 'No recorded run yet' : `Metrics unavailable: ${m.message}`}</td></tr>
+              <tr><td colSpan={3}>{metricsNote(m)}</td></tr>
             )}
           </tbody>
         </table>

@@ -28,18 +28,20 @@ test('живой флоу: сцена → мозаика → кадры → Insp
   test.setTimeout(12 * 60_000);
   const errors = collectErrors(page);
   await recordFrameStates(page);
-  await page.goto('/');
+  await page.goto('/app/network');
 
-  // Topology Bar: 5 нод, балансы, ссылки на funding tx
+  // Topology: 5 нод, балансы, ссылки на funding tx
   for (const role of ['artist', 'hub', 'w1', 'w2', 'w3']) await expect(page.getByTestId(`node-${role}`)).toBeVisible();
   await expect(page.getByTestId('channel-artist-hub')).toContainText(/\d/);
   await expect(page.getByTestId('funding-link').first()).toHaveAttribute('href', /^https:\/\/\S+0x[0-9a-f]{64}$/);
 
+  await page.goto('/app/new');
   // мягкая проверка: при медленном первом кадре остальной флоу всё равно проходит до конца, а сценарий красный
   expect.soft(await startJob(page), 'первый frame_assigned ≤ 5 с после running, мс').toBeLessThanOrEqual(5_000);
   await waitDone(page);
   const total = Number(await page.getByTestId('job-progress').getAttribute('data-total'));
   expect(total).toBeGreaterThan(0);
+  expect(new URL(page.url()).pathname).toMatch(/^\/app\/renders\/[\w-]+$/);
 
   // кадр сначала мозаика шифротекста, затем изображение
   const states = await frameStates(page, 0);
@@ -71,7 +73,7 @@ test('Anchor: ссылка на Explorer с tx_hash, статус доходит
   test.setTimeout(15 * 60_000);
   const net = (await (await request.get('/api/network')).json()) as { simulated?: boolean };
   test.skip(net.simulated === true, 'L1 есть только на стенде с настоящей сетью');
-  await page.goto('/');
+  await page.goto('/app/new');
   await startJob(page);
   await waitDone(page);
   await page.getByTestId('anchor-button').click();

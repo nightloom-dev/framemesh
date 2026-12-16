@@ -18,7 +18,7 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
     const stub = path.startsWith('/replay/') && (r.headers()['content-type'] ?? '').includes('text/html');
     if (r.status() >= 400 || stub) errors.push(`${r.status()} ${path}`);
   });
-  await page.goto('/?mode=replay&speed=20');
+  await page.goto('/app/replay?speed=20');
   await waitJobDone(page);
   await page.getByTestId('frame-0').click();
   await expect(page.getByTestId('inspector-sha-match')).toBeVisible();

@@ -25,7 +25,7 @@ test('blob — шифротекст, refs только после оплаты, 
     blobs.set(url.searchParams.get('h') ?? '', new Uint8Array(await r.body()));
   });
 
-  await page.goto(`/?job=${FAKE_JOB}`);
+  await page.goto(`/app/renders/${FAKE_JOB}`);
   await waitJobDone(page);
   await expect(page.getByTestId('job-progress')).toHaveAttribute('data-total', String(fake.manifest.frames));
 

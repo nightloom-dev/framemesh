@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, formatMetric, formatMs, formatPaid, shortHex, workerLabel } from './format.ts';
+import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, formatSize, formatUtcMinute, paymentTotals, shortHex, workerLabel } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -8,6 +8,16 @@ test('formatCkb: целые shannon без потери точности', () =>
   expect(formatCkb(1)).toBe('0.00000001');
   expect(formatCkb(0)).toBe('0.00');
   expect(formatCkb(-15_750_000)).toBe('-0.1575');
+});
+
+test('formatCkbShort: не больше 4 знаков, отбрасывание без округления вверх', () => {
+  expect(formatCkbShort(99_984_985_000)).toBe('999.8498');
+  expect(formatCkbShort(99_999_999)).toBe('0.9999');
+  expect(formatCkbShort(15_000_000)).toBe('0.15');
+  expect(formatCkbShort(100_000_000)).toBe('1.00');
+  expect(formatCkbShort(1)).toBe('0.00');
+  expect(formatCkbShort(0)).toBe('0.00');
+  expect(formatCkbShort(-15_750_000)).toBe('-0.1575');
 });
 
 test('shortHex: сокращает длинное, короткое не трогает', () => {
@@ -31,3 +41,27 @@ test('formatPaid: цена + комиссия; нет цены — прочер�
 });
 
 test('workerLabel', () => expect(workerLabel('w2')).toBe('W2'));
+
+test('shortHex: начало не короче 0x + 8 hex, середина вырезана', () => {
+  const h = '0x' + 'ab'.repeat(32);
+  expect(shortHex(h, 10, 6)).toBe('0xabababab…ababab');
+  expect(shortHex(h, 10, 6)).toMatch(/^0x[0-9a-f]{8}…[0-9a-f]{6}$/);
+});
+
+test('paymentTotals: Paid = цена + комиссия на кадр, комиссия точной суммой; нет цены — paid null', () => {
+  const rows = [{ fee: 15_000_000 }, { fee: 5_000_000 }, {}];
+  expect(paymentTotals(rows, 100_000_000)).toEqual({ frames: 3, paid: 320_000_000, fee: 20_000_000 });
+  expect(paymentTotals(rows, null).paid).toBeNull();
+  expect(paymentTotals([], 1)).toEqual({ frames: 0, paid: 0, fee: 0 });
+});
+
+test('formatUtcMinute: UTC до минуты; не дата остаётся как есть', () => {
+  expect(formatUtcMinute('2026-12-16T10:42:30Z')).toBe('2026-12-16 10:42Z');
+  expect(formatUtcMinute('вчера')).toBe('вчера');
+});
+
+test('formatSize: KB (не меньше 1) и MB с одним знаком', () => {
+  expect(formatSize(1)).toBe('1 KB');
+  expect(formatSize(2048)).toBe('2 KB');
+  expect(formatSize(1.5 * 1024 * 1024)).toBe('1.5 MB');
+});

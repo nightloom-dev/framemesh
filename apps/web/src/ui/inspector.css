@@ -11,3 +11,10 @@
 .inspector .tiles figure { margin: 0; }
 .inspector .tiles canvas { display: block; width: 128px; height: 128px; image-rendering: pixelated; background: #000; }
 .inspector .tiles figcaption { color: var(--muted); font-size: 12px; }
+.inspector .inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.inspector h3 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); font-weight: 500; }
+.inspector button { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: none; color: inherit; cursor: pointer; font: inherit; font-size: 12px; }
+.inspector dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.inspector .long-text { min-width: 0; overflow-wrap: anywhere; }
+.inspector .long-actions { display: inline-flex; gap: 4px; }
+.inspector .metric-help { margin: 8px 0 0; padding-left: 16px; color: var(--muted); font-size: 12px; }

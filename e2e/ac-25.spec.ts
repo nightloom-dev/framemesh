@@ -8,7 +8,7 @@ test('подмена verdict в WS → предупреждение о расх�
   await fakeCoordinator(page, {
     mapEvent: (e) => (e.type === 'frame_verified' && e.k === 0 ? { ...e, verdict: 'SSIM_FAIL' } : e),
   });
-  await page.goto(`/?job=${FAKE_JOB}`);
+  await page.goto(`/app/renders/${FAKE_JOB}`);
   const frame = page.getByTestId('frame-0');
   await expect(frame).toHaveAttribute('data-verdict', 'PASS', { timeout: 30_000 });
   await expect(frame.getByTestId('verdict-mismatch')).toBeVisible();

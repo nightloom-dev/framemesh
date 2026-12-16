@@ -1,0 +1,5 @@
+.page-overview .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.page-overview .muted { color: var(--muted); }
+.page-overview .steps { padding-left: 20px; }
+.page-overview .steps li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.page-overview section { margin-top: 24px; }

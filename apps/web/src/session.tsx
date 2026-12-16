@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import type { AnchorInfo, JobInfo, NetworkInfo, Shannons } from '@framemesh/protocol';
+import { JOB_ID_RE, type AnchorInfo, type JobInfo, type NetworkInfo, type Shannons } from '@framemesh/protocol';
 import { getJson } from './api.ts';
+import { useNetwork } from './network.tsx';
 import { createLiveSource, watchLive, type SocketLike } from './source/live.ts';
 import { createReplaySource, fetchReplayIndex, indexOf } from './source/replay.ts';
 import type { FetchFn, JobSource } from './source/types.ts';
 import { initialJobView, jobReducer, type JobView } from './state/job.ts';
-import { badIdMessage, jobNotFoundMessage, metaFor, networkRetryMs, parseSessionQuery, replayBase, resolveRun, withJob, type Mode } from './session-logic.ts';
+import { badIdMessage, jobNotFoundMessage, metaFor, replayBase, resolveRun, type Mode } from './session-logic.ts';
 
 export interface JobSession {
   mode: Mode;
@@ -25,13 +26,10 @@ export interface JobSession {
   outputs: readonly string[];
   selectedK: number | null;
   error: string | null;
-  /** Live: /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит) */
+  /** Live: /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит); в Replay всегда false */
   networkDown: boolean;
-  /** Live: coordinator не знает джоб из ?job= (404) */
+  /** Live: coordinator не знает джоб из адреса (404) */
   jobNotFound: boolean;
-  startLive(jobId: string): void;
-  /** убрать ?job= из адреса: стартовый экран без джоба */
-  resetJob(): void;
   startReplay(): void;
   select(k: number | null): void;
 }
@@ -43,38 +41,26 @@ const createSocket = (path: string) =>
   new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`) as unknown as SocketLike;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function JobSessionProvider({ children }: { children: ReactNode }) {
-  const { mode, run: queryRun, speed, jobId: initialJob, badJob } = useMemo(() => parseSessionQuery(location.search), []);
+/** Что играет сессия: страница джоба берёт это из адреса (ADR-0021). Смена параметров — новый `key` у провайдера. */
+export type SessionParams = { mode: 'live'; jobId: string } | { mode: 'replay'; run: string | null; speed: number };
+
+export function JobSessionProvider(p: SessionParams & { children: ReactNode }) {
+  const { mode, children } = p;
+  const queryRun = p.mode === 'replay' ? p.run : null;
+  const speed = p.mode === 'replay' ? p.speed : 1;
+  // негодный id не уходит в запросы: `..` увёл бы их из /api/jobs/; ошибка — текстом
+  const jobId = p.mode === 'live' && JOB_ID_RE.test(p.jobId) ? p.jobId : null;
+  const badJob = p.mode === 'live' && !jobId ? p.jobId : null;
+  const live = useNetwork();
   const [view, dispatch] = useReducer(jobReducer, initialJobView);
   const [source, setSource] = useState<JobSource | null>(null);
-  const [network, setNetwork] = useState<NetworkInfo | null>(null);
-  const [jobId, setJobId] = useState<string | null>(mode === 'live' ? initialJob : null);
+  const [replayNetwork, setNetwork] = useState<NetworkInfo | null>(null);
   const [replayRun, setReplayRun] = useState(0); // растёт на каждом startReplay
   const [run, setRun] = useState<string | null>(null);
   const [meta, setMeta] = useState<{ jobId: string | null; totalFrames: number; price: Shannons; anchor: AnchorInfo | null; outputs: string[] } | null>(null);
   const [selectedK, select] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [networkDown, setNetworkDown] = useState(false);
   const [jobNotFound, setJobNotFound] = useState(false);
-
-  // network: Live — всегда при монтировании (источник без job только для /api/network)
-  useEffect(() => {
-    if (mode !== 'live') return;
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    let attempt = 0;
-    // таймаут network() — тот же путь networkDown
-    const load = () =>
-      createLiveSource({ jobId: '', createSocket, fetch: realFetch }).network().then(
-        (n) => !stopped && (setNetwork(n), setNetworkDown(false)),
-        () => !stopped && (setNetworkDown(true), (timer = setTimeout(load, networkRetryMs(attempt++)))),
-      );
-    void load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [mode]);
 
   // источник и подписка: пересоздаются при смене job / перезапуске Replay, отписка в cleanup
   useEffect(() => {
@@ -97,7 +83,7 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
         unsub = watchLive(src, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(jobId)}`, signal), {
           onEvent: dispatch,
           onError: (e) => setError(msg(e)),
-          onInfo: (i) => setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] }),
+          onInfo: (i) => (dispatch({ type: 'job_info', status: i.status, position: i.position, eta_s: i.eta_s }), setMeta({ jobId, totalFrames: i.frames, price: i.price, anchor: i.anchor ?? null, outputs: [] })),
           onNotFound: () => (setError(jobNotFoundMessage), setJobNotFound(true)),
         });
       }
@@ -129,22 +115,13 @@ export function JobSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [mode, queryRun, speed, jobId, replayRun, badJob]);
 
-  const startLive = useCallback((id: string) => {
-    history.replaceState(null, '', location.pathname + withJob(location.search, id));
-    if (id !== jobId) dispatch({ type: 'reset' }); // тем же рендером, что и setJobId: ни одного кадра с view прежнего джоба
-    setJobId(id);
-  }, [jobId]);
-  const resetJob = useCallback(() => {
-    history.replaceState(null, '', location.pathname + withJob(location.search, null));
-    dispatch({ type: 'reset' });
-    setJobId(null);
-  }, []);
   const startReplay = useCallback(() => setReplayRun((n) => n + 1), []);
 
+  const network = mode === 'live' ? live.network : replayNetwork;
   const cur = metaFor(meta, mode === 'live' ? jobId : null);
   const value = useMemo<JobSession>(
-    () => ({ mode, view, source, network, jobId, run, totalFrames: cur?.totalFrames ?? null, price: cur?.price ?? null, anchor: cur?.anchor ?? null, outputs: cur?.outputs ?? [], selectedK, error, networkDown, jobNotFound, startLive, resetJob, startReplay, select }),
-    [mode, view, source, network, jobId, run, cur, selectedK, error, networkDown, jobNotFound, startLive, resetJob, startReplay],
+    () => ({ mode, view, source, network, jobId, run, totalFrames: cur?.totalFrames ?? null, price: cur?.price ?? null, anchor: cur?.anchor ?? null, outputs: cur?.outputs ?? [], selectedK, error, networkDown: mode === 'live' && live.down, jobNotFound, startReplay, select }),
+    [mode, view, source, network, jobId, run, cur, selectedK, error, live.down, jobNotFound, startReplay],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

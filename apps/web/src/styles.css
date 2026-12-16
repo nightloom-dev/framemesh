@@ -33,31 +33,11 @@ a { color: var(--accent); text-decoration: none; }
 
 .page { padding: 16px; max-width: 800px; }
 
-.studio {
-  display: grid; gap: 12px; padding: 12px;
-  grid-template-columns: 1fr;
-}
-@media (min-width: 900px) {
-  .studio {
-    grid-template-columns: 2fr 1fr;
-    grid-template-areas:
-      'topology topology'
-      'scene    controls'
-      'timeline inspector'
-      'payments rogue'
-      'output   output';
-  }
-  .area-topology-bar { grid-area: topology; }
-  .area-scene-picker { grid-area: scene; }
-  .area-job-controls { grid-area: controls; }
-  .area-timeline { grid-area: timeline; }
-  .area-inspector { grid-area: inspector; }
-  .area-payment-log { grid-area: payments; }
-  .area-rogue-panel { grid-area: rogue; }
-  .area-job-output { grid-area: output; }
-}
 .panel { min-width: 0; min-height: 80px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
 .panel h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+/* ссылка-кнопка: «Launch app», «New render» */
+a.button { display: inline-block; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 
 /* одна кнопка на всю Studio; областные css уточняют (Timeline .frame, Inspector .attempts) */
 button, input[type='file']::file-selector-button { padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font: inherit; cursor: pointer; }

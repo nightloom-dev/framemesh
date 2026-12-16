@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sha256, bytesToHex, type Hex, type RgbaImage } from '@framemesh/protocol';
-import { cropRgba, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
+import { cropRgba, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
 import type { VerifyResult } from '@framemesh/protocol';
 import type { Attempt } from '../state/job.ts';
 
@@ -47,5 +47,12 @@ describe('paidResult', () => {
     expect(paidResult(att('w1'), res)).toBeUndefined();
     expect(paidResult({ ...att('w1'), preimage: '0x01' } as Attempt, res)).toBe(res);
     expect(paidResult(undefined, res)).toBeUndefined();
+  });
+});
+
+describe('isEscape', () => {
+  it('только Escape закрывает панель', () => {
+    expect(isEscape({ key: 'Escape' })).toBe(true);
+    expect(isEscape({ key: 'Enter' })).toBe(false);
   });
 });

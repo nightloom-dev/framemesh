@@ -1,0 +1,6 @@
+.page-addon p { margin: 12px 0; }
+.page-addon .muted { color: var(--muted); }
+.page-addon ol { padding-left: 20px; }
+.page-addon li { margin: 4px 0; overflow-wrap: anywhere; }
+.page-addon .coordinator { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.page-addon .coordinator code { overflow-wrap: anywhere; }
