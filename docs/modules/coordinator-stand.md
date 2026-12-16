@@ -1,29 +1,29 @@
-# coordinator — локальный стенд (framemesh-920.46)
+# coordinator — local stand (framemesh-920.46)
 
-Стык Studio (`apps/web`) и настоящего coordinator на ноутбуке: без монет, без docker, всё на 127.0.0.1.
+The join of Studio (`apps/web`) and the real coordinator on a laptop: no coins, no docker, everything on 127.0.0.1.
 
 ```
-BLENDER_BIN=<путь к blender> FFMPEG_BIN=/usr/bin/ffmpeg node apps/coordinator/scripts/dev-stand.ts
+BLENDER_BIN=<path to blender> FFMPEG_BIN=/usr/bin/ffmpeg node apps/coordinator/scripts/dev-stand.ts
 ```
 
-Печатает адреса coordinator и Studio; SIGINT/SIGTERM (в том числе во время запуска) или падение стенда или любого процесса гасит все процессы и удаляет временный каталог; упавший сам процесс логируется (имя, статус), код выхода 1. Готовность — точная строка процесса, не дольше 60 с; выход любого процесса во время запуска сразу валит запуск. Тесты запуска и командной строки идут с подставными детьми (`test/stand-in.ts`, `entries`, `DEV_STAND_ENTRIES`).
-`--no-web` — без Studio. Порты свободные и высокие (список занятых на машине исключён в `freePort`).
+Prints the coordinator and Studio addresses; SIGINT/SIGTERM (including during startup) or a crash of the stand or any process stops all processes and removes the temp directory; a process that crashed on its own is logged (name, status), exit code 1. Readiness is an exact line from the process, within 60 s; any process exiting during startup fails the startup at once. Startup and CLI tests run with fake children (`test/stand-in.ts`, `entries`, `DEV_STAND_ENTRIES`).
+`--no-web` — without Studio. Ports are free and high (the machine's list of busy ports is excluded in `freePort`).
 
-Что поднимается:
-- пять JSON-RPC серверов нод Fiber (`serveFnn` из `@framemesh/fnn/fixtures`) поверх одного `FakeFnn`: каналы
-  artist→hub и hub→w1..w3, платёж сразу проходит (`autoSettle`), хаб берёт 1 %;
-- настоящий `src/main.ts` с `NETWORK_JSON`, `REPLAY_DIR` и `UPLOAD_DIR` во временном каталоге (он удаляется при
-  остановке); кнопка «Upload custom .blend» Studio (поля `blend` и `frames`) работает против этого стенда;
-- три процесса `apps/worker/src/main.ts` с настоящим Blender;
-- Studio: `vite` из `apps/web`, прокси `/api` и `/ws` на coordinator через `COORDINATOR_URL`.
+What starts:
+- five JSON-RPC servers of Fiber nodes (`serveFnn` from `@framemesh/fnn/fixtures`) on top of one `FakeFnn`: channels
+  artist→hub and hub→w1..w3, payment settles at once (`autoSettle`), the hub takes 1 %;
+- the real `src/main.ts` with `NETWORK_JSON`, `REPLAY_DIR` and `UPLOAD_DIR` in a temp directory (removed on
+  stop); the Studio button "Upload custom .blend" (fields `blend` and `frames`) works against this stand;
+- three `apps/worker/src/main.ts` processes with real Blender;
+- Studio: `vite` from `apps/web`, proxy `/api` and `/ws` to the coordinator via `COORDINATOR_URL`.
 
-Из кода: `startStand({ workers, web, env, log })` возвращает адреса, `fake`, `pids` и `stop()`.
-Ошибка раннего выхода дочернего процесса несёт строку ошибки из его вывода (нет такой — последнюю строку); если порт занят (EADDRINUSE), coordinator и Studio запускаются ещё раз, один раз, на новом порту.
-Режим обманщика: `POST /api/demo/rogue {worker, mode}` (по умолчанию w2); кнопки Studio бьют туда же.
+From code: `startStand({ workers, web, env, log })` returns addresses, `fake`, `pids` and `stop()`.
+The early-exit error of a child carries an error line from its output (none — the last line); if a port is busy (EADDRINUSE), the coordinator and Studio start again, once, on a new port.
+Rogue mode: `POST /api/demo/rogue {worker, mode}` (w2 by default); the Studio buttons hit the same route.
 
-Проверки: `apps/coordinator/test/dev-stand.test.ts` (без Blender: узлы, coordinator, `/api/health`, нет детей после
-`stop`; с `BLENDER_BIN`: джоб из 3 кадров до `done`, `output.zip`).
+Checks: `apps/coordinator/test/dev-stand.test.ts` (without Blender: nodes, coordinator, `/api/health`, no children after
+`stop`; with `BLENDER_BIN`: a 3-frame job to `done`, `output.zip`).
 
-Настоящие ноды: с пятью `FNN_*_RPC` и `NETWORK_JSON` стенд работает с ними (только Pudge; без монет подменный) — [coordinator-live.md](coordinator-live.md). `startStand` возвращает ещё `network` (`simulated: true` у подменной сети), `fake` — только в подменном режиме.
+Real nodes: with five `FNN_*_RPC` and `NETWORK_JSON` the stand works with them (Pudge only; without coins a stub) — [coordinator-live.md](coordinator-live.md). `startStand` also returns `network` (`simulated: true` for the stub network), `fake` — only in stub mode.
 
-Маршрут обманщика и `ROGUE_ROUTE`: см. [coordinator-http.md](coordinator-http.md).
+The rogue route and `ROGUE_ROUTE`: see [coordinator-http.md](coordinator-http.md).
