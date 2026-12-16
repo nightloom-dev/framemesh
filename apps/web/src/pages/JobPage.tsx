@@ -16,18 +16,22 @@ import './job-page.css';
 /** Очередь, ошибка сессии, «джоб не найден» и Replay без записи; области джоба при этом не рисуются (кроме очереди — там шапка). */
 function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
   const { view, error, jobNotFound, mode } = useJobSession();
+  // джоб идёт или стоит в очереди, а источник сообщил об ошибке: строка над областями, страница остаётся
+  const line = error ? <p className="job-error" role="alert" data-testid="session-error">{error}</p> : null;
   if (state === 'queued') {
     return (
-      <Notice title="In the queue" testid="queue-info" actions={<a className="button" data-testid="watch-replay" href={replayHref()}>Watch a recorded run</a>}>
-        The stand renders one job at a time.
-        {view.position != null && <> Position <span className="num">{view.position}</span>.</>}
-        {view.eta_s != null && <> About <span className="num">{view.eta_s}</span> s to start.</>}
-      </Notice>
+      <>
+        {line}
+        <Notice title="In the queue" testid="queue-info" actions={<a className="button" data-testid="watch-replay" href={replayHref()}>Watch a recorded run</a>}>
+          The stand renders one job at a time.
+          {view.position != null && <> Position <span className="num">{view.position}</span>.</>}
+          {view.eta_s != null && <> About <span className="num">{view.eta_s}</span> s to start.</>}
+        </Notice>
+      </>
     );
   }
+  if (state === 'job') return line;
   if (!error) return null;
-  // джоб идёт, а источник сообщил об ошибке: строка над областями, страница остаётся
-  if (state === 'job') return <p className="job-error" role="alert" data-testid="session-error">{error}</p>;
   return (
     <Notice
       title={jobNotFound ? 'Render not found' : mode === 'replay' ? 'This recording cannot be played' : 'This render cannot be opened'}

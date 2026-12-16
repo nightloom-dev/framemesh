@@ -2,7 +2,7 @@ import { fixtures } from '@framemesh/protocol/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 import { jobReducer, initialJobView } from '../state/job.ts';
 import type { JobSource } from '../source/types.ts';
-import { cellState, mosaicPixels, paymentRows, posterPng, progress, verdictMismatch } from './logic.ts';
+import { cellState, framesSeen, mosaicPixels, paymentRows, posterPng, progress, verdictMismatch } from './logic.ts';
 import { createCheckStore } from './store.ts';
 
 const ev = fixtures.events;
@@ -35,6 +35,11 @@ describe('cellState / progress / rows', () => {
     expect(progress(serverPass, () => undefined)).toMatchObject({ done: 0, failed: 0 });
     const unpaid = { [ev.frame_paid.k]: [{ ...a, preimage: undefined }] };
     expect(progress(unpaid, () => ({ result: { verdict: 'PASS' } })).done).toBe(0);
+  });
+  it('framesSeen: наибольший k + 1, пропуски считаются; событий нет — 0', () => {
+    expect(framesSeen({})).toBe(0);
+    expect(framesSeen({ 0: [a] })).toBe(1);
+    expect(framesSeen({ 2: [a], 7: [a] })).toBe(8);
   });
   it('строка лога на оплаченную попытку', () => {
     const rows = paymentRows(paid.frames, () => undefined);

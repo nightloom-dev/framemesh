@@ -5,10 +5,7 @@ import { useCheckVersion } from '../verify/index.ts';
 import { paymentRows } from '../verify/logic.ts';
 import './payment-log.css';
 import { formatMetric as n, formatCkb, formatMs, formatPaid, paymentTotals, workerLabel } from '../format.ts';
-
-/** Сколько строк видно, пока список не раскрыт; короткий «хвост» (до пяти строк) не прячем. */
-const SHOWN = 10;
-const TAIL = 5;
+import { PAYMENTS_SHOWN, paymentsFold } from './controls.ts';
 
 export function PaymentLog() {
   const { view, price, select } = useJobSession();
@@ -16,7 +13,7 @@ export function PaymentLog() {
   useCheckVersion();
   const rows = paymentRows(view.frames, (h) => checkStore.get(h)?.result);
   const t = paymentTotals(rows, price);
-  const long = rows.length > SHOWN + TAIL;
+  const fold = paymentsFold(rows.length, view.status);
   return (
     <section className="panel payment-log" data-testid="payment-log" data-status={view.status ?? ''}>
       <h2>Payments</h2>
@@ -32,7 +29,7 @@ export function PaymentLog() {
               <tbody>
                 {rows.map((r, i) => (
                   // свёрнутые строки остаются в DOM: счёт оплат не зависит от того, раскрыт ли список
-                  <tr key={r.key} hidden={long && !all && i >= SHOWN} data-testid="payment-row" data-k={r.k} data-verdict={r.verdict ?? ''} onClick={() => select(r.k)}>
+                  <tr key={r.key} hidden={fold !== null && !all && i >= fold} data-testid="payment-row" data-k={r.k} data-verdict={r.verdict ?? ''} onClick={() => select(r.k)}>
                     <td><button type="button" onClick={(e) => { e.stopPropagation(); select(r.k); }}>{r.k}</button></td>
                     <td>{workerLabel(r.worker)}</td>
                     <td className="r wide">{r.ckb}</td>
@@ -56,9 +53,9 @@ export function PaymentLog() {
               </tfoot>
             </table>
           </div>
-          {long && (
+          {fold !== null && (
             <button type="button" className="show-all" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? `Show first ${SHOWN}` : `Show all ${rows.length} payments`}
+              {all ? `Show first ${PAYMENTS_SHOWN}` : `Show all ${rows.length} payments`}
             </button>
           )}
         </>

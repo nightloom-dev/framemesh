@@ -6,6 +6,7 @@ import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
 import { posterPng, progress } from '../verify/logic.ts';
 import { mp4Plan, mp4Source, pollAnchor, postAnchor } from './anchor.ts';
+import { CopyButton } from './CopyButton.tsx';
 import { DownloadIcon, ExternalIcon } from './icons.tsx';
 import { Status } from './Status.tsx';
 import { shortHex } from '../format.ts';
@@ -111,6 +112,7 @@ function JobOutputBody() {
             {tx && (
               <span className="anchor-tx">
                 <code title={tx}>{shortHex(tx, 10, 8)}</code>
+                <CopyButton value={tx} label="Copy transaction hash" />
                 {status && <Status value={status} testid="anchor-status" />}
                 {explorer && <a href={explorer} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer<ExternalIcon /></a>}
               </span>

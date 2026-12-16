@@ -40,12 +40,15 @@ function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   );
 }
 
-/** Длинное значение: сокращено серединой, клик раскрывает и сворачивает; полное — в title/data-full; рядом Copy. */
+/**
+ * Длинное значение: сокращено серединой, клик раскрывает и сворачивает; полное — в title/data-full; рядом Copy.
+ * Имя кнопки — само значение (без aria-label): экранный диктор читает его, а состояние берёт из aria-expanded.
+ */
 function LongValue({ value, testid, label, head = 10 }: { value: string; testid: string; label: string; head?: number }) {
   const [full, setFull] = useState(false);
   return (
     <dd data-testid={testid} title={value} data-full={value}>
-      <button type="button" className="long-text" aria-expanded={full} aria-label={`${label}: ${full ? 'collapse' : 'show in full'}`} onClick={() => setFull(!full)}>
+      <button type="button" className="long-text" aria-expanded={full} onClick={() => setFull(!full)}>
         {full ? value : shortHex(value, head, 6)}
       </button>
       <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />
@@ -54,10 +57,10 @@ function LongValue({ value, testid, label, head = 10 }: { value: string; testid:
 }
 
 /** Метрика и её порог рядом: значение ниже порога — цветом отказа. */
-function Metric({ label, hint, value, min, testid }: { label: string; hint: string; value: number | null | undefined; min: number; testid: string }) {
+function Metric({ label, value, min, testid }: { label: string; value: number | null | undefined; min: number; testid: string }) {
   return (
     <>
-      <dt title={hint}>{label}</dt>
+      <dt>{label}</dt>
       <dd>
         <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
         <span className="threshold">passes from {min}</span>
@@ -134,14 +137,18 @@ export function Inspector() {
       </dl>
       <h3>Verification</h3>
       <dl className="num">
-        <Metric label="SSIM" hint="Similarity to the low-resolution reference" value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />
-        <Metric label="Tile score" hint={`The secret ${TILE_SIZE}×${TILE_SIZE} tile at full quality`} value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
-        <Metric label="Laplace ratio" hint="Sharpness of the tile against the reference" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
+        <Metric label="SSIM" value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />
+        <Metric label="Tile score" value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
+        <Metric label="Laplace ratio" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
         <dt>Browser verdict</dt>
         <dd data-testid="inspector-verdict" className={verdictError ? 'bad' : undefined}>{r ? <Verdict value={r.verdict} /> : (verdictError ?? '—')}</dd>
         <dt>Server verdict</dt>
         <dd data-testid="inspector-server-verdict">{a.verdict ? <Verdict value={a.verdict} /> : '—'}</dd>
       </dl>
+      <p className="metric-note">
+        SSIM compares the whole frame with a low-resolution reference. Tile score and Laplace ratio check one
+        secret {TILE_SIZE}×{TILE_SIZE} tile at full quality: likeness and sharpness.
+      </p>
       {a.cb && (
         <>
           <h3>Circuit breaker</h3>

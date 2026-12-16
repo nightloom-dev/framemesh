@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobStatus } from '@framemesh/protocol';
-import { availableActions, isFinished, jobSummary, jobTitle, pageState, postJobAction } from './controls.ts';
+import { availableActions, isFinished, jobSummary, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
 
 describe('availableActions', () => {
   const cases: [JobStatus | null, string[]][] = [
@@ -78,5 +78,20 @@ describe('jobSummary', () => {
     expect(jobSummary({ 0: [paid('w1')] }, 2, null)).toEqual(['2 frames', '1 worker']);
     expect(jobSummary({}, null, null)).toEqual([]);
     expect(jobSummary({}, 24, 15_000_000)).toEqual(['24 frames']);
+  });
+});
+
+describe('paymentsFold', () => {
+  it('джоб идёт или стоит на паузе — лог не сворачивается: новые оплаты в конце списка остаются на виду', () => {
+    expect(paymentsFold(30, 'running')).toBeNull();
+    expect(paymentsFold(30, 'paused')).toBeNull();
+    expect(paymentsFold(30, null)).toBeNull();
+  });
+
+  it('завершённый джоб: длинный список — первые 10; хвост до пяти строк не прячем', () => {
+    expect(paymentsFold(30, 'done')).toBe(10);
+    expect(paymentsFold(16, 'cancelled')).toBe(10);
+    expect(paymentsFold(15, 'done')).toBeNull();
+    expect(paymentsFold(0, 'failed')).toBeNull();
   });
 });

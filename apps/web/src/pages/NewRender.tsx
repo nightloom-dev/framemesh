@@ -85,7 +85,7 @@ export function NewRender() {
               className="dropzone"
               data-over={over ? 'true' : undefined}
               onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-              onDragLeave={() => setOver(false)}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
               onDrop={(e) => { e.preventDefault(); setOver(false); if (busy === null) pick(e.dataTransfer.files[0]); }}
             >
               <input ref={fileRef} className="sr-only" type="file" accept=".blend" data-testid="upload-blend" disabled={busy !== null} onChange={(e) => pick(e.target.files?.[0])} />

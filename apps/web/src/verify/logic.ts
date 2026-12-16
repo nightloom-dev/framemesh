@@ -22,10 +22,16 @@ export function verdictMismatch(browser?: Verdict, server?: Verdict): boolean {
   return browser !== undefined && server !== undefined && browser !== server;
 }
 
+/** Кадров в джобе по событиям: наибольший k + 1 (размера джоба в событиях нет). */
+export function framesSeen(frames: Record<number, Attempt[]>): number {
+  const ks = Object.keys(frames).map(Number);
+  return ks.length ? Math.max(...ks) + 1 : 0;
+}
+
 /**
  * Прогресс по актуальной попытке каждого кадра. done — только браузерный вердикт PASS (серверному не верим:
  * «проверено» значит проверено здесь); failed — оплаченный кадр, который браузер не смог проверить (refs, сеть).
- * Всего — по максимальному k: размера джоба в сессии нет.
+ * Всего — `framesSeen`.
  */
 export function progress(frames: Record<number, Attempt[]>, check: (h: Hex) => { result?: { verdict: Verdict }; error?: string } | undefined) {
   const ks = Object.keys(frames).map(Number);
@@ -37,7 +43,7 @@ export function progress(frames: Record<number, Attempt[]>, check: (h: Hex) => {
     if (c?.result?.verdict === 'PASS') done++;
     else if (c?.error && !c.result) failed++;
   }
-  return { done, failed, total: ks.length ? Math.max(...ks) + 1 : 0 };
+  return { done, failed, total: framesSeen(frames) };
 }
 
 /** PNG первого кадра, который браузер расшифровал и проверил (PASS по актуальной попытке): заставка плеера без запроса к файлам результата. */
