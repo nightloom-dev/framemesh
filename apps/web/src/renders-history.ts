@@ -33,3 +33,12 @@ export function addRender(storage: Pick<Storage, 'getItem' | 'setItem'>, entry: 
     /* квота или приватный режим */
   }
 }
+
+/** Убирает запись из истории (джоб забыт стендом). Хранилище недоступно — молча: как addRender. */
+export function removeRender(storage: Pick<Storage, 'getItem' | 'setItem'>, jobId: string): void {
+  try {
+    storage.setItem(RENDERS_KEY, JSON.stringify(loadRenders(storage).filter((e) => e.job_id !== jobId)));
+  } catch {
+    /* квота или приватный режим */
+  }
+}

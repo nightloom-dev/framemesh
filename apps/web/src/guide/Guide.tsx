@@ -2,16 +2,7 @@ import { useEffect, useState } from 'react';
 import { summarizeMetrics, type MetricsSummary } from '@framemesh/protocol';
 import { formatCkb } from '../format.ts';
 import './guide.css';
-import { ADDON_LIMITS, addonSteps, loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
-
-// SPEC §9.2: шаги и ссылка в Studio.
-const STEPS: { text: string; href: string }[] = [
-  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new' },
-  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/app/new' },
-  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/new' },
-  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/new' },
-  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/new' },
-];
+import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, loadDefaultMetrics, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
 
 // SPEC §11, дословно по смыслу.
 const REAL_VS_SIMULATED: [string, string, string][] = [
@@ -37,8 +28,29 @@ const STAGES = [
 
 type Metrics = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; run: string; s: MetricsSummary };
 
-export function Guide() {
+/** Чеклист судьи: общий для /guide и Overview, отметки — в localStorage (STEPS_KEY). */
+export function JudgeSteps() {
   const [steps, setSteps] = useState(() => parseSteps(localStorage.getItem(STEPS_KEY)));
+  const toggle = (i: number) => {
+    const next = toggleStep(steps, i);
+    setSteps(next);
+    localStorage.setItem(STEPS_KEY, JSON.stringify(next));
+  };
+  return (
+    <ol className="steps">
+      {JUDGE_STEPS.map((st, i) => (
+        <li key={i} data-testid={`guide-step-${i + 1}`}>
+          <label>
+            <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} /> <span>{st.text}</span>
+          </label>{' '}
+          <a href={st.href}>{i === 0 ? 'Open New render' : 'Open renders'}</a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Guide() {
   const [m, setM] = useState<Metrics>({ state: 'loading' });
 
   useEffect(() => {
@@ -48,28 +60,13 @@ export function Guide() {
     );
   }, []);
 
-  const toggle = (i: number) => {
-    const next = toggleStep(steps, i);
-    setSteps(next);
-    localStorage.setItem(STEPS_KEY, JSON.stringify(next));
-  };
-
   return (
     <main className="page guide" data-testid="guide">
       <h1>Guide</h1>
 
       <section>
         <h2>Judges&apos; 2-Minute Test</h2>
-        <ol className="steps">
-          {STEPS.map((st, i) => (
-            <li key={i} data-testid={`guide-step-${i + 1}`}>
-              <label>
-                <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} /> <span>{st.text}</span>
-              </label>{' '}
-              <a href={st.href}>Open Studio</a>
-            </li>
-          ))}
-        </ol>
+        <JudgeSteps />
         <p>
           <a href="/framemesh_addon.py" download data-testid="addon-link">Download Add-on</a>
         </p>

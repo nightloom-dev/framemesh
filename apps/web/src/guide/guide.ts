@@ -6,7 +6,16 @@ import { fetchReplayIndex, indexOf } from '../source/replay.ts';
 import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
-export const STEP_COUNT = 5;
+
+/** Judges' 2-Minute Test (SPEC §9.2): один список для /guide и Overview. Шаги 2–5 идут на страницу последнего рендера. */
+export const JUDGE_STEPS: { text: string; href: string }[] = [
+  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new' },
+  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/app/renders' },
+  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/renders' },
+  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/renders' },
+  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/renders' },
+];
+export const STEP_COUNT = JUDGE_STEPS.length;
 
 /**
  * Строки jsonl → FrameMetrics; пустые строки пропускаются. null — записи нет: пустой текст или html
@@ -64,3 +73,6 @@ export function addonSteps(origin: string): string[] {
 }
 
 export const ADDON_LIMITS = 'The stand accepts up to 48 frames and up to 256 Cycles samples. Rendering is on CPU: a small size such as 384×216 takes seconds.';
+
+/** Индекс записей для списков (Renders): `fetch` по умолчанию живёт здесь (INV-14: разрешённый файл). */
+export const loadReplayIndex = (fetchFn: typeof fetch = fetch) => fetchReplayIndex(fetchFn);
