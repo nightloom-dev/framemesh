@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { decodePng, fromBase64, TILE_SIZE, type FrameRefs, type RgbaImage } from '@framemesh/protocol';
-import { formatCkb, formatMetric as n, workerLabel } from '../format.ts';
+import { DEFAULT_THRESHOLDS, decodePng, fromBase64, TILE_SIZE, type FrameRefs, type RgbaImage } from '@framemesh/protocol';
+import { formatCkb, formatMetric as n, shortHex, workerLabel } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
-import { cropRgba, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
+import { cropRgba, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
 import './inspector.css';
 
 function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; testid: string }) {
@@ -31,14 +31,39 @@ function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   }, [refs, png]);
   return (
     <div className="tiles" data-testid="inspector-tiles">
-      <figure><Canvas rgba={tiles?.ref ?? null} testid="tile-ref" /><figcaption>Reference tile</figcaption></figure>
-      <figure><Canvas rgba={tiles?.crop ?? null} testid="tile-crop" /><figcaption>Decrypted frame crop</figcaption></figure>
+      <figure><Canvas rgba={tiles?.ref ?? null} testid="tile-ref" /><figcaption>Secret reference tile</figcaption></figure>
+      <figure><Canvas rgba={tiles?.crop ?? null} testid="tile-crop" /><figcaption>Worker's frame, same crop</figcaption></figure>
     </div>
   );
 }
 
+/** Длинное значение: сокращено серединой, полное — в title/data-full; Copy и Show full. */
+function LongValue({ value, testid, head = 10, className }: { value: string; testid: string; head?: number; className?: string }) {
+  const [full, setFull] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard;
+  return (
+    <dd data-testid={testid} className={className} title={value} data-full={value}>
+      <span className="long-text">{full ? value : shortHex(value, head, 6)}</span>
+      <span className="long-actions">
+        {canCopy && (
+          <button type="button" onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        )}
+        <button type="button" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Hide' : 'Show full'}</button>
+      </span>
+    </dd>
+  );
+}
+
 export function Inspector() {
-  const { view, selectedK } = useJobSession();
+  const { view, selectedK, select } = useJobSession();
   const list = selectedK === null ? [] : (view.frames[selectedK] ?? []);
   const [picked, setPicked] = useState<number | null>(null);
   useEffect(() => setPicked(null), [selectedK]);
@@ -54,41 +79,77 @@ export function Inspector() {
     return () => void (live = false);
   }, [a?.preimage, a?.payment_hash]);
 
-  const r = paidResult(a, check?.result);
-  const sha = !a?.preimage ? 'not paid yet' : shaOk === null ? '...' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
-  return (
-    <section className="panel area-inspector inspector" data-testid="inspector" data-status={view.status ?? ''}>
-      <h2>Inspector{selectedK !== null && ` - frame ${selectedK}`}</h2>
-      {!a || selectedK === null ? (
+  // ponytail: без кадра — только подсказка в корне (ac-29 ждёт inspector видимым); раскладку решает ykp.46
+  if (!a || selectedK === null) {
+    return (
+      <section className="panel area-inspector inspector" data-testid="inspector" data-status={view.status ?? ''}>
+        <h2>Inspector</h2>
         <p>Select a frame in the timeline.</p>
-      ) : (
+      </section>
+    );
+  }
+  const close = () => {
+    select(null);
+    // фокус не теряется в body: возвращаем на ячейку кадра в таймлайне
+    document.querySelector<HTMLElement>(`[data-testid="frame-${selectedK}"]`)?.focus();
+  };
+  const r = paidResult(a, check?.result);
+  const sha = !a.preimage ? 'not paid yet' : shaOk === null ? '...' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
+  const th = DEFAULT_THRESHOLDS;
+  return (
+    <section
+      className="panel area-inspector inspector"
+      data-testid="inspector"
+      data-status={view.status ?? ''}
+      onKeyDown={(e) => isEscape(e) && close()}
+    >
+      <div className="inspector-head">
+        <h2>Inspector - frame {selectedK}</h2>
+        <button type="button" data-testid="inspector-close" onClick={close}>Close</button>
+      </div>
+      {list.length > 1 && (
+        <div className="attempts">
+          {list.map((x, j) => (
+            <button key={j} type="button" aria-pressed={j === i} data-testid={`inspector-attempt-${j}`} onClick={() => setPicked(j)}>
+              #{j + 1} {workerLabel(x.worker)}
+            </button>
+          ))}
+        </div>
+      )}
+      <h3>Payment</h3>
+      <dl className="num">
+        <dt>Invoice</dt><LongValue value={a.invoice ?? '-'} testid="inspector-invoice" head={12} />
+        <dt>Payment hash</dt><LongValue value={a.payment_hash ?? '-'} testid="inspector-payment-hash" />
+        <dt>Preimage</dt>{a.preimage ? <LongValue value={a.preimage} testid="inspector-preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
+        <dt>SHA-256 check</dt><dd data-testid="inspector-sha-match" className={shaOk === null ? '' : shaOk ? 'ok' : 'bad'}>{sha}</dd>
+        <dt>Payment time, ms</dt><dd data-testid="inspector-payment-ms">{a.payment_ms ?? '-'}</dd>
+      </dl>
+      <h3>Verification</h3>
+      <dl className="num">
+        <dt>SSIM</dt><dd data-testid="inspector-ssim">{n(r ? r.ssim : a.ssim)}</dd>
+        <dt>Tile score</dt><dd data-testid="inspector-tile-score">{n(r ? r.tile_score : a.tile_score)}</dd>
+        <dt>Laplace ratio</dt><dd data-testid="inspector-laplace">{n(r ? r.laplace_ratio : a.laplace_ratio)}</dd>
+        <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `cannot verify: ${check.error}` : '-')}</dd>
+        <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
+      </dl>
+      <ul className="metric-help">
+        <li>SSIM: similarity to the low-resolution reference; passes from {th.ssim_min}.</li>
+        <li>Tile score: the secret {TILE_SIZE}x{TILE_SIZE} tile at full quality; passes from {th.tile_ssim_min}.</li>
+        <li>Laplace ratio: sharpness of the tile against the reference; passes from {th.laplace_ratio_min}.</li>
+      </ul>
+      <h3>Worker</h3>
+      <dl className="num">
+        <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
+      </dl>
+      {a.cb && (
         <>
-          {list.length > 1 && (
-            <div className="attempts">
-              {list.map((x, j) => (
-                <button key={j} type="button" aria-pressed={j === i} data-testid={`inspector-attempt-${j}`} onClick={() => setPicked(j)}>
-                  #{j + 1} {workerLabel(x.worker)}
-                </button>
-              ))}
-            </div>
-          )}
+          <h3>Circuit breaker</h3>
           <dl className="num">
-            <dt>Invoice</dt><dd data-testid="inspector-invoice">{a.invoice ?? '-'}</dd>
-            <dt>payment_hash</dt><dd data-testid="inspector-payment-hash">{a.payment_hash ?? '-'}</dd>
-            <dt>preimage</dt><dd data-testid="inspector-preimage">{a.preimage ?? 'not paid yet'}</dd>
-            <dt>SHA-256</dt><dd data-testid="inspector-sha-match" className={shaOk === null ? '' : shaOk ? 'ok' : 'bad'}>{sha}</dd>
-            <dt>Payment, ms</dt><dd data-testid="inspector-payment-ms">{a.payment_ms ?? '-'}</dd>
-            <dt>SSIM</dt><dd data-testid="inspector-ssim">{n(r ? r.ssim : a.ssim)}</dd>
-            <dt>Tile score</dt><dd data-testid="inspector-tile-score">{n(r ? r.tile_score : a.tile_score)}</dd>
-            <dt>Laplace ratio</dt><dd data-testid="inspector-laplace">{n(r ? r.laplace_ratio : a.laplace_ratio)}</dd>
-            <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
-            <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `cannot verify: ${check.error}` : '-')}</dd>
-            <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
-            <dt>Circuit breaker</dt><dd data-testid="inspector-cb">{a.cb ? `${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)` : '-'}</dd>
+            <dt>Reason</dt><dd data-testid="inspector-cb">{`${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)`}</dd>
           </dl>
-          {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
         </>
       )}
+      {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
     </section>
   );
 }

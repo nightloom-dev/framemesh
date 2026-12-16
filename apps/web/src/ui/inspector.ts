@@ -33,3 +33,6 @@ export function cropRgba(img: RgbaImage, x: number, y: number, size: number): Ui
 export function paidResult(a: Attempt | undefined, result: VerifyResult | undefined): VerifyResult | undefined {
   return a?.preimage ? result : undefined;
 }
+
+/** Escape закрывает панель. */
+export const isEscape = (e: { key: string }): boolean => e.key === 'Escape';

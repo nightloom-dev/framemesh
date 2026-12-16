@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, shortHex, workerLabel } from './format.ts';
+import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, paymentTotals, shortHex, workerLabel } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -41,3 +41,16 @@ test('formatPaid: цена + комиссия; нет цены — прочер�
 });
 
 test('workerLabel', () => expect(workerLabel('w2')).toBe('W2'));
+
+test('shortHex: начало не короче 0x + 8 hex, середина вырезана', () => {
+  const h = '0x' + 'ab'.repeat(32);
+  expect(shortHex(h, 10, 6)).toBe('0xabababab…ababab');
+  expect(shortHex(h, 10, 6)).toMatch(/^0x[0-9a-f]{8}…[0-9a-f]{6}$/);
+});
+
+test('paymentTotals: Paid = цена + комиссия на кадр, комиссия точной суммой; нет цены — paid null', () => {
+  const rows = [{ fee: 15_000_000 }, { fee: 5_000_000 }, {}];
+  expect(paymentTotals(rows, 100_000_000)).toEqual({ frames: 3, paid: 320_000_000, fee: 20_000_000 });
+  expect(paymentTotals(rows, null).paid).toBeNull();
+  expect(paymentTotals([], 1)).toEqual({ frames: 0, paid: 0, fee: 0 });
+});
