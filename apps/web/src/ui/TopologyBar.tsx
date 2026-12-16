@@ -46,10 +46,10 @@ export function TopologyBar({ network, down, balances: b, cut: cutWorkers, statu
                   const n = network.nodes.find((x) => x.role === role);
                   return (
                     <tr key={role} data-testid={`node-${role}`} data-cut={cut.has(role) ? 'true' : undefined}>
-                      <th scope="row">{roleLabel(role)}{ROLE_INFO[role].simulated && <span className="badge simulated"> Simulated</span>}</th>
-                      <td>{ROLE_INFO[role].does}</td>
-                      <td className="num" title={n?.node_id}>{n ? shortHex(n.node_id) : '—'}</td>
-                      {b && <td>{role === 'hub' ? CKB(b.hub) : '—'}</td>}
+                      <th scope="row" data-label="Role">{roleLabel(role)}{ROLE_INFO[role].simulated && <span className="badge simulated"> Simulated</span>}</th>
+                      <td data-label="What it does">{ROLE_INFO[role].does}</td>
+                      <td className="num" data-label="Node id" title={n?.node_id}>{n ? shortHex(n.node_id) : '—'}</td>
+                      {b && <td data-label="Balance, CKB">{role === 'hub' ? CKB(b.hub) : '—'}</td>}
                     </tr>
                   );
                 })}
@@ -69,18 +69,18 @@ export function TopologyBar({ network, down, balances: b, cut: cutWorkers, statu
                   const tx = <span className="num">{shortHex(c.funding_tx)}</span>;
                   return (
                     <tr key={c.channel_id} data-testid={`channel-${c.from}-${c.to}`}>
-                      <th scope="row">{roleLabel(c.from)} → {roleLabel(c.to)}</th>
-                      <td>{CKB(c.capacity)}</td>
-                      <td>{bal.owner}: {CKB(bal.shannons)}</td>
-                      <td className="num">{hubFeePercent(c) ?? '—'}</td>
-                      <td>
+                      <th scope="row" data-label="Channel">{roleLabel(c.from)} → {roleLabel(c.to)}</th>
+                      <td data-label="Capacity, CKB">{CKB(c.capacity)}</td>
+                      <td data-label="Balance, CKB">{bal.owner}: {CKB(bal.shannons)}</td>
+                      <td className="num" data-label="Hub fee">{hubFeePercent(c) ?? '—'}</td>
+                      <td data-label="Funding tx">
                         {url ? (
                           <a data-testid="funding-link" href={url} target="_blank" rel="noreferrer">{tx}</a>
                         ) : (
                           <span data-testid="funding-link">{tx}</span>
                         )}
                       </td>
-                      <td>{c.ready ? 'Yes' : 'No'}</td>
+                      <td data-label="Ready">{c.ready ? 'Yes' : 'No'}</td>
                     </tr>
                   );
                 })}

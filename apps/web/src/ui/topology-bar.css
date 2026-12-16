@@ -9,3 +9,13 @@
 .topology-bar .muted { color: var(--muted); }
 .topology-bar details ul { margin: 4px 0; padding-left: 20px; }
 .topology-bar details li { overflow-wrap: anywhere; }
+
+/* узкий экран: строка таблицы — карточка, подпись колонки из data-label */
+@media (max-width: 599px) {
+  .topology-bar thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .topology-bar table, .topology-bar tbody { display: block; }
+  .topology-bar tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .topology-bar th, .topology-bar td { display: block; border: 0; padding: 2px 0; white-space: normal; overflow-wrap: anywhere; }
+  .topology-bar td:nth-child(2) { min-width: 0; }
+  .topology-bar [data-label]::before { content: attr(data-label) ': '; color: var(--muted); font-weight: 400; }
+}
