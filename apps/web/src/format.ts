@@ -20,8 +20,8 @@ export function shortHex(hex: string, head = 6, tail = 4): string {
   return hex.length <= head + tail + 1 ? hex : `${hex.slice(0, head)}…${hex.slice(-tail)}`;
 }
 
-/** Метрика (SSIM, tile score…) с тремя знаками; нет значения — "-". */
-export const formatMetric = (v: number | null | undefined): string => (v == null ? '-' : v.toFixed(3));
+/** Метрика (SSIM, tile score…) с тремя знаками; нет значения — «—». */
+export const formatMetric = (v: number | null | undefined): string => (v == null ? '—' : v.toFixed(3));
 
 /** Миллисекунды целыми: 11.734918000000022 → "12". */
 export const formatMs = (ms: number): string => String(Math.round(ms));
@@ -38,8 +38,8 @@ export const formatSize = (b: number): string => (b >= 1024 * 1024 ? `${(b / 102
 /** Имя воркера для UI: w1 -> "W1". */
 export const workerLabel = (w: string): string => w.toUpperCase();
 
-/** Оплачено за кадр: цена + комиссия; цены нет (Replay без манифеста, Live без JobInfo) — "-". */
-export const formatPaid = (price: Shannons | null, fee: Shannons | undefined): string => (price == null ? '-' : formatCkb(price + (fee ?? 0)));
+/** Оплачено за кадр: цена + комиссия; цены нет (Replay без манифеста, Live без JobInfo) — «—». */
+export const formatPaid = (price: Shannons | null, fee: Shannons | undefined): string => (price == null ? '—' : formatCkb(price + (fee ?? 0)));
 
 /** Итог по оплаченным кадрам: сколько, сумма Paid (цена + комиссия; цены нет — null) и сумма комиссии. */
 export function paymentTotals(rows: { fee?: Shannons }[], price: Shannons | null): { frames: number; paid: Shannons | null; fee: Shannons } {

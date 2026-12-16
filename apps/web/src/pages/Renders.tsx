@@ -6,7 +6,10 @@ import { loadRenders, removeRender, type RenderEntry } from '../renders-history.
 import { renderHref, replayHref } from '../routes.ts';
 import { fetchReplayIndex, indexOf } from '../source/replay.ts';
 import { INFO_TIMEOUT_MS, withTimeout } from '../source/types.ts';
-import { buildRows, replayRuns, watchStatuses, type StatusResult } from './renders.ts';
+import { NewRenderLink } from '../ui/NewRenderLink.tsx';
+import { Notice } from '../ui/Notice.tsx';
+import { Status } from '../ui/Status.tsx';
+import { buildRows, replayRuns, watchStatuses, type RenderRow, type StatusResult } from './renders.ts';
 import './renders.css';
 
 /** История браузера (первые `limit`) и статусы с стенда; при `down` статусы не запрашиваются. */
@@ -35,6 +38,33 @@ export function useRenderRows(limit: number) {
   return { rows: buildRows(shown, statuses, down), remove };
 }
 
+/** Таблица рендеров. С `remove` — полная (проверено, цена, Remove) и со списком `renders-list`; без него — короткая, для Overview. */
+export function RendersTable({ rows, remove }: { rows: RenderRow[]; remove?: (id: string) => void }) {
+  return (
+    <table className="table renders-table" data-testid={remove && 'renders-table'}>
+      <thead>
+        <tr>
+          <th>Render</th><th>Status</th>
+          {remove && <><th className="r">Verified</th><th className="r">Price, CKB</th></>}
+          <th>Started</th>
+          {remove && <th><span className="sr-only">Actions</span></th>}
+        </tr>
+      </thead>
+      <tbody data-testid={remove && 'renders-list'}>
+        {rows.map((r) => (
+          <tr key={r.id}>
+            <td className="render"><a href={renderHref(r.id)}><span>{r.title}</span> <code>{r.id}</code></a></td>
+            <td>{r.status ? <Status value={r.status} /> : '—'}</td>
+            {remove && <><td className="r num extra">{r.verified}</td><td className="r num extra">{r.price}</td></>}
+            <td className="num nowrap started">{r.started}</td>
+            {remove && <td className="r action">{r.forgotten && <button type="button" className="small" onClick={() => remove(r.id)}>Remove</button>}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function RecordedRuns() {
   const [index, setIndex] = useState<ReplayIndex | null | 'loading' | 'error'>('loading');
   useEffect(() => {
@@ -45,44 +75,41 @@ function RecordedRuns() {
     <section data-testid="recorded-runs">
       <h2>Recorded runs</h2>
       {index === 'loading' && <p className="muted">Loading…</p>}
-      {index === 'error' && <p className="muted">Recorded runs unavailable.</p>}
+      {index === 'error' && <p className="muted">Recorded runs are unavailable.</p>}
       {index !== 'loading' && index !== 'error' && !runs.length && <p className="muted">No recorded run yet.</p>}
-      <ul>
-        {runs.map((r) => (
-          <li key={r.run}>
-            <a href={replayHref(r.run)}>{r.run}</a>
-            {r.isDefault && <span className="muted"> (default)</span>}
-          </li>
-        ))}
-      </ul>
+      {runs.length > 0 && (
+        <ul className="row-list">
+          {runs.map((r) => (
+            <li key={r.run}>
+              <a href={replayHref(r.run)}>{r.run}</a>
+              {r.isDefault && <span className="badge">Default</span>}
+              <span className="muted">Replays in the browser, no payments are sent</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
 export function Renders() {
+  const { down } = useNetwork();
   const { rows, remove } = useRenderRows(Infinity);
   return (
     <main className="page page-renders" data-testid="page-renders">
-      <h1>Renders</h1>
-      <p className="muted">Renders started from this browser; the stand keeps no list per user.</p>
+      <div className="page-head">
+        <h1>Renders</h1>
+        {rows.length > 0 && <NewRenderLink down={down} />}
+      </div>
       {rows.length ? (
-        <table data-testid="renders-table">
-          <thead><tr><th>Render</th><th>Status</th><th>Verified</th><th>Price per frame, CKB</th><th>Started</th><th /></tr></thead>
-          <tbody data-testid="renders-list">
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td>{r.title}<br /><a className="num" href={renderHref(r.id)}>{r.id}</a></td>
-                <td>{r.status ?? '—'}</td>
-                <td className="num">{r.verified}</td>
-                <td className="num">{r.price}</td>
-                <td className="num">{r.started}</td>
-                <td>{r.forgotten && <button type="button" onClick={() => remove(r.id)}>Remove</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          <p className="muted intro">Started from this browser. The stand keeps no list per user.</p>
+          <RendersTable rows={rows} remove={remove} />
+        </>
       ) : (
-        <p data-testid="renders-empty">No renders from this browser yet. <a className="button primary" href="/app/new">New render</a></p>
+        <Notice title="No renders yet" testid="renders-empty" actions={<NewRenderLink down={down} />}>
+          Renders started from this browser appear here. The stand keeps no list per user.
+        </Notice>
       )}
       <RecordedRuns />
     </main>

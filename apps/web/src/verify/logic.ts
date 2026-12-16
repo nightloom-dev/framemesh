@@ -40,6 +40,16 @@ export function progress(frames: Record<number, Attempt[]>, check: (h: Hex) => {
   return { done, failed, total: ks.length ? Math.max(...ks) + 1 : 0 };
 }
 
+/** PNG первого кадра, который браузер расшифровал и проверил (PASS по актуальной попытке): заставка плеера без запроса к файлам результата. */
+export function posterPng(frames: Record<number, Attempt[]>, check: (h: Hex) => VerifyResult | undefined): Uint8Array | undefined {
+  for (const k of Object.keys(frames).map(Number).sort((a, b) => a - b)) {
+    const a = frames[k]!.at(-1)!;
+    const r = a.preimage && a.payment_hash ? check(a.payment_hash) : undefined;
+    if (r?.verdict === 'PASS' && r.png) return r.png;
+  }
+  return undefined;
+}
+
 /** Шифротекст -> RGBA-пиксели w*h: три байта на пиксель, равномерно по всему ct. */
 export function mosaicPixels(ct: Uint8Array, w: number, h: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(w * h * 4);

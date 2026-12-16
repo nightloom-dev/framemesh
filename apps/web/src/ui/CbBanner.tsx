@@ -18,10 +18,10 @@ export function CbBanner() {
       <strong>Circuit breaker</strong>
       <span className="cb-reason">{CB_REASON_TEXT[cb.reason]}</span>
       <span>
-        worker <span data-testid="cb-worker">{workerLabel(cb.worker)}</span> cut off
+        Worker <span data-testid="cb-worker">{workerLabel(cb.worker)}</span> cut off
       </span>
       <span>
-        loss <span className="num" data-testid="cb-loss">{formatCkb(cb.loss)}</span> CKB
+        Loss <span className="num" data-testid="cb-loss">{formatCkb(cb.loss)}</span> CKB
       </span>
       <button type="button" data-testid="cb-show-frame" onClick={() => showFrame(cb.k, select)}>Show frame #{cb.k}</button>
     </section>

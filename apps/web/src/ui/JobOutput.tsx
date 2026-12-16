@@ -4,8 +4,11 @@ import { replayBase } from '../session-logic.ts';
 import { explorerTxUrl } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
-import { progress } from '../verify/logic.ts';
+import { posterPng, progress } from '../verify/logic.ts';
 import { mp4Plan, mp4Source, pollAnchor, postAnchor } from './anchor.ts';
+import { DownloadIcon, ExternalIcon } from './icons.tsx';
+import { Status } from './Status.tsx';
+import { shortHex } from '../format.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -62,6 +65,16 @@ function JobOutputBody() {
   const showMp4 = plan === 'player';
   const noFrames = !replay && plan === 'none';
 
+  // заставка — кадр, уже расшифрованный в браузере: к output.mp4 до нажатия Play запросов нет
+  const png = posterPng(view.frames, (h) => checkStore.get(h)?.result);
+  const [poster, setPoster] = useState<string>();
+  useEffect(() => {
+    if (!png) return;
+    const url = URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' }));
+    setPoster(url);
+    return () => URL.revokeObjectURL(url);
+  }, [png]);
+
   const anchor = async () => {
     if (!jobId) return;
     setErr(null);
@@ -76,37 +89,34 @@ function JobOutputBody() {
     }
   };
 
+  const explorer = tx && network ? explorerTxUrl(network.explorer_tx_url, tx) : null;
   return (
     <section className="panel job-output" data-testid="job-output" data-status={view.status ?? ''}>
       <h2>Output</h2>
       {base && (
         <>
-          {showMp4 && <video controls preload="none" src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
-          {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available</p>}
-          {noFrames && <p className="hint">No verified frames — nothing to download</p>}
+          {showMp4 && <video controls preload="none" poster={poster} src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
+          {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available.</p>}
+          {noFrames && <p className="hint">No verified frames, nothing to download.</p>}
           {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
           <p className="links">
-            {!noFrames && files.zip && <a href={`${base}/output.zip`} download data-testid="download-zip">Download ZIP</a>}
-            {showMp4 && <a href={`${base}/output.mp4`} download data-testid="download-mp4">Download MP4</a>}
+            {showMp4 && <a className="button" href={`${base}/output.mp4`} download data-testid="download-mp4"><DownloadIcon />Download MP4</a>}
+            {!noFrames && files.zip && <a className="button" href={`${base}/output.zip`} download data-testid="download-zip"><DownloadIcon />Download ZIP</a>}
           </p>
-          <button type="button" data-testid="anchor-button" disabled={replay || !jobId || status !== null} onClick={anchor}>
-            Anchor Worker Reputation on CKB L1
-          </button>
-          {replay && <p className="hint">Anchoring is unavailable in Replay.</p>}
-          {tx && (
-            <p>
-              <code>{tx}</code> <span data-testid="anchor-status">{status}</span>
-              {network && (
-                <>
-                  {' '}
-                  {explorerTxUrl(network.explorer_tx_url, tx) && (
-                    <a href={explorerTxUrl(network.explorer_tx_url, tx)!} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer</a>
-                  )}
-                </>
-              )}
-            </p>
-          )}
-          {err && <p className="error">{err}</p>}
+          <div className="anchor">
+            <button type="button" data-testid="anchor-button" disabled={replay || !jobId || status !== null} onClick={anchor}>
+              Anchor Worker Reputation on CKB L1
+            </button>
+            {replay && <span className="hint">Not available in a recording: anchoring sends a transaction.</span>}
+            {tx && (
+              <span className="anchor-tx">
+                <code title={tx}>{shortHex(tx, 10, 8)}</code>
+                {status && <Status value={status} testid="anchor-status" />}
+                {explorer && <a href={explorer} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer<ExternalIcon /></a>}
+              </span>
+            )}
+          </div>
+          {err && <p className="error" role="alert">{err}</p>}
         </>
       )}
     </section>

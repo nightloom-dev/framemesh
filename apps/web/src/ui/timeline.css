@@ -1,4 +1,5 @@
-.timeline .progress { margin: 0 0 10px; color: var(--muted); }
+.timeline .progress { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0 0 10px; color: var(--muted); }
+.timeline .progress > * + *::before { content: '·'; margin-right: 8px; }
 .timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; align-items: start; }
 /* проверенный кадр — норма и рамкой не выделяется: его отличает сам кадр вместо мозаики */
 .timeline .frame { position: relative; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; font-weight: 400; line-height: 16px; cursor: pointer; text-align: left; }

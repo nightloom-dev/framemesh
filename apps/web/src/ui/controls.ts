@@ -1,6 +1,7 @@
 import { postJson } from '../api.ts';
-import type { JobStatus } from '@framemesh/protocol';
-import { shortHex } from '../format.ts';
+import type { JobStatus, Shannons } from '@framemesh/protocol';
+import { formatCkb, paymentTotals, shortHex } from '../format.ts';
+import type { Attempt } from '../state/job.ts';
 
 export type JobAction = 'pause' | 'resume' | 'cancel';
 
@@ -30,6 +31,25 @@ export const REPLAY_SPEEDS = [1, 5, 20] as const;
 export function jobTitle(mode: 'live' | 'replay', jobId: string | null, run: string | null): string {
   if (mode === 'live') return jobId ? `Render ${shortHex(jobId, 8, 4)}` : 'Render';
   return run ? `Recorded run ${run}` : 'Recorded run';
+}
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Итоги джоба для строки под заголовком: кадры, воркеры, оплачено (цена + комиссия по оплаченным попыткам).
+ * Чего ещё нет — кадров, воркеров, оплат или цены — того нет и в списке. Кадров всего — из джоба, без него по наибольшему k.
+ */
+export function jobSummary(frames: Record<number, Attempt[]>, totalFrames: number | null, price: Shannons | null): string[] {
+  const ks = Object.keys(frames).map(Number);
+  const attempts = Object.values(frames).flat();
+  const total = totalFrames ?? (ks.length ? Math.max(...ks) + 1 : 0);
+  const workers = new Set(attempts.map((a) => a.worker)).size;
+  const paid = paymentTotals(attempts.filter((a) => a.preimage && a.payment_hash), price);
+  const parts: string[] = [];
+  if (total > 0) parts.push(count(total, 'frame'));
+  if (workers > 0) parts.push(count(workers, 'worker'));
+  if (paid.frames > 0 && paid.paid != null) parts.push(`${formatCkb(paid.paid)} CKB paid`);
+  return parts;
 }
 
 export type PageState = 'job' | 'queued' | 'error' | 'offline';

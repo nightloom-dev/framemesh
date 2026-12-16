@@ -1,0 +1,7 @@
+/* установка add-on: общий блок /guide и /app/addon */
+.addon-install .addon-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
+.addon-install ol { margin: 0 0 16px; padding-left: 20px; }
+.addon-install li { margin: 4px 0; padding-left: 4px; overflow-wrap: anywhere; }
+.addon-install li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.addon-install .addon-url { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; }
+.addon-install > p:last-child { margin: 0; font-size: 13px; }

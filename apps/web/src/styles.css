@@ -2,7 +2,7 @@
  * Тема: тёмные шкалы Radix Colors 3.0.0 (MIT, WorkOS). Значения скопированы, пакет не подключается (ADR-0007).
  * Шаг шкалы — роль: 1–2 фон, 3–4 заливка, 6–8 линии, 9 сплошной цвет, 11–12 текст.
  * В css областей — только роли (нижний блок); шаги шкал и hex там не пишем.
- * Цвет статуса — для отклонения от нормы; синий — только фокус и выбранное.
+ * Цвет статуса — точке состояния и отклонению от нормы; синий — только фокус и выбранное.
  */
 :root {
   --gray-1: #111111;
@@ -22,7 +22,10 @@
   --red-9: #e5484d;
   --red-11: #ff9592;
   --red-12: #ffd1d9;
+  --amber-3: #302008;
+  --amber-6: #5c3d05;
   --amber-9: #ffc53d;
+  --amber-12: #ffe7b3;
 
   --bg: var(--gray-1);
   --panel: var(--gray-2); /* поднятая поверхность: клетка кадра, строка под курсором */
@@ -42,7 +45,10 @@
   --danger-border: var(--red-6);
   --danger-border-control: var(--red-7);
   --danger-strong: var(--red-12); /* заголовок на --danger-bg */
-  --warn-solid: var(--amber-9); /* точка, заливка под тёмный текст */
+  --warn-solid: var(--amber-9); /* точка, значок, заливка под тёмный текст */
+  --warn-bg: var(--amber-3);
+  --warn-border: var(--amber-6);
+  --warn-strong: var(--amber-12); /* текст на --warn-bg */
   --sans: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: dark;
@@ -67,11 +73,16 @@ thead th { font-size: 13px; font-weight: 500; color: var(--muted); }
 a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; }
 a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[type='checkbox'] { accent-color: var(--accent); }
+/* чекбокс: своя клетка, галочка — фоном (цвет галочки = --gray-1) */
+input[type='checkbox'] { appearance: none; flex: none; width: 16px; height: 16px; margin: 0; vertical-align: -3px; border: 1px solid var(--border-hover); border-radius: 4px; background: transparent center / 12px 12px no-repeat; cursor: pointer; }
+input[type='checkbox']:hover { border-color: var(--muted); }
+input[type='checkbox']:checked { border-color: var(--text); background-color: var(--text); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5'/%3E%3C/svg%3E"); }
 
 /* числа — тем же шрифтом, цифры равной ширины; моноширинный — только адресам и хэшам */
 .num { font-variant-numeric: tabular-nums; }
 code { font-family: var(--mono); font-size: 13px; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 48px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
 .brand { font-weight: 600; text-decoration: none; }
@@ -83,20 +94,104 @@ code { font-family: var(--mono); font-size: 13px; }
 .nav a:not(.button) { color: var(--muted); text-decoration: none; }
 .nav a:not(.button):hover, .nav a[aria-current='page']:not(.button) { color: var(--text); }
 .page { padding: 16px 16px 48px; max-width: 800px; }
+/* лендинг верстается отдельно: ритм страниц приложения и /guide его не трогает */
+:where(.page:not(.page-landing)) > h1, .page-head { margin: 8px 0 16px; }
+.page-head h1 { margin: 0; }
+:where(.page:not(.page-landing)) section { margin-top: 32px; }
+:where(.page:not(.page-landing)) > :where(h1, .page-head) + section { margin-top: 0; }
+:where(.page:not(.page-landing)) section > h2 { margin: 0 0 8px; }
+/* заголовок секции и то, что стоит у правого края: счётчик или ссылка «все» */
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
+.section-head h2 { margin: 0; }
+.section-head > :not(h2) { font-size: 13px; color: var(--muted); }
+/* заголовок страницы и её главное действие в одну строку */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.page-head .badge { margin-right: auto; }
 @media (min-width: 900px) {
   .page { padding: 16px 32px 48px; }
 }
-/* блок страницы: заголовок и содержимое без рамки; рамку берёт только то, что ею отделено (таблица нод, Inspector) */
+/* блок страницы: заголовок и содержимое без рамки; рамку берёт только то, что ею отделено (полоса чисел, Inspector, блок состояния) */
 .panel { min-width: 0; overflow-wrap: anywhere; }
 .panel h2 { margin: 0 0 8px; font-size: 14px; line-height: 20px; }
 
 a.button { display: inline-block; text-decoration: none; }
-button, a.button, input[type='file']::file-selector-button { padding: 5px 12px; color: var(--text); background: transparent; border: 1px solid var(--border-control); border-radius: 6px; font: inherit; font-weight: 500; cursor: pointer; }
-button:hover:not(:disabled), a.button:hover, input[type='file']:not(:disabled)::file-selector-button:hover { background: var(--fill); border-color: var(--border-hover); }
+button, a.button { padding: 5px 12px; color: var(--text); background: transparent; border: 1px solid var(--border-control); border-radius: 6px; font: inherit; font-weight: 500; cursor: pointer; }
+button:hover:not(:disabled), a.button:hover { background: var(--fill); border-color: var(--border-hover); }
 button:active:not(:disabled), a.button:active { background: var(--fill-strong); }
-button:disabled, input[type='file']:disabled::file-selector-button { opacity: 0.5; cursor: not-allowed; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* главное действие экрана — одно */
 button.primary, a.button.primary { color: var(--bg); background: var(--text); border-color: var(--text); }
 button.primary:hover:not(:disabled), a.button.primary:hover { color: var(--bg); background: var(--text); border-color: var(--text); opacity: 0.88; }
-input[type='file'] { font: inherit; }
-input[type='file']::file-selector-button { margin-right: 12px; }
+button.small { padding: 1px 8px; font-size: 12px; line-height: 18px; }
+/* кнопка-значок: подпись — в aria-label */
+button.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; color: var(--muted); border-color: transparent; }
+button.icon-button:hover:not(:disabled) { color: var(--text); border-color: transparent; }
+/* значок в кнопке и ссылке стоит по базовой линии текста */
+.button svg, button:not(.icon-button) svg { margin: 0 6px -3px 0; }
+
+/* переключатель из соседних кнопок или ссылок: выбранное — aria-pressed или aria-current */
+.segmented { display: inline-flex; border: 1px solid var(--border-control); border-radius: 6px; }
+.segmented > * { padding: 5px 12px; color: var(--muted); background: transparent; border: 0; border-left: 1px solid var(--border-control); border-radius: 0; font-weight: 500; text-decoration: none; cursor: pointer; }
+.segmented > :first-child { border-left: 0; border-radius: 5px 0 0 5px; }
+.segmented > :last-child { border-radius: 0 5px 5px 0; }
+.segmented > :hover { color: var(--text); background: var(--fill); }
+.segmented > [aria-pressed='true'], .segmented > [aria-current='true'] { color: var(--text); background: var(--fill-strong); }
+.segmented > :focus-visible { outline-offset: -2px; }
+
+/* состояние: точка тона и слово обычным цветом; слово приходит как есть, заглавная — здесь */
+.status { display: inline-flex; align-items: center; gap: 8px; }
+.status::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--border-hover); }
+.status[data-tone='ok']::before { background: var(--ok-solid); }
+.status[data-tone='danger']::before { background: var(--danger-solid); }
+.status[data-tone='warn']::before { background: var(--warn-solid); }
+.status[data-tone='active']::before { background: var(--text); animation: status-pulse 1.6s ease-in-out infinite; }
+.status > span { display: inline-block; }
+.status > span::first-letter { text-transform: uppercase; }
+@keyframes status-pulse {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status[data-tone='active']::before { animation: none; }
+}
+
+/* полоса чисел: подпись, значение, примечание; зазор в 1px показывает фон списка */
+.stats { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.stat { flex: 1 1 140px; display: flex; flex-direction: column; min-width: 0; padding: 10px 16px; background: var(--bg); }
+.stat-label { font-size: 13px; color: var(--muted); }
+.stat-value { display: flex; font-size: 18px; line-height: 24px; font-weight: 500; }
+.stat-note { font-size: 12px; line-height: 18px; color: var(--muted); }
+
+/* блок состояния: заголовок, строка, действие; warn — стенд недоступен */
+.notice { padding: 16px; border: 1px solid var(--border); border-radius: 8px; }
+.notice h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 14px; line-height: 20px; }
+.notice p { margin: 0; color: var(--muted); }
+.notice .notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
+.notice[data-tone='warn'] { background: var(--warn-bg); border-color: var(--warn-border); }
+.notice[data-tone='warn'] h2, .notice[data-tone='warn'] p { color: var(--warn-strong); }
+.notice[data-tone='warn'] h2 svg { color: var(--warn-solid); }
+.notice[data-tone='warn'] a.button { border-color: var(--warn-border); }
+.notice[data-tone='warn'] a.button:hover { background: var(--warn-border); }
+
+/* таблица: строки с волосяной линией, текст первой колонки на линии заголовка блока */
+table { border-collapse: collapse; }
+.table { width: 100%; font-size: 13px; }
+.table th, .table td { padding: 7px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.table th:first-child, .table td:first-child { padding-left: 0; }
+.table th:last-child, .table td:last-child { padding-right: 0; }
+.table tbody th { font-weight: 500; }
+.table .r { text-align: right; }
+.table .nowrap { white-space: nowrap; }
+.table tfoot td { border-bottom: 0; color: var(--muted); }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+
+/* список строк с той же линией, что у таблицы; приглушённое примечание — у правого края */
+.row-list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.row-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.row-list li .muted { margin-left: auto; }
+@media (max-width: 599px) {
+  .row-list li .muted { margin-left: 0; }
+}
+
+/* значение с кнопкой Copy: адрес или хэш в рамке поля */
+.copy-field { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 1px 1px 10px; border: 1px solid var(--border-control); border-radius: 6px; }
+.copy-field code { min-width: 0; overflow-wrap: anywhere; }

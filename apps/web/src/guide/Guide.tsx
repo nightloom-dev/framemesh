@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { formatCkb } from '../format.ts';
+import { AddonInstall } from './AddonInstall.tsx';
 import './guide.css';
-import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
+import { JUDGE_STEPS, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
 import { metricsNote, useDefaultMetrics } from './metrics.ts';
 
 // SPEC §11, дословно по смыслу.
@@ -26,7 +27,7 @@ const STAGES = [
   ['Verify', 'verify_ms'],
 ] as const;
 
-/** Чеклист судьи: общий для /guide и Overview, отметки — в localStorage (STEPS_KEY). */
+/** Чеклист судьи с заголовком и счётчиком: общий для /guide и Overview, отметки — в localStorage (STEPS_KEY). */
 export function JudgeSteps() {
   const [steps, setSteps] = useState(() => parseSteps(localStorage.getItem(STEPS_KEY)));
   const toggle = (i: number) => {
@@ -35,16 +36,23 @@ export function JudgeSteps() {
     localStorage.setItem(STEPS_KEY, JSON.stringify(next));
   };
   return (
-    <ol className="steps">
-      {JUDGE_STEPS.map((st, i) => (
-        <li key={i} data-testid={`guide-step-${i + 1}`}>
-          <label>
-            <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} /> <span>{st.text}</span>
-          </label>{' '}
-          <a href={st.href}>{st.link}</a>
-        </li>
-      ))}
-    </ol>
+    <section className="judge-steps">
+      <div className="section-head">
+        <h2>Judges&apos; 2-Minute Test</h2>
+        <span className="num">{steps.filter(Boolean).length} of {steps.length} done</span>
+      </div>
+      <ol>
+        {JUDGE_STEPS.map((st, i) => (
+          <li key={i} data-testid={`guide-step-${i + 1}`} data-done={steps[i] ? 'true' : undefined}>
+            <label>
+              <input type="checkbox" checked={steps[i]} onChange={() => toggle(i)} />
+              <span>{st.text}</span>
+            </label>
+            <a href={st.href}>{st.link}</a>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -55,24 +63,16 @@ export function Guide() {
     <main className="page guide" data-testid="guide">
       <h1>Guide</h1>
 
+      <JudgeSteps />
+
       <section>
-        <h2>Judges&apos; 2-Minute Test</h2>
-        <JudgeSteps />
-        <p>
-          <a href="/framemesh_addon.py" download data-testid="addon-link">Download Add-on</a>
-        </p>
-        <div data-testid="addon-steps">
-          <h3>Render from Blender</h3>
-          <ol className="steps">
-            {addonSteps(window.location.origin).map((t) => <li key={t}>{t}</li>)}
-          </ol>
-          <p>{ADDON_LIMITS}</p>
-        </div>
+        <h2>Render from Blender</h2>
+        <AddonInstall />
       </section>
 
       <section>
         <h2>Real vs Simulated</h2>
-        <table data-testid="real-vs-simulated">
+        <table className="table real" data-testid="real-vs-simulated">
           <thead><tr><th>Component</th><th>Status</th><th>Notes</th></tr></thead>
           <tbody>
             {REAL_VS_SIMULATED.map((r) => <tr key={r[0]}>{r.map((c) => <td key={c}>{c}</td>)}</tr>)}
@@ -81,22 +81,24 @@ export function Guide() {
       </section>
 
       <section>
-        <h2>Metrics</h2>
-        {m.state === 'ok' && <p data-testid="metrics-run">Recorded run: <span className="num">{m.run}</span></p>}
-        <table data-testid="metrics-table">
-          <thead><tr><th>Stage</th><th>p50, ms</th><th>p95, ms</th></tr></thead>
+        <div className="section-head">
+          <h2>Metrics</h2>
+          {m.state === 'ok' && <span data-testid="metrics-run">Recorded run <span className="num">{m.run}</span></span>}
+        </div>
+        <table className="table metrics" data-testid="metrics-table">
+          <thead><tr><th>Stage</th><th className="r">p50, ms</th><th className="r">p95, ms</th></tr></thead>
           <tbody>
             {m.state === 'ok' ? (
               <>
                 {STAGES.map(([label, f]) => (
-                  <tr key={f}><td>{label}</td>{stageCells(m.s[f]).map((v, j) => <td key={j} className="num">{v}</td>)}</tr>
+                  <tr key={f}><td>{label}</td>{stageCells(m.s[f]).map((v, j) => <td key={j} className="num r">{v}</td>)}</tr>
                 ))}
-                <tr><td>Success rate</td><td colSpan={2} className="num">{(m.s.success_rate * 100).toFixed(1)}% ({m.s.passed}/{m.s.frames})</td></tr>
-                <tr><td>Frames</td><td colSpan={2} className="num">{m.s.frames}</td></tr>
-                <tr><td>Fees total, CKB</td><td colSpan={2} className="num">{formatCkb(m.s.fee_total)}</td></tr>
+                <tr><td>Success rate</td><td colSpan={2} className="num r">{(m.s.success_rate * 100).toFixed(1)}% ({m.s.passed}/{m.s.frames})</td></tr>
+                <tr><td>Frames</td><td colSpan={2} className="num r">{m.s.frames}</td></tr>
+                <tr><td>Fees total, CKB</td><td colSpan={2} className="num r">{formatCkb(m.s.fee_total)}</td></tr>
               </>
             ) : (
-              <tr><td colSpan={3}>{metricsNote(m)}</td></tr>
+              <tr><td colSpan={3} className="muted">{metricsNote(m)}</td></tr>
             )}
           </tbody>
         </table>

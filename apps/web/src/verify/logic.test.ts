@@ -2,7 +2,7 @@ import { fixtures } from '@framemesh/protocol/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 import { jobReducer, initialJobView } from '../state/job.ts';
 import type { JobSource } from '../source/types.ts';
-import { cellState, mosaicPixels, paymentRows, progress, verdictMismatch } from './logic.ts';
+import { cellState, mosaicPixels, paymentRows, posterPng, progress, verdictMismatch } from './logic.ts';
 import { createCheckStore } from './store.ts';
 
 const ev = fixtures.events;
@@ -90,5 +90,28 @@ describe('check store', () => {
     s.verify(src, 0, a);
     await vi.waitFor(() => expect(s.get(a.payment_hash!)?.result ?? s.get(a.payment_hash!)?.error).toBeDefined());
     expect(s.get(a.payment_hash!)?.refs).toEqual(fixtures.frameRefs);
+  });
+});
+
+describe('posterPng', () => {
+  const png = (n: number) => new Uint8Array([n]);
+  const pass = (n: number) => ({ verdict: 'PASS', png: png(n) }) as never;
+
+  it('первый по номеру кадр с браузерным PASS и картинкой; серверному вердикту не верим', () => {
+    const frames = { 2: [{ ...a, payment_hash: '0x02' as const }], 0: [{ ...a, payment_hash: '0x00' as const, verdict: 'PASS' as const }], 1: [{ ...a, payment_hash: '0x01' as const }] };
+    const checks: Record<string, never> = { '0x01': pass(1), '0x02': pass(2) };
+    expect(posterPng(frames, (h) => checks[h])).toEqual(png(1));
+  });
+
+  it('отказ, неоплаченная или не последняя попытка — не заставка; нет подходящего кадра — undefined', () => {
+    const failed = { verdict: 'TILE_FAIL', png: png(9) } as never;
+    const frames = {
+      0: [{ ...a, payment_hash: '0x00' as const }, { ...a, payment_hash: '0x0a' as const }],
+      1: [{ ...a, payment_hash: '0x01' as const }],
+      2: [{ ...a, payment_hash: '0x02' as const, preimage: undefined }],
+    };
+    const checks: Record<string, never> = { '0x00': pass(0), '0x01': failed, '0x02': pass(2) };
+    expect(posterPng(frames, (h) => checks[h])).toBeUndefined();
+    expect(posterPng({}, () => undefined)).toBeUndefined();
   });
 });

@@ -1,8 +1,24 @@
 .guide { max-width: 800px; }
-.guide section { margin-bottom: 24px; }
-.guide h2 { font-size: 16px; }
-.guide h3 { font-size: 14px; }
-.guide .steps { padding-left: 20px; }
-.guide .steps li { margin-bottom: 8px; overflow-wrap: anywhere; }
-.guide table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.guide th, .guide td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.guide .metrics { max-width: 480px; }
+/* чеклист судьи (и на Overview): строка — отметка с текстом и ссылка, куда идти */
+.judge-steps ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.judge-steps label { display: flex; gap: 10px; min-width: 0; cursor: pointer; }
+.judge-steps input { margin-top: 2px; }
+.judge-steps li[data-done] label { color: var(--muted); }
+.judge-steps li > a { flex: none; font-size: 13px; color: var(--muted); }
+.judge-steps li > a:hover { color: var(--text); }
+@media (max-width: 599px) {
+  .judge-steps li { flex-direction: column; }
+  .judge-steps li > a { margin-left: 26px; }
+}
+/* телефон: строка Real vs Simulated — компонент и статус в строку, пояснение под ними */
+@media (max-width: 599px) {
+  .guide .real thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .guide .real, .guide .real tbody { display: block; }
+  .guide .real tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .guide .real td, .guide .real td:first-child, .guide .real td:last-child { display: block; padding: 0; border: 0; }
+  .guide .real td:first-child { font-weight: 500; }
+  .guide .real td:nth-child(2) { color: var(--muted); text-align: right; }
+  .guide .real td:nth-child(3) { grid-column: 1 / -1; color: var(--muted); }
+}

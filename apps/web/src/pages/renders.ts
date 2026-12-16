@@ -19,6 +19,9 @@ export interface RenderRow {
   started: string;
 }
 
+/** Превью демо-сцены: кадр, отрендеренный Cycles из `scenes/<id>.blend` размером джоба; лежит в `public/scenes/`. */
+export const scenePreview = (scene: string): string => `/scenes/${scene}.jpg`;
+
 export const sceneTitle = (scene: string): string => DEMO_SCENES.find((s) => s.scene_id === scene)?.title ?? 'Custom .blend';
 
 /** История + известные статусы (по id) → строки таблицы. Нет записи в `statuses` — статус грузится. */

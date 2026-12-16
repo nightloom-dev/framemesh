@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_THRESHOLDS, decodePng, fromBase64, TILE_SIZE, type FrameRefs, type RgbaImage } from '@framemesh/protocol';
-import { formatCkb, formatMetric as n, shortHex, workerLabel } from '../format.ts';
+import { formatCkb, formatMetric as n, formatMs, shortHex, workerLabel } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
+import { CopyButton } from './CopyButton.tsx';
+import { CloseIcon } from './icons.tsx';
 import { cropRgba, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
+import { Status } from './Status.tsx';
 import './inspector.css';
 
 function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; testid: string }) {
@@ -37,30 +40,33 @@ function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   );
 }
 
-/** Длинное значение: сокращено серединой, полное — в title/data-full; Copy и Show full. */
-function LongValue({ value, testid, head = 10, className }: { value: string; testid: string; head?: number; className?: string }) {
+/** Длинное значение: сокращено серединой, клик раскрывает и сворачивает; полное — в title/data-full; рядом Copy. */
+function LongValue({ value, testid, label, head = 10 }: { value: string; testid: string; label: string; head?: number }) {
   const [full, setFull] = useState(false);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
-  }, [copied]);
-  const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard;
   return (
-    <dd data-testid={testid} className={className} title={value} data-full={value}>
-      <span className="long-text">{full ? value : shortHex(value, head, 6)}</span>
-      <span className="long-actions">
-        {canCopy && (
-          <button type="button" onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        )}
-        <button type="button" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Hide' : 'Show full'}</button>
-      </span>
+    <dd data-testid={testid} title={value} data-full={value}>
+      <button type="button" className="long-text" aria-expanded={full} aria-label={`${label}: ${full ? 'collapse' : 'show in full'}`} onClick={() => setFull(!full)}>
+        {full ? value : shortHex(value, head, 6)}
+      </button>
+      <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />
     </dd>
   );
 }
+
+/** Метрика и её порог рядом: значение ниже порога — цветом отказа. */
+function Metric({ label, hint, value, min, testid }: { label: string; hint: string; value: number | null | undefined; min: number; testid: string }) {
+  return (
+    <>
+      <dt title={hint}>{label}</dt>
+      <dd>
+        <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
+        <span className="threshold">passes from {min}</span>
+      </dd>
+    </>
+  );
+}
+
+const Verdict = ({ value }: { value: string }) => <Status value={value} tone={value === 'PASS' ? 'ok' : 'danger'} />;
 
 export function Inspector() {
   const { view, selectedK, select } = useJobSession();
@@ -79,7 +85,7 @@ export function Inspector() {
     return () => void (live = false);
   }, [a?.preimage, a?.payment_hash]);
 
-  // ponytail: без кадра — только подсказка в корне (ac-29 ждёт inspector видимым); раскладку решает ykp.46
+  // кадр выбран, а попытки у него ещё нет (страница рисует Inspector только с выбранным кадром)
   if (!a || selectedK === null) {
     return (
       <section className="panel inspector" data-testid="inspector" data-status={view.status ?? ''}>
@@ -94,8 +100,9 @@ export function Inspector() {
     document.querySelector<HTMLElement>(`[data-testid="frame-${selectedK}"]`)?.focus();
   };
   const r = paidResult(a, check?.result);
-  const sha = !a.preimage ? 'not paid yet' : shaOk === null ? '...' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
+  const sha = !a.preimage ? 'not paid yet' : shaOk === null ? '…' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
   const th = DEFAULT_THRESHOLDS;
+  const verdictError = !r && check?.error ? `cannot verify: ${check.error}` : null;
   return (
     <section
       className="panel inspector"
@@ -104,11 +111,11 @@ export function Inspector() {
       onKeyDown={(e) => isEscape(e) && close()}
     >
       <div className="inspector-head">
-        <h2>Inspector - frame {selectedK}</h2>
-        <button type="button" data-testid="inspector-close" onClick={close}>Close</button>
+        <h2>Frame {selectedK}</h2>
+        <button type="button" className="icon-button" data-testid="inspector-close" aria-label="Close" title="Close (Esc)" onClick={close}><CloseIcon /></button>
       </div>
       {list.length > 1 && (
-        <div className="attempts">
+        <div className="segmented attempts" role="group" aria-label="Attempt">
           {list.map((x, j) => (
             <button key={j} type="button" aria-pressed={j === i} data-testid={`inspector-attempt-${j}`} onClick={() => setPicked(j)}>
               #{j + 1} {workerLabel(x.worker)}
@@ -118,28 +125,22 @@ export function Inspector() {
       )}
       <h3>Payment</h3>
       <dl className="num">
-        <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
-        <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
-        <dt>Preimage</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
-        <dt>SHA-256 check</dt><dd data-testid="inspector-sha-match" className={shaOk === null ? '' : shaOk ? 'ok' : 'bad'}>{sha}</dd>
-        <dt>Payment time, ms</dt><dd data-testid="inspector-payment-ms">{a.payment_ms ?? '-'}</dd>
+        <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
+        <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" label="Invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
+        <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" label="Payment hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
+        <dt>Preimage</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" label="Preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
+        <dt>SHA-256 check</dt><dd data-testid="inspector-sha-match" className={shaOk === false ? 'bad' : undefined}>{sha}</dd>
+        <dt>Payment time</dt><dd data-testid="inspector-payment-ms">{a.payment_ms == null ? '—' : `${formatMs(a.payment_ms)} ms`}</dd>
       </dl>
       <h3>Verification</h3>
       <dl className="num">
-        <dt>SSIM</dt><dd data-testid="inspector-ssim">{n(r ? r.ssim : a.ssim)}</dd>
-        <dt>Tile score</dt><dd data-testid="inspector-tile-score">{n(r ? r.tile_score : a.tile_score)}</dd>
-        <dt>Laplace ratio</dt><dd data-testid="inspector-laplace">{n(r ? r.laplace_ratio : a.laplace_ratio)}</dd>
-        <dt>Browser verdict</dt><dd data-testid="inspector-verdict">{r?.verdict ?? (check?.error ? `cannot verify: ${check.error}` : '-')}</dd>
-        <dt>Server verdict</dt><dd data-testid="inspector-server-verdict">{a.verdict ?? '-'}</dd>
-      </dl>
-      <ul className="metric-help">
-        <li>SSIM: similarity to the low-resolution reference; passes from {th.ssim_min}.</li>
-        <li>Tile score: the secret {TILE_SIZE}x{TILE_SIZE} tile at full quality; passes from {th.tile_ssim_min}.</li>
-        <li>Laplace ratio: sharpness of the tile against the reference; passes from {th.laplace_ratio_min}.</li>
-      </ul>
-      <h3>Worker</h3>
-      <dl className="num">
-        <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
+        <Metric label="SSIM" hint="Similarity to the low-resolution reference" value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />
+        <Metric label="Tile score" hint={`The secret ${TILE_SIZE}×${TILE_SIZE} tile at full quality`} value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
+        <Metric label="Laplace ratio" hint="Sharpness of the tile against the reference" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
+        <dt>Browser verdict</dt>
+        <dd data-testid="inspector-verdict" className={verdictError ? 'bad' : undefined}>{r ? <Verdict value={r.verdict} /> : (verdictError ?? '—')}</dd>
+        <dt>Server verdict</dt>
+        <dd data-testid="inspector-server-verdict">{a.verdict ? <Verdict value={a.verdict} /> : '—'}</dd>
       </dl>
       {a.cb && (
         <>
