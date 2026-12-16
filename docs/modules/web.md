@@ -16,7 +16,7 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
   run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; outputs: readonly string[]; selectedK: number|null; error: string|null; networkDown: boolean; jobNotFound: boolean; startReplay(); select(k|null) }`.
   Live: `network`/`networkDown` come from `useNetwork()` (`GET /api/network`, retry 5, 10, 20, 30 s, request timeout 8 s); `GET /api/jobs/:id` -> 404 (`isNotFound`, api.ts) — `watchLive` (source/live.ts: WS subscription + JobInfo) closes the subscription (the WS does not reconnect), the session sets `jobNotFound` and `error` = `jobNotFoundMessage`; an id not matching `JOB_ID_RE` sends no request, `error` = `badIdMessage`. Replay: run = the prop or `default` from
   `/replay/index.json`; no recording -> `error`, no crash; `speed` (0.1…100, `parseSpeed`) is the Replay speed; `startReplay` plays again. `run` is the Replay recording name; `totalFrames`/`price` are `manifest.frames/price` (Replay) or `JobInfo.frames/price`
-  (Live, `GET /api/jobs/:id`), `null` until known. `anchor` comes from the same `JobInfo` (restored after a reload); in Replay `manifest.json` is read once: counters and network both come from it; `outputs` are the recording's result files (`mp4`, `zip`) from `/replay/index.json` (`outputs[<run>]`), no requests to `output.*`. The only place that creates `WebSocket` and source requests. The page gives the provider a new `key` per job or recording, which resets `view`, `selectedK`, `error`.
+  (Live, `GET /api/jobs/:id`), `null` until known; before the first event `JobInfo` fills `view.status` (`job_info` event). `anchor` comes from the same `JobInfo` (restored after a reload); in Replay `manifest.json` is read once: counters and network both come from it; `outputs` are the recording's result files (`mp4`, `zip`) from `/replay/index.json` (`outputs[<run>]`), no requests to `output.*`. The only place that creates `WebSocket` and source requests. The page gives the provider a new `key` per job or recording, which resets `view`, `selectedK`, `error`.
 - `src/api.ts` — all area requests to /api: `postJson<T>(path, body?, timeoutMs?)` (30 s, FormData `UPLOAD_TIMEOUT_MS` 5 min, anchor `ANCHOR_TIMEOUT_MS` 5 min: queued behind the previous anchor; no retry, text "No answer from the coordinator…"), `getJson<T>(path, signal?)` (object -> JSON, FormData ->
   multipart; errors `ApiError.error`, 429, network -> `HttpError` (`status`) / `Error` with a readable text),
   `createJob`, `sceneBody`, `uploadBody`, `validateBlend` (`MAX_BLEND_BYTES` from protocol), `explorerTxUrl` (https only, tx hex). `fetch` is allowed only in api.ts, session.tsx, source/*.ts, guide/guide.ts, always with a `signal` (INV-14).
@@ -35,18 +35,19 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
   earlier source's error. Pure functions for cells, progress and the payment log are in `verify/logic.ts`.
 - `src/guide/` — the `/guide` page (including the `addon-steps` block: add-on steps with `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`, 30 s, then "Metrics unavailable"), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
 - Areas (`src/ui/<Name>.tsx` + `<testid>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
-  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `inspector`, `rogue`), requests only through `api.ts`:
+  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `estimate`, `inspector`, `network-strip`, `rogue`, `topology`), requests only through `api.ts`:
 
 | Component | data-testid | Note |
 | --- | --- | --- |
-| TopologyBar | topology-bar | props: `network`, `down`, `balances`, `cut` |
+| NetworkStrip | network-strip | job page: five nodes, balances |
+| TopologyBar | topology-bar | `/app/network` |
 | Timeline | timeline | |
 | PaymentLog | payment-log | |
 | Inspector | inspector | |
 | RoguePanel | rogue-panel | |
-| JobControls | job-controls | right after TopologyBar in `.studio` (on top on a mobile width) |
+| JobControls | job-controls | top of the job page |
 | JobOutput | job-output | final: video/ZIP/anchor |
-| CbBanner | cb-banner | above the `.studio` grid |
+| CbBanner | cb-banner | under JobControls |
 
 ## Docker image
 
@@ -64,6 +65,6 @@ from writing to the read-only FS.
 
 ## Notes for the worker
 
-- Fill only your component file and css; do not edit `App.tsx` and `session.tsx`. A new session field needs a message to the lead.
-- Area positions in the grid (`.area-<testid>`) are set in `styles.css`; the area class in the component's css is `.<testid>`.
+- A new session field needs a message to the lead.
+- The area class in the component's css is `.<testid>`.
 - Time in tests: fake timers. Replay without a recording is `error`, not an exception.
