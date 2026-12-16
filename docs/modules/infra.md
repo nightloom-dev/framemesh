@@ -1,6 +1,6 @@
 # infra: compose stand
 
-The whole stand runs on one server under Docker Compose: `infra/docker-compose.yml`. Five fnn nodes, Caddy, coordinator, `worker-1..3`, web (images `apps/*/Dockerfile`, context: repo root) and a one-shot `channels` make it up. First-run measurements (14.12) are in `infra/README.md`.
+The whole stand runs on one server under Docker Compose: `infra/docker-compose.yml`. Five fnn nodes, Caddy, coordinator, `worker-1..3`, web (images `apps/*/Dockerfile`, context: repo root) and a one-shot `channels` make it up. First run and measurements (14.12) are in `infra/README.md`.
 
 ## What is in infra/
 

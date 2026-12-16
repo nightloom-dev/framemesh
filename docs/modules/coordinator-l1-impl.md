@@ -36,7 +36,7 @@ at `/run/secrets/ckb-coordinator.key`; empty = `/dev/null`, L1 off), state in th
 - The next anchor is built after the last one is `committed` (`settleLast`); poll `getTransactionNoCache` with a limit;
   `undefined` past the limit = dropped: `cache.clear()`, re-read the cell, rebuild (up to 3 attempts).
 - Idempotency: each attempt starts with the job's own recorded `hashes`; any `committed` = the job is already in the cell
-  (committed late, while down, or after a queue failure): record this hash, send nothing. Only then read the cell; a receipt with this `job_id` and no committed hash (state lost) = error, not an increment.
+  (committed late, while down, after a queue failure, or under a later anchor): record this hash, send nothing. Only then read the cell; a receipt with this `job_id` and no committed hash (state lost) = error, not an increment.
   Counters = the cell now, plus the job once. Send error: the node may have accepted the transaction, so `watchTx` decides "dropped"
   over the whole limit, not one poll; an unreachable node while polling is not a "no".
 - The Type ID and creation hash go to disk before `send`; with no saved id we look for the Type ID cell under the coordinator lock
@@ -55,10 +55,10 @@ at `/run/secrets/ckb-coordinator.key`; empty = `/dev/null`, L1 off), state in th
 - `HASH_MISMATCH` (our error) goes in neither `verified` nor `failed`. `failed` = frames with a non-PASS verdict (by `frame_verified` events),
   a worker's counter is taken by the worker of the frame's last `frame_encrypted` (the paid attempt), not by `frame_assigned`. `merkle_root` — over paid frames in `frame_paid` order, the hash
   of the paid attempt (the frame's last `frame_encrypted`).
-- `POST anchor` answers after sending, but before sending it waits for the previous anchor and, if a transaction was dropped, for a rebuild. The poll limit L
+- `POST anchor` answers after sending, but first waits for the previous anchor and, if a transaction dropped, a rebuild. The poll limit L
   (`L1_POLL_LIMIT_MS`) is per wait: on a fake clock the answer came after 2.3 L, the queue freed after 3.5 L;
   worst finite case: 5-6 L to the answer, 7-8 L of queue hold; a `pending` transaction has no limit.
-  If the first transaction was dropped and a second went out, the `tx_hash` from the first response is dead: the current one is in `GET /api/jobs/:id` and in a repeated `POST`.
+  If the first transaction dropped and a second went out, the first response's `tx_hash` is dead; the current one is in `GET /api/jobs/:id` and a repeated `POST`.
 - `proposed` is shown in the API as `pending` (AnchorInfo knows two statuses).
 
 ## Open
@@ -69,7 +69,7 @@ at `/run/secrets/ckb-coordinator.key`; empty = `/dev/null`, L1 off), state in th
 - Two Reputation Cells after a late creation commit: error "several Type ID cells", fix by hand.
 - That the node returns `rejected` without a body is inferred; only `unknown` was checked live. `ErrorClient*` by `instanceof` are not used.
 - `/dev/null` as key file with a read-only root: checked only via `docker compose config`.
-- Live run: below.
+- Live run not done (below).
 
 ## Live run on the stand (commands; run by the lead)
 

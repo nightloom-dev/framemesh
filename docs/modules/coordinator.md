@@ -22,8 +22,8 @@ of a given attempt). `submit` throws if `frames` is not an integer or is < 1.
 | `workers.send(w, msg)` | `assign`, `cancel` | WS `/ws/worker` (920.19) |
 | `payments.check(draft)` | SPEC §4.4 item 1: parse and check the invoice, returns `payment_hash`; `ok:false` = `INVOICE_FAIL` | artist-agent (920.20), see [coordinator-payments.md](coordinator-payments.md) |
 | `payments.pay(attempt)` | ONE `send_payment` attempt + polling, no retry; `ok:false` = route failure. The core decides the (single) retry | artist-agent |
-| `payments.verify(attempt, preimage)` | `verifyFrame`; if it throws = reference bug, frame goes back to the queue without a ban; `HASH_MISMATCH` is also our bug | artist-agent + references (920.21) |
-| `references.prepare(job, k)` | the core waits for it before `assign`; reject = frame goes back to the queue, not sent. Must be idempotent per (job, k): calls may overlap (disconnect during preparation and re-issue) and repeat (after Pause) — this is the references task's job | 920.21 |
+| `payments.verify(attempt, preimage)` | `verifyFrame`; if it throws = reference bug, frame requeued without a ban; `HASH_MISMATCH` is also our bug | artist-agent + references (920.21) |
+| `references.prepare(job, k)` | the core waits for it before `assign`; reject = frame requeued, not sent. Must be idempotent per (job, k): calls may overlap (disconnect during preparation and re-issue) and repeat (after Pause) — this is the references task's job | 920.21 |
 | `log` | background task failures | shell |
 
 ## States
@@ -48,22 +48,21 @@ at the end `job_state done`, then `job_done`. FAIL: `circuit_breaker` follows `f
   to the queue without ever reaching the worker: pause during preparation (slot freed silently, re-issue on `resume`, not counted
   as a re-issue or a fault), worker disconnect (first time — normal re-issue, after that a fault), preparation failure
   (`prepare_failed`, counts toward `MAX_REQUEUES`). Then a new `frame_assigned` follows for the same frame, possibly to
-  another worker, with no "withdrawn" event, as with any re-issue; if this
+  another worker, with no "withdrawn" event, as with any re-issue (no `frame_error` event); if this
   failure used up `MAX_REQUEUES`, `job_state failed` comes instead. Cancel or job failure: announced frames stay
   without follow-up, only the final `job_state` comes next. The time from `frame_assigned`
-  to `frame_encrypted` includes reference preparation; the coordinator has no deadlines or metrics from this event
- . Studio adds an attempt on every `frame_assigned`, so a withdrawn re-issue looks like an extra empty attempt.
+  to `frame_encrypted` includes reference preparation; the coordinator has no deadlines or metrics from this event. Studio adds an attempt on every `frame_assigned`, so a withdrawn re-issue looks like an extra empty attempt.
 - Pause: no new issues and no new payments; a payment and a check in flight run to the verdict; a frame whose
   `frame_ready` arrived while paused, and a payment retry, wait for `resume`. An attempt is paid at most once.
 - Cancel: `cancel` to every worker with a sent frame of this job, the lock is released at once, but a worker with a
   frame in payment or verification stays busy until the verdict (money was sent; PASS stays). No payment starts for a cancelled job.
-- Payment: one failure — one retry (waits for `resume` if paused), the second — frame goes back to the queue without a ban, all in the log
+- Payment: one failure — one retry (waits for `resume` if paused), the second — frame requeued without a ban, all in the log
   (job, frame, hash, no preimage).
-- Worker disconnect with a frame before `frame_ready`/invoice check: frame goes back to the queue, no ban; a frame in payment/verification
+- Worker disconnect with a frame before `frame_ready`/invoice check: frame requeued, no ban; a frame in payment/verification
   stays with the worker until the verdict. A stale `check` reply after the worker left is dropped. `frame_error`: frame
   goes back to the queue, no ban; counts as a worker fault (below). `frame_ready`/`frame_error` before `assign` is sent are ignored.
 - Re-issues not caused by the worker (route failure, preparation failure, `HASH_MISMATCH`, verify threw)
-  are counted per frame, not as a ban; `MAX_REQUEUES = 3` (lead's assumption) — on the third the job is `failed`, reason in the log, `cancel` goes to the workers of the job's frames, the lock is released; a worker in payment is freed when the payment ends (on failure — without retry).
+  are counted per frame (bans are not); `MAX_REQUEUES = 3` (lead's assumption) — on the third the job is `failed`, reason in the log, `cancel` goes to the workers of the job's frames, the lock is released; a worker in payment is freed when the payment ends (on failure — without retry).
 - Worker fault (`frame_error`, including from the shell for `frame_ready` without a blob; disconnect while holding a frame)
   is counted per worker in the job (`faults`), not toward the frame limit. `MAX_WORKER_FAULTS = 3`: the third fault — the worker
   is excluded from the job until its end (`excluded`; not a ban, no `circuit_breaker`, one log line; works
@@ -71,15 +70,15 @@ at the end `job_state done`, then `job_done`. FAIL: `circuit_breaker` follows `f
   worker is free right now (otherwise it does: the fault counter sets the limit). All banned or excluded → `failed`; a job where everyone fails
   ends after 3 × 3 = 9 issues.
 - Worker disconnect before `assign` (references are being prepared) — a normal re-issue the first time for a frame/worker pair and
-  a fault from the second time. `pump` repeats while
-  a pass issues anything.
+  a fault from the second time (otherwise a flapping worker re-renders references forever). `pump` repeats while
+  a pass issues anything (a worker that skipped a frame for a free neighbour looks again once that neighbour is busy).
 - Loss in `circuit_breaker` = price + fee actually paid; a worker with a "paid, not verified" frame gets
   no new one until the verdict (the slot is busy until then).
 - Known limit: a worker that does not settle the payment (hold invoice) holds the slot and frame until the payment expires on the network;
-  the job waits, no money is lost, the next jobs wait too. A ban for idling would need a new CB reason in the contract; not done.
-- `HASH_MISMATCH` (A-1) is not a CB reason: `frame_verified` with this verdict, a log line, frame goes back to the queue, no ban and
+  the job waits, no money is lost; the slot stays busy for later jobs too. A ban for idling would need a new CB reason in the contract; not done.
+- `HASH_MISMATCH` (A-1) is not a CB reason: `frame_verified` with this verdict, a log line, frame requeued, no ban and
   no `circuit_breaker`.
-- CB: FAIL/`INVOICE_FAIL` — ban until the job ends, frame goes back to the queue (`references.prepare` gives a new tile), all 3
+- CB: FAIL/`INVOICE_FAIL` — ban until the job ends, frame requeued (`references.prepare` gives a new tile), all 3
   banned → `failed`.
 - `seed_k = seed + k`; `spp`, `res`, `seed`, `job_id` are set by the caller. `job_state running` without `position`/`eta_s`;
   a finished job stays in memory (history for Replay).
