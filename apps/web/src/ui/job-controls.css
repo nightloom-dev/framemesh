@@ -1,8 +1,10 @@
 /* Job: стили области; общие переменные темы — в ../styles.css */
-.job-controls h1 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }
-.job-controls-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.job-controls-speeds { display: inline-flex; gap: 8px; }
-.job-controls-speeds [aria-current='true'] { color: var(--text); font-weight: 600; }
+.job-controls h1 { margin: 0 0 4px; overflow-wrap: anywhere; }
+.job-controls-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.job-controls-speeds { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.job-controls-speeds a { min-width: 36px; padding: 5px 8px; border-radius: 6px; text-align: center; color: var(--muted); text-decoration: none; }
+.job-controls-speeds a:hover { color: var(--text); background: var(--fill); }
+.job-controls-speeds a[aria-current='true'] { color: var(--text); font-weight: 500; background: var(--fill-strong); }
 .job-controls-note { color: var(--muted); }
 .job-controls-error { color: var(--danger); }
 .job-controls-paused { color: var(--muted); }

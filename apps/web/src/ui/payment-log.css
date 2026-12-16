@@ -1,10 +1,12 @@
-.payment-log table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.payment-log th { text-align: left; color: var(--muted); font-weight: 500; }
-.payment-log td, .payment-log th { padding: 2px 6px; }
-.payment-log .ok { color: var(--ok); }
+.payment-log table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.payment-log th { text-align: left; }
+.payment-log td, .payment-log th { padding: 4px 12px; border-bottom: 1px solid var(--border); }
+/* «SHA-256 OK» — норма, цветом отмечается только отказ */
+.payment-log .ok { color: var(--muted); }
 .payment-log .bad { color: var(--danger); }
 .payment-log { overflow-x: auto; }
 .payment-log th, .payment-log td { white-space: nowrap; }
 .payment-log tbody tr { cursor: pointer; }
-.payment-log td button { padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: none; color: inherit; cursor: pointer; font: inherit; }
-.payment-log .totals { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.payment-log tbody tr:hover { background: var(--panel); }
+.payment-log td button, .payment-log td button:hover { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; cursor: pointer; }
+.payment-log .totals { margin: 8px 0 0; color: var(--muted); font-size: 13px; }

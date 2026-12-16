@@ -52,7 +52,7 @@ export function Overview() {
       <h1>Overview</h1>
       {down ? <StandOffline /> : <Stand />}
       <p className="actions">
-        <a className="button" href="/app/new">New render</a>
+        <a className="button primary" href="/app/new">New render</a>
         <a href={replayHref()}>Watch a recorded run</a>
       </p>
       <section>

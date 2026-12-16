@@ -1,4 +1,4 @@
 .rogue-panel .rogue-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.rogue-panel button[aria-pressed='true'] { border-color: var(--danger); color: var(--danger); }
+.rogue-panel .rogue-buttons button[aria-pressed='true'] { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border-control); }
 .rogue-error { margin: 8px 0 0; color: var(--danger); }
 .rogue-panel .rogue-lead { margin: 0 0 8px; color: var(--muted); }

@@ -1,11 +1,13 @@
-.job-page > h1 { margin: 12px 12px 0; font-size: 20px; }
+.job-page > h1 { margin: 16px 16px 0; }
 /* Колонка блоков: зазор только между отрисованными; нет блока — нет ни ряда, ни зазора */
-.job-grid { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.job-grid { display: flex; flex-direction: column; gap: 28px; padding: 16px 16px 48px; }
 .job-grid > * { min-width: 0; }
 .job-grid .job-hint { margin: 0; color: var(--muted); }
 .job-state .err { color: var(--danger); }
-.job-frames { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.job-frames { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) {
+  .job-page > h1 { margin: 24px 32px 0; }
+  .job-grid { padding: 24px 32px 48px; }
   /* Inspector занимает правую колонку, только когда кадр выбран; без него таймлайн на всю ширину */
   .job-frames.has-inspector { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
 }

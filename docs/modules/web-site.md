@@ -23,6 +23,10 @@ The site around the job page: routes, navigation, the `/app/*` shell, the networ
 
 `src/shell/AppShell.tsx` + `shell.css`, on `/app/*` (`data-testid`): `app-nav` with `nav-overview`, `nav-new`, `nav-renders`, `nav-network`, `nav-addon`, `nav-guide` (`aria-current="page"` on the current one; Renders covers a job and Replay); on top the brand, `mode-badge` with `network-badge` (`Replay` on `/app/replay*`), `artist-balance` (`artistChannel`, `—` without network, hidden in Replay) and `account` ("Demo artist · simulated" and the Artist node id, not shown in Replay). Under 900 px the menu is rows above the content (wraps, all items visible). `SiteHeader` (`site-header`) is the header of `/`, `/guide` and Not found: brand, Guide, Launch app.
 
+## Theme
+
+`src/styles.css`: dark Radix Colors scales (values copied, no package — ADR-0007) and the roles built on them (`--bg`, `--panel`, `--fill`, `--border`, `--border-control`, `--text`, `--muted`, `--accent`, `--ok`, `--danger`, …). Area and page css use roles only: no hex, no scale steps. Status colour marks a deviation (a failed frame, a cut-off worker), not the norm; blue is for focus and selection. `.num` is tabular figures in the body font; monospace (`--mono`) is for hashes and addresses. One main action per screen: `button.primary` / `a.button.primary`.
+
 ## Pages
 
 Each page is `src/pages/<Name>.tsx` + `<name>.css`; the root is `<main data-testid="page-<name>">` with an `<h1>`. `StandOffline` (`stand-offline`: "Live stand is offline" and a link to the recording) is shared.

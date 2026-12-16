@@ -1,7 +1,5 @@
 /* Output: стили области; общие переменные темы — в ../styles.css */
-.job-output {
-}
-.job-output video { width: 100%; max-height: 40vh; }
+.job-output video { width: 100%; max-height: 40vh; border-radius: 8px; background: var(--panel); }
 .job-output .links { display: flex; gap: 1rem; }
-.job-output .hint { opacity: 0.7; }
+.job-output .hint { color: var(--muted); }
 .job-output .error { color: var(--danger); }

@@ -82,7 +82,7 @@ export function Renders() {
           </tbody>
         </table>
       ) : (
-        <p data-testid="renders-empty">No renders from this browser yet. <a className="button" href="/app/new">New render</a></p>
+        <p data-testid="renders-empty">No renders from this browser yet. <a className="button primary" href="/app/new">New render</a></p>
       )}
       <RecordedRuns />
     </main>

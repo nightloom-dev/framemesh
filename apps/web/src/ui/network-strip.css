@@ -1,5 +1,8 @@
-.network-strip .strip-nodes { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.network-strip .strip-node { display: flex; flex-direction: column; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
-.network-strip .strip-node[data-cut='true'] { border-color: var(--danger); color: var(--danger); }
-.network-strip .strip-cut { font-size: 12px; font-weight: 700; }
+/* ноды — одна полоса с разделителями: зазор в 1px показывает фон списка */
+.network-strip .strip-nodes { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.network-strip .strip-node { flex: 1 1 140px; display: flex; flex-direction: column; min-width: 0; padding: 10px 16px; background: var(--bg); }
+.network-strip .strip-node strong { font-size: 13px; font-weight: 400; color: var(--muted); }
+.network-strip .strip-node .num { font-size: 18px; line-height: 24px; font-weight: 500; }
+.network-strip .strip-node[data-cut='true'] strong { color: var(--danger); }
+.network-strip .strip-cut { font-size: 12px; font-weight: 500; color: var(--danger); }
 .network-strip .muted { color: var(--muted); }

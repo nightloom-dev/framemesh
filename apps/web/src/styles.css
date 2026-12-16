@@ -1,45 +1,102 @@
+/*
+ * Тема: тёмные шкалы Radix Colors 3.0.0 (MIT, WorkOS). Значения скопированы, пакет не подключается (ADR-0007).
+ * Шаг шкалы — роль: 1–2 фон, 3–4 заливка, 6–8 линии, 9 сплошной цвет, 11–12 текст.
+ * В css областей — только роли (нижний блок); шаги шкал и hex там не пишем.
+ * Цвет статуса — для отклонения от нормы; синий — только фокус и выбранное.
+ */
 :root {
-  --bg: #15161a;
-  --panel: #1e2026;
-  --border: #2d3039;
-  --text: #d8dae0;
-  --muted: #8b90a0;
-  --accent: #4da3ff;
-  --ok: #3ecf8e;
-  --danger: #ff5c5c;
+  --gray-1: #111111;
+  --gray-2: #191919;
+  --gray-3: #222222;
+  --gray-4: #2a2a2a;
+  --gray-6: #3a3a3a;
+  --gray-8: #606060;
+  --gray-11: #b4b4b4;
+  --gray-12: #eeeeee;
+  --blue-9: #0090ff;
+  --grass-9: #46a758;
+  --grass-11: #71d083;
+  --red-3: #3b1219;
+  --red-6: #72232d;
+  --red-7: #8c333a;
+  --red-9: #e5484d;
+  --red-11: #ff9592;
+  --red-12: #ffd1d9;
+  --amber-9: #ffc53d;
+
+  --bg: var(--gray-1);
+  --panel: var(--gray-2); /* поднятая поверхность: клетка кадра, строка под курсором */
+  --fill: var(--gray-3); /* заливка: бейдж, пункт меню, кнопка под курсором */
+  --fill-strong: var(--gray-4); /* выбранное и нажатое */
+  --border: var(--gray-4); /* разделители и рамки блоков */
+  --border-control: var(--gray-6); /* рамки кнопок и полей */
+  --border-hover: var(--gray-8); /* рамка под курсором, подчёркивание ссылок */
+  --text: var(--gray-12);
+  --muted: var(--gray-11);
+  --accent: var(--blue-9);
+  --ok: var(--grass-11); /* текст */
+  --ok-solid: var(--grass-9); /* точка */
+  --danger: var(--red-11); /* текст */
+  --danger-solid: var(--red-9); /* рамка отказа */
+  --danger-bg: var(--red-3);
+  --danger-border: var(--red-6);
+  --danger-border-control: var(--red-7);
+  --danger-strong: var(--red-12); /* заголовок на --danger-bg */
+  --warn-solid: var(--amber-9); /* точка, заливка под тёмный текст */
+  --sans: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: dark;
 }
-* { box-sizing: border-box; }
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 system-ui, sans-serif;
+  font: 14px/20px var(--sans);
 }
-a { color: var(--accent); text-decoration: none; }
-.num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
 
-.header {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
-  padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
+h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
+thead th { font-size: 13px; font-weight: 500; color: var(--muted); }
+
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type='checkbox'] { accent-color: var(--accent); }
+
+/* числа — тем же шрифтом, цифры равной ширины; моноширинный — только адресам и хэшам */
+.num { font-variant-numeric: tabular-nums; }
+code { font-family: var(--mono); font-size: 13px; }
+
+.header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 48px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.brand { font-weight: 600; text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--muted); background: var(--fill); }
+/* «●» приходит первым знаком текста бейджа: цвет состояния — только ей */
+.badge.live::first-letter { color: var(--ok-solid); }
+.badge.muted::first-letter { color: var(--warn-solid); }
+.nav { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.nav a:not(.button) { color: var(--muted); text-decoration: none; }
+.nav a:not(.button):hover, .nav a[aria-current='page']:not(.button) { color: var(--text); }
+.page { padding: 16px 16px 48px; max-width: 800px; }
+@media (min-width: 900px) {
+  .page { padding: 16px 32px 48px; }
 }
-.brand { font-weight: 700; color: var(--text); }
-.badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); }
-.badge.live { color: var(--ok); }
-.badge.replay { color: var(--accent); }
-.badge.muted { color: var(--warn, #e0a030); }
-.nav { display: flex; gap: 16px; margin-left: auto; }
-.nav [aria-current='page'] { color: var(--text); font-weight: 600; }
+/* блок страницы: заголовок и содержимое без рамки; рамку берёт только то, что ею отделено (таблица нод, Inspector) */
+.panel { min-width: 0; overflow-wrap: anywhere; }
+.panel h2 { margin: 0 0 8px; font-size: 14px; line-height: 20px; }
 
-.page { padding: 16px; max-width: 800px; }
-
-.panel { min-width: 0; min-height: 80px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
-.panel h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-
-/* ссылка-кнопка: «Launch app», «New render» */
-a.button { display: inline-block; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
-
-/* одна кнопка на всю Studio; областные css уточняют (Timeline .frame, Inspector .attempts) */
-button, input[type='file']::file-selector-button { padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; font: inherit; cursor: pointer; }
-button:disabled, input[type='file']:disabled::file-selector-button { opacity: 0.45; cursor: not-allowed; }
+a.button { display: inline-block; text-decoration: none; }
+button, a.button, input[type='file']::file-selector-button { padding: 5px 12px; color: var(--text); background: transparent; border: 1px solid var(--border-control); border-radius: 6px; font: inherit; font-weight: 500; cursor: pointer; }
+button:hover:not(:disabled), a.button:hover, input[type='file']:not(:disabled)::file-selector-button:hover { background: var(--fill); border-color: var(--border-hover); }
+button:active:not(:disabled), a.button:active { background: var(--fill-strong); }
+button:disabled, input[type='file']:disabled::file-selector-button { opacity: 0.5; cursor: not-allowed; }
+/* главное действие экрана — одно */
+button.primary, a.button.primary { color: var(--bg); background: var(--text); border-color: var(--text); }
+button.primary:hover:not(:disabled), a.button.primary:hover { color: var(--bg); background: var(--text); border-color: var(--text); opacity: 0.88; }
 input[type='file'] { font: inherit; }
+input[type='file']::file-selector-button { margin-right: 12px; }

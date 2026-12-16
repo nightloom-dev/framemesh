@@ -40,7 +40,7 @@ export function JobControls() {
       {replay ? (
         <>
           <div className="job-controls-buttons">
-            <button type="button" data-testid="replay-again" onClick={startReplay}>Play again</button>
+            <button type="button" className="primary" data-testid="replay-again" onClick={startReplay}>Play again</button>
             <span className="job-controls-speeds">
               Speed:{' '}
               {REPLAY_SPEEDS.map((s) => (
@@ -59,7 +59,7 @@ export function JobControls() {
           ))}
         </div>
       )}
-      {!replay && isFinished(status) && <p><a className="button" href="/app/new">New render</a></p>}
+      {!replay && isFinished(status) && <p><a className="button primary" href="/app/new">New render</a></p>}
       {error && <p className="job-controls-error" role="alert">{error}</p>}
       {status === 'paused' && (
         <p className="job-controls-paused">
