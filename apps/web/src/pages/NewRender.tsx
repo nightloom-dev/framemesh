@@ -8,6 +8,8 @@ import { addRender } from '../renders-history.ts';
 import { renderHref, replayHref } from '../routes.ts';
 import { artistChannel } from '../ui/channel.ts';
 import { estimate, maxFeePpm } from '../ui/estimate.ts';
+import { UploadIcon } from '../ui/icons.tsx';
+import { scenePreview } from './renders.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './new-render.css';
 
@@ -16,12 +18,12 @@ export function NewRender() {
   const [busy, setBusy] = useState<DemoSceneId | 'upload' | null>(null); // что стартует сейчас
   const [apiError, setApiError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [over, setOver] = useState(false); // файл тянут над зоной загрузки
   const fileRef = useRef<HTMLInputElement>(null);
 
   const fee = maxFeePpm(network);
   const est = estimate(DEFAULT_JOB_FRAMES, DEFAULT_PRICE_PER_FRAME, fee ?? 0);
   const balance = artistChannel(network).balance;
-  const feeNote = fee === null ? ' plus Hub fee' : '';
 
   const run = async (scene: DemoSceneId | 'upload', body: object | FormData) => {
     setApiError(null);
@@ -50,46 +52,62 @@ export function NewRender() {
       {down ? (
         <StandOffline />
       ) : (
-        <section className="panel scene-picker" data-testid="scene-picker">
-          <h2>Scene</h2>
-          <p data-testid="balance-note">
-            {!network ? 'Channel balance: waiting for network info…' : balance === null ? null : balance >= est ? 'Channel balance covers this render.' : 'Channel balance is lower than this estimate. At the default price the job stops when the channel runs out; the unspent remainder stays in the channel.'}
-            {balance !== null && <> Artist channel: {formatCkb(balance)} CKB.</>}
-            {' '}The stand sets the actual frame price; you see it in the payments on the job page.
+        <div className="scene-picker" data-testid="scene-picker">
+          <p className="price num">
+            {DEFAULT_JOB_FRAMES} frames at {formatCkb(DEFAULT_PRICE_PER_FRAME)} CKB each: up to {formatCkb(est)} CKB{fee === null ? ' plus the Hub fee' : ' with the Hub fee'}.
+            The stand sets the actual price; what a render does not spend stays in the channel.
           </p>
-          <div className="scenes">
-            {DEMO_SCENES.map((s) => (
-              <article key={s.scene_id} className="scene-card" data-testid={`card-${s.scene_id}`}>
-                <h3>{s.title}</h3>
-                <p>{DEFAULT_JOB_FRAMES} frames, {s.res.width}×{s.res.height}, {s.spp} spp</p>
-                <p>{formatCkb(DEFAULT_PRICE_PER_FRAME)} CKB per frame at the default price</p>
-                <p className="num">Up to {formatCkb(est)} CKB{feeNote}</p>
-                <button type="button" data-testid={`scene-${s.scene_id}`} disabled={busy !== null} onClick={() => void run(s.scene_id, sceneBody(s.scene_id))}>
-                  {busy === s.scene_id ? 'Starting…' : 'Start render'}
-                </button>
-              </article>
-            ))}
-          </div>
-          <div className="upload" data-testid="upload-card">
-            <h3>Your own scene</h3>
-            <p>A packed .blend, up to {MAX_BLEND_MB} MB. Scripts inside the file are not executed.</p>
-            <input ref={fileRef} type="file" accept=".blend" data-testid="upload-blend" disabled={busy !== null} onChange={(e) => pick(e.target.files?.[0])} />
+          <p className={`balance num${balance !== null && balance < est ? ' low' : ''}`} data-testid="balance-note">
+            {!network ? 'Waiting for the channel balance…' : balance === null ? 'The stand reports no Artist channel.' : (
+              <>Artist channel: {formatCkb(balance)} CKB{balance >= est ? ', enough for this render.' : '. That is less than the estimate: the job stops when the channel runs out.'}</>
+            )}
+          </p>
+          <section>
+            <h2>Demo scenes</h2>
+            <div className="scenes">
+              {DEMO_SCENES.map((s) => (
+                <article key={s.scene_id} className="scene-card" data-testid={`card-${s.scene_id}`}>
+                  <img src={scenePreview(s.scene_id)} alt="" width={s.res.width} height={s.res.height} />
+                  <div className="scene-body">
+                    <h3>{s.title}</h3>
+                    <p className="num">{s.res.width}×{s.res.height}, {s.spp} samples</p>
+                    <button type="button" data-testid={`scene-${s.scene_id}`} disabled={busy !== null} onClick={() => void run(s.scene_id, sceneBody(s.scene_id))}>
+                      {busy === s.scene_id ? 'Starting…' : 'Start render'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+          <section className="upload" data-testid="upload-card">
+            <h2>Your own scene</h2>
+            <label
+              className="dropzone"
+              data-over={over ? 'true' : undefined}
+              onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+              onDrop={(e) => { e.preventDefault(); setOver(false); if (busy === null) pick(e.dataTransfer.files[0]); }}
+            >
+              <input ref={fileRef} className="sr-only" type="file" accept=".blend" data-testid="upload-blend" disabled={busy !== null} onChange={(e) => pick(e.target.files?.[0])} />
+              <UploadIcon />
+              <span><strong>Choose a .blend</strong> or drop it here</span>
+              <span className="muted">Packed file, up to {MAX_BLEND_MB} MB. Scripts inside it are not executed.</span>
+            </label>
             {file && (
-              <>
-                <p data-testid="upload-file">{file.name}, {formatSize(file.size)}. {DEFAULT_JOB_FRAMES} frames, up to {formatCkb(est)} CKB{feeNote}.</p>
+              <p className="picked">
+                <span className="num" data-testid="upload-file">{file.name}, {formatSize(file.size)}</span>
                 <button type="button" data-testid="upload-start" disabled={busy !== null} onClick={() => void run('upload', uploadBody(file))}>
                   {busy === 'upload' ? 'Uploading…' : 'Start render'}
-                </button>{' '}
-                <button type="button" disabled={busy !== null} onClick={() => { setFile(null); fileRef.current?.click(); }}>Choose another file</button>
-              </>
+                </button>
+                <button type="button" disabled={busy !== null} onClick={() => setFile(null)}>Remove</button>
+              </p>
             )}
-          </div>
+          </section>
           {apiError && <p className="err" role="alert" data-testid="job-error">{apiError}</p>}
-          <p>
-            The stand renders one job at a time. If it is busy, your render waits in the queue; position and ETA are on the job page.{' '}
-            <a href={replayHref()}>Watch a recorded run</a>
+          <p className="muted queue-note">
+            The stand renders one job at a time; a busy stand puts yours in the queue. <a href={replayHref()}>Watch a recorded run</a>
           </p>
-        </section>
+        </div>
       )}
     </main>
   );

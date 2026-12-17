@@ -1,1 +1,1 @@
-.page-not-found .actions { display: flex; gap: 20px; }
+.page-not-found .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

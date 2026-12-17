@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Guide } from './guide/Guide.tsx';
 import { interceptLinks, useRoute } from './nav.tsx';
 import { NetworkProvider } from './network.tsx';
+import { pageTitle } from './page-title.ts';
 import { legacyRedirect, type Route } from './routes.ts';
 import { Addon } from './pages/Addon.tsx';
 import { JobPage } from './pages/JobPage.tsx';
@@ -39,6 +40,10 @@ export function App() {
   useEffect(() => {
     if (legacy) location.replace(legacy);
   }, [legacy]);
+  const title = pageTitle(route);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   if (legacy) return null;
   const page = <Page route={route} search={search} />;
   // сеть — только в приложении и не в Replay: запись не шлёт запросов к /api и /ws (AC-26)

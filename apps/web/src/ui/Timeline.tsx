@@ -81,7 +81,7 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
 }
 
 export function Timeline() {
-  const { view, totalFrames } = useJobSession();
+  const { view, totalFrames, selectedK } = useJobSession();
   useFrameVerification();
   useCheckVersion(); // прогресс зависит от браузерных вердиктов
   const { done, failed, total: seen } = progress(view.frames, (h) => checkStore.get(h));
@@ -90,8 +90,11 @@ export function Timeline() {
   return (
     <section className="panel timeline" data-testid="timeline" data-status={view.status ?? ''}>
       <h2>Timeline</h2>
-      <p className="progress num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
-        {done} / {total} frames verified{failed > 0 && ` · ${failed} could not be verified`}
+      <p className="progress">
+        <span className="num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
+          {done} of {total} frames verified{failed > 0 && `, ${failed} could not be verified`}
+        </span>
+        {selectedK === null && ks.length > 0 && <span>Select a frame to see its payment and checks</span>}
       </p>
       <div className="grid">
         {ks.map((k) => (

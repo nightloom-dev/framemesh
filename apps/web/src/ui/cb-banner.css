@@ -1,4 +1,5 @@
-.panel.cb-banner { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; min-height: 0; color: #fff; background: #7a1f1f; border-color: var(--danger); }
-.cb-banner .cb-reason { font-weight: 700; }
-.cb-banner .num { font-variant-numeric: tabular-nums; }
-.cb-banner button { margin-left: auto; }
+.panel.cb-banner { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 16px; color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-border); border-radius: 8px; }
+.cb-banner strong { font-weight: 600; color: var(--danger-strong); }
+.cb-banner .cb-reason { font-weight: 500; }
+.cb-banner button { margin-left: auto; color: var(--danger-strong); border-color: var(--danger-border-control); }
+.cb-banner button:hover:not(:disabled) { background: var(--danger-border); border-color: var(--danger-border-control); }

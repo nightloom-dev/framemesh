@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { formatCkb, formatCkbShort, shortHex } from '../format.ts';
 import { useNetwork } from '../network.tsx';
 import type { Route } from '../routes.ts';
@@ -13,6 +13,9 @@ const MENU: { href: string; label: string; testid: string; on: (r: Route) => boo
   { href: '/app/addon', label: 'Blender add-on', testid: 'nav-addon', on: (r) => r.name === 'addon' },
   { href: '/guide', label: "Judges' guide", testid: 'nav-guide', on: () => false },
 ];
+
+/** Ширина затухания у правого края меню на узком экране; столько же — в shell.css. */
+const NAV_FADE = 32;
 
 /** Шапка сайта для `/`, `/guide` и «не найдено»: бренд, Guide, Launch app. */
 export function SiteHeader({ route }: { route: Route }) {
@@ -34,6 +37,17 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const { text, simulated, muted } = networkBadge(replay ? 'replay' : 'live', network, down);
   const { balance } = artistChannel(network);
   const artist = network?.nodes.find((n) => n.role === 'artist');
+  // узкий экран: меню — одна прокручиваемая строка; текущий пункт подводим в видимую часть (у края — затухание)
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = nav.current;
+    const cur = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !cur) return;
+    const b = box.getBoundingClientRect();
+    const c = cur.getBoundingClientRect();
+    if (c.left < b.left) box.scrollLeft += c.left - b.left - 8;
+    else if (c.right > b.right - NAV_FADE) box.scrollLeft += c.right - b.right + NAV_FADE;
+  }, [route.name]);
   return (
     <div className="shell">
       <header className="header shell-top">
@@ -44,13 +58,13 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
         <span className="shell-account">
           {!replay && (
             <span data-testid="artist-balance" title={balance == null ? undefined : `${formatCkb(balance)} CKB`}>
-              Artist balance: <span className="num">{balance == null ? '—' : formatCkbShort(balance)}</span> CKB
+              <span className="shell-label">Artist balance: </span><span className="num">{balance == null ? '—' : formatCkbShort(balance)}</span> CKB
             </span>
           )}
-          <span data-testid="account">Demo artist · simulated{artist && !replay && <> <span className="num" title={artist.node_id}>{shortHex(artist.node_id)}</span></>}</span>
+          <span className="shell-who" data-testid="account">Demo artist · simulated{artist && !replay && <> <span className="num" title={artist.node_id}>{shortHex(artist.node_id)}</span></>}</span>
         </span>
       </header>
-      <nav className="shell-nav" aria-label="App" data-testid="app-nav">
+      <nav ref={nav} className="shell-nav" aria-label="App" data-testid="app-nav">
         {MENU.map((m) => (
           <a key={m.href} href={m.href} data-testid={m.testid} aria-current={m.on(route) ? 'page' : undefined}>{m.label}</a>
         ))}

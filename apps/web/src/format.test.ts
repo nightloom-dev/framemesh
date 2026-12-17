@@ -26,7 +26,7 @@ test('shortHex: сокращает длинное, короткое не тро�
 });
 
 test('formatMetric: три знака, null/undefined — прочерк', () => {
-  expect([formatMetric(0.99876), formatMetric(null), formatMetric(undefined)]).toEqual(['0.999', '-', '-']);
+  expect([formatMetric(0.99876), formatMetric(null), formatMetric(undefined)]).toEqual(['0.999', '—', '—']);
 });
 
 test('formatMs: дробные мс округляются', () => {
@@ -37,7 +37,7 @@ test('formatMs: дробные мс округляются', () => {
 test('formatPaid: цена + комиссия; нет цены — прочерк', () => {
   expect(formatPaid(15_000_000, 250_000)).toBe('0.1525');
   expect(formatPaid(15_000_000, undefined)).toBe('0.15');
-  expect(formatPaid(null, 250_000)).toBe('-');
+  expect(formatPaid(null, 250_000)).toBe('—');
 });
 
 test('workerLabel', () => expect(workerLabel('w2')).toBe('W2'));
