@@ -1,5 +1,5 @@
-.network-strip .strip-nodes { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.network-strip .strip-node { display: flex; flex-direction: column; min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
-.network-strip .strip-node[data-cut='true'] { border-color: var(--danger); color: var(--danger); }
-.network-strip .strip-cut { font-size: 12px; font-weight: 700; }
+/* полоса нод — общая .stats; здесь только отрезанный воркер и ссылка под полосой */
+.network-strip .stat[data-cut='true'] .stat-label, .network-strip .stat[data-cut='true'] .stat-note { color: var(--danger); }
+.network-strip .stat[data-cut='true'] .stat-note { font-weight: 500; }
+.network-strip .strip-more { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .network-strip .muted { color: var(--muted); }

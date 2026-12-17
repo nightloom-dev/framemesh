@@ -10,10 +10,10 @@ export const STEPS_KEY = 'framemesh.guide.steps';
 /** Judges' 2-Minute Test (SPEC §9.2): один список для /guide и Overview. Шаги 2–5 идут на страницу последнего рендера. */
 export const JUDGE_STEPS: { text: string; href: string; link: string }[] = [
   { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new', link: 'Open New render' },
-  { text: 'Press "Inject Rogue Worker" and see the Circuit Breaker trip.', href: '/app/renders', link: 'Open renders' },
-  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/renders', link: 'Open renders' },
-  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/renders', link: 'Open renders' },
-  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/renders', link: 'Open renders' },
+  { text: 'Press “Inject Rogue Worker” and see the Circuit Breaker trip.', href: '/app/renders', link: 'Open Renders' },
+  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/renders', link: 'Open Renders' },
+  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/renders', link: 'Open Renders' },
+  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/renders', link: 'Open Renders' },
 ];
 export const STEP_COUNT = JUDGE_STEPS.length;
 
@@ -64,7 +64,7 @@ export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise
 /** Add-on steps for the judge; `origin` is what to paste into Coordinator URL (the page's own address, right only when this page is served by a live stand). */
 export function addonSteps(origin: string): string[] {
   return [
-    'Download the add-on (link above).',
+    'Download the add-on.',
     'In Blender: Edit → Preferences → Add-ons → Install from Disk, pick framemesh_addon.py, enable it.',
     'Open Render Properties → FrameMesh.',
     `Paste ${origin} into Coordinator URL if this page is served by a live FrameMesh stand. A Replay-only copy (no backend) has no coordinator: paste the address of a live stand instead.`,

@@ -1,20 +1,26 @@
 /* Inspector: стили области; общие переменные темы — в ../styles.css */
-.inspector .attempts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
-.inspector .attempts button { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: none; color: inherit; cursor: pointer; }
-.inspector .attempts button[aria-pressed='true'] { border-color: var(--accent); }
-.inspector dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.panel.inspector { padding: 16px; border: 1px solid var(--border); border-radius: 8px; }
+/* широкий экран: панель в правой колонке едет за прокруткой — кадр из нижних рядов открывает её на виду */
+@media (min-width: 900px) {
+  .panel.inspector { position: sticky; top: 16px; }
+}
+/* кнопка-значок сдвинута в поле блока: крест стоит на линии правого края значений */
+.inspector .inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -2px -6px 0 0; }
+.inspector .inspector-head h2 { margin: 0; font-size: 16px; line-height: 24px; }
+.inspector .attempts { margin-top: 12px; font-size: 13px; }
+.inspector .attempts > * { padding: 3px 10px; }
+.inspector h3 { margin: 16px 0 8px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 500; color: var(--muted); }
+/* строка — высотой с кнопку Copy, чтобы строки с кнопкой и без шли одним шагом */
+.inspector dl { display: grid; grid-template-columns: minmax(116px, max-content) minmax(0, 1fr); gap: 0 16px; align-items: center; margin: 0; }
 .inspector dt { color: var(--muted); }
-.inspector dd { margin: 0; overflow-wrap: anywhere; }
-.inspector .ok { color: var(--ok); }
+.inspector dd { display: flex; align-items: center; gap: 4px 8px; min-width: 0; min-height: 28px; margin: 0; overflow-wrap: anywhere; }
 .inspector .bad { color: var(--danger); }
-.inspector .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.inspector .metric-note { margin: 8px 0 0; font-size: 12px; line-height: 18px; color: var(--muted); }
+.inspector .threshold { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.inspector button.long-text { min-width: 0; padding: 0; border: 0; border-radius: 3px; background: none; font: 12px/18px var(--mono); text-align: left; overflow-wrap: anywhere; }
+.inspector button.long-text:hover { background: none; text-decoration: underline dotted var(--border-hover); text-underline-offset: 3px; }
+.inspector .icon-button { flex: none; margin-left: auto; }
+.inspector .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .inspector .tiles figure { margin: 0; }
-.inspector .tiles canvas { display: block; width: 128px; height: 128px; image-rendering: pixelated; background: #000; }
-.inspector .tiles figcaption { color: var(--muted); font-size: 12px; }
-.inspector .inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.inspector h3 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); font-weight: 500; }
-.inspector button { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: none; color: inherit; cursor: pointer; font: inherit; font-size: 12px; }
-.inspector dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.inspector .long-text { min-width: 0; overflow-wrap: anywhere; }
-.inspector .long-actions { display: inline-flex; gap: 4px; }
-.inspector .metric-help { margin: 8px 0 0; padding-left: 16px; color: var(--muted); font-size: 12px; }
+.inspector .tiles canvas { display: block; width: 128px; height: 128px; image-rendering: pixelated; background: var(--panel); }
+.inspector .tiles figcaption { margin-top: 4px; color: var(--muted); font-size: 12px; }

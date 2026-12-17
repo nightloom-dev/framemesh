@@ -58,30 +58,33 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
         <span>#{k}</span>
         <span>{workerLabel(attempt.worker)}</span>
       </span>
-      {verdictMismatch(browser, attempt.verdict) && (
-        <div className="verdict-mismatch" data-testid="verdict-mismatch">
-          Mismatch: browser {browser}, server {attempt.verdict}
-        </div>
-      )}
-      {past.map((p, i) => {
-        // причина: сначала браузерный вердикт, потом серверный
-        const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
-        return (
-          <div key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
-            {workerLabel(p.worker)}: {reason}
-          </div>
-        );
-      })}
-      {check?.error && !browser && (
-        <div className="fail" data-testid="frame-error">cannot verify: {check.error}</div>
-      )}
-      {state === 'failed' && <div className="fail">{verdict ?? attempt.cb?.reason}</div>}
+      {/* пометки лежат поверх нижнего края кадра и переносятся: клетка с отказом обычно той же высоты, что соседние */}
+      <span className="notes">
+        {verdictMismatch(browser, attempt.verdict) && (
+          <span className="verdict-mismatch" data-testid="verdict-mismatch" title={`Mismatch: browser ${browser}, server ${attempt.verdict}`}>
+            Mismatch: browser {browser}, server {attempt.verdict}
+          </span>
+        )}
+        {past.map((p, i) => {
+          // причина: сначала браузерный вердикт, потом серверный
+          const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
+          return (
+            <span key={i} className="fail" data-testid="attempt-fail" data-reason={reason} title={`${workerLabel(p.worker)}: ${reason}`}>
+              {workerLabel(p.worker)}: {reason}
+            </span>
+          );
+        })}
+        {check?.error && !browser && (
+          <span className="fail" data-testid="frame-error" title={`cannot verify: ${check.error}`}>cannot verify: {check.error}</span>
+        )}
+        {state === 'failed' && <span className="fail">{verdict ?? attempt.cb?.reason}</span>}
+      </span>
     </button>
   );
 }
 
 export function Timeline() {
-  const { view, totalFrames } = useJobSession();
+  const { view, totalFrames, selectedK } = useJobSession();
   useFrameVerification();
   useCheckVersion(); // прогресс зависит от браузерных вердиктов
   const { done, failed, total: seen } = progress(view.frames, (h) => checkStore.get(h));
@@ -90,8 +93,11 @@ export function Timeline() {
   return (
     <section className="panel timeline" data-testid="timeline" data-status={view.status ?? ''}>
       <h2>Timeline</h2>
-      <p className="progress num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
-        {done} / {total} frames verified{failed > 0 && ` · ${failed} could not be verified`}
+      <p className="progress">
+        <span className="num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
+          {done} of {total} frames verified{failed > 0 && `, ${failed} could not be verified`}
+        </span>
+        {selectedK === null && ks.length > 0 && <span>Select a frame to see its payment and checks</span>}
       </p>
       <div className="grid">
         {ks.map((k) => (

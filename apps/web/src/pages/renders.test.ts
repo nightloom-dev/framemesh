@@ -1,8 +1,9 @@
+import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { JobInfo } from '@framemesh/protocol';
+import { DEMO_SCENES, type JobInfo } from '@framemesh/protocol';
 import { HttpError } from '../api.ts';
 import type { RenderEntry } from '../renders-history.ts';
-import { buildRows, loadStatuses, replayRuns, watchStatuses, type StatusResult } from './renders.ts';
+import { buildRows, loadStatuses, replayRuns, scenePreview, watchStatuses, type StatusResult } from './renders.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -87,5 +88,12 @@ describe('replayRuns', () => {
     expect(replayRuns({ default: 'r2', outputs: { r1: [], r2: ['mp4'] } })).toEqual([{ run: 'r2', isDefault: true }, { run: 'r1', isDefault: false }]);
     expect(replayRuns(null)).toEqual([]);
     expect(replayRuns({ default: '' })).toEqual([]);
+  });
+});
+
+describe('scenePreview', () => {
+  it('у каждой демо-сцены есть превью в public/scenes', () => {
+    const missing = DEMO_SCENES.map((s) => scenePreview(s.scene_id)).filter((f) => !existsSync(new URL(`../../public${f}`, import.meta.url)));
+    expect(missing).toEqual([]);
   });
 });

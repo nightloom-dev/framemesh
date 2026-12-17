@@ -1,10 +1,22 @@
-.payment-log table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.payment-log th { text-align: left; color: var(--muted); font-weight: 500; }
-.payment-log td, .payment-log th { padding: 2px 6px; }
-.payment-log .ok { color: var(--ok); }
-.payment-log .bad { color: var(--danger); }
-.payment-log { overflow-x: auto; }
+/* строка кликается: подсветка выходит в поля на 12px, текст первой колонки остаётся на линии заголовка */
+/* max-width: none — общий предел 100% не давал блоку выйти в правое поле, и таблица кончалась на 24px раньше края */
+.payment-log .table-scroll { max-width: none; margin: 0 -12px; }
+.payment-log .table th:first-child, .payment-log .table td:first-child { padding-left: 12px; }
+.payment-log .table th:last-child, .payment-log .table td:last-child { padding-right: 12px; }
 .payment-log th, .payment-log td { white-space: nowrap; }
 .payment-log tbody tr { cursor: pointer; }
-.payment-log td button { padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: none; color: inherit; cursor: pointer; font: inherit; }
-.payment-log .totals { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.payment-log tbody tr:hover { background: var(--panel); }
+/* разрыв перед строкой, показанной вне первых строк свёрнутого списка */
+.payment-log tbody tr.gap { cursor: default; }
+.payment-log tbody tr.gap:hover { background: none; }
+.payment-log tbody tr.gap td { padding-top: 0; padding-bottom: 4px; line-height: 16px; color: var(--muted); }
+/* кадр, открытый в Inspector: та же заливка, что у выбранного пункта меню */
+.payment-log tbody tr[aria-current='true'] { background: var(--fill); }
+/* «SHA-256 OK» — норма, цветом отмечается только отказ */
+.payment-log .bad { color: var(--danger); }
+.payment-log td button, .payment-log td button:hover { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; cursor: pointer; }
+.payment-log .show-all { margin-top: 12px; }
+/* телефон: комиссия, время и метрики — в Inspector кадра */
+@media (max-width: 599px) {
+  .payment-log .wide { display: none; }
+}

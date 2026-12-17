@@ -34,7 +34,7 @@ export function RoguePanel() {
   return (
     <section className="panel rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <h2>Inject Rogue Worker</h2>
-      <p className="rogue-lead"><strong>Demo controls.</strong> Make worker W2 cheat to see the circuit breaker</p>
+      <p className="rogue-lead"><strong>Demo controls.</strong> Make worker W2 cheat to see the circuit breaker.</p>
       {isFinished(view.status) ? (
         <p>The render has finished. Start a new render to try an attack.</p>
       ) : (

@@ -16,7 +16,7 @@ export interface NetworkStripProps {
   status: string | null;
 }
 
-/** Пять нод и их балансы в строке джоба; каналы, funding tx и пиры — на /app/network. */
+/** Пять нод и их балансы в строке джоба, все с четырьмя знаками; каналы, funding tx и пиры — на /app/network. */
 export function NetworkStrip({ network, down, balances, cut, status }: NetworkStripProps) {
   return (
     <section className="panel network-strip" data-testid="network-strip" data-status={status ?? ''}>
@@ -24,21 +24,21 @@ export function NetworkStrip({ network, down, balances, cut, status }: NetworkSt
       {!network ? (
         <p className="muted">{down ? 'Coordinator is unreachable. Retrying…' : 'Waiting for network info…'}</p>
       ) : (
-        <ul className="strip-nodes">
+        <ul className="stats">
           {ROLES.map((role) => {
             const v = stripBalance(role, network, balances);
             const isCut = (cut as readonly string[]).includes(role);
             return (
-              <li key={role} className="strip-node" data-testid={`node-${role}`} data-cut={isCut ? 'true' : undefined}>
-                <strong>{role === 'artist' || role === 'hub' ? role[0]!.toUpperCase() + role.slice(1) : workerLabel(role)}</strong>
-                <span className="num" title={v == null ? undefined : `${formatCkb(v)} CKB`}>{v == null ? '—' : `${formatCkbShort(v)} CKB`}</span>
-                {isCut && <span className="strip-cut">cut off</span>}
+              <li key={role} className="stat" data-testid={`node-${role}`} data-cut={isCut ? 'true' : undefined}>
+                <span className="stat-label">{role === 'artist' || role === 'hub' ? role[0]!.toUpperCase() + role.slice(1) : workerLabel(role)}</span>
+                <span className="stat-value num" title={v == null ? undefined : `${formatCkb(v)} CKB`}>{v == null ? '—' : `${formatCkbShort(v, 4)} CKB`}</span>
+                {isCut && <span className="stat-note">Cut off</span>}
               </li>
             );
           })}
         </ul>
       )}
-      <a href="/app/network">Network details</a>
+      <p className="strip-more"><a href="/app/network">Channels and funding transactions</a></p>
     </section>
   );
 }

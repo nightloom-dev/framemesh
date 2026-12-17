@@ -1,10 +1,18 @@
-.timeline .progress { margin: 0 0 8px; color: var(--muted); }
-.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; align-items: start; }
-.timeline .frame { position: relative; padding: 0; border: 2px solid var(--border); border-radius: 4px; background: #000; color: inherit; cursor: pointer; text-align: left; }
-.timeline .frame canvas { display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; }
-.timeline .frame .label { display: flex; justify-content: space-between; gap: 4px; padding: 2px 4px; font-size: 11px; background: var(--panel); }
-.timeline .frame[data-state='verified'] { border-color: var(--ok); }
-.timeline .frame[data-state='failed'] { border-color: var(--danger); }
-.timeline .frame[data-selected='true'] { outline: 2px solid var(--accent); }
-.timeline .frame .verdict-mismatch { padding: 2px 4px; font-size: 11px; font-weight: 700; background: #ffb020; color: #000; }
-.timeline .frame .fail { padding: 2px 4px; font-size: 11px; color: var(--danger); }
+.timeline .progress { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0 0 10px; color: var(--muted); }
+.timeline .progress > * + *::before { content: '·'; margin-right: 8px; }
+.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; align-items: start; }
+/* проверенный кадр — норма и рамкой не выделяется: его отличает сам кадр вместо мозаики */
+.timeline .frame { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; font-weight: 400; line-height: 16px; cursor: pointer; text-align: left; }
+.timeline .frame canvas { grid-area: 1 / 1; align-self: start; display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; }
+.timeline .frame .label { grid-area: 2 / 1; display: flex; justify-content: space-between; gap: 4px; padding: 4px 8px; font-size: 12px; }
+.timeline .frame .label span:last-child { color: var(--muted); }
+.timeline .frame[data-state='failed'] { border-color: var(--danger-solid); }
+.timeline .frame[data-selected='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+/*
+ * Пометки: полосы поверх нижнего края кадра — в той же ячейке сетки, что и кадр, поэтому ряд клеток остаётся
+ * одной высоты. Текст переносится и читается целиком; клетка растёт, только если пометки выше самого кадра.
+ */
+.timeline .frame .notes { grid-area: 1 / 1; align-self: end; display: flex; flex-direction: column; }
+.timeline .frame .notes > * { flex: none; padding: 2px 8px; font-size: 11px; line-height: 14px; overflow-wrap: anywhere; }
+.timeline .frame .verdict-mismatch { font-weight: 600; background: var(--warn-solid); color: var(--bg); }
+.timeline .frame .fail { background: var(--danger-bg); color: var(--danger); }

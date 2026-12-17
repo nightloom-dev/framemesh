@@ -27,7 +27,7 @@ export function Landing() {
         <h1>Peer-to-peer Blender Cycles rendering, paid frame by frame over Fiber.</h1>
         <p>Each frame is encrypted with a key that is the preimage of its payment: you unlock it by paying, check it in your browser, and never lose more than the price of one frame.</p>
         <p className="actions">
-          <a className="button" href="/app" data-testid="launch-app">Launch app</a>
+          <a className="button primary" href="/app" data-testid="launch-app">Launch app</a>
           <a href={replayHref()} data-testid="watch-replay">Watch a recorded run</a>
         </p>
         <p className="muted">No sign-up and no wallet. CKB Pudge Testnet, test CKB only.</p>
