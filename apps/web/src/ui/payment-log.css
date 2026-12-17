@@ -6,6 +6,10 @@
 .payment-log th, .payment-log td { white-space: nowrap; }
 .payment-log tbody tr { cursor: pointer; }
 .payment-log tbody tr:hover { background: var(--panel); }
+/* разрыв перед строкой, показанной вне первых строк свёрнутого списка */
+.payment-log tbody tr.gap { cursor: default; }
+.payment-log tbody tr.gap:hover { background: none; }
+.payment-log tbody tr.gap td { padding-top: 0; padding-bottom: 4px; line-height: 16px; color: var(--muted); }
 /* кадр, открытый в Inspector: та же заливка, что у выбранного пункта меню */
 .payment-log tbody tr[aria-current='true'] { background: var(--fill); }
 /* «SHA-256 OK» — норма, цветом отмечается только отказ */

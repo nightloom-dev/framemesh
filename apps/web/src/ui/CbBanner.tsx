@@ -1,5 +1,5 @@
 import { useJobSession } from '../session.tsx';
-import { formatCkb, workerLabel } from '../format.ts';
+import { formatCkb, formatCkbShort, workerLabel } from '../format.ts';
 import { CB_REASON_TEXT, lossParts } from './rogue.ts';
 import './cb-banner.css';
 
@@ -19,9 +19,9 @@ export function CbBanner() {
       <div className="cb-text">
         <strong>Circuit breaker: <span className="cb-reason">{CB_REASON_TEXT[cb.reason]}</span></strong>
         <p>
-          Worker <span data-testid="cb-worker">{workerLabel(cb.worker)}</span> is cut off; frame #{cb.k} goes back to the queue.{' '}
+          Worker <span data-testid="cb-worker">{workerLabel(cb.worker)}</span> was cut off; frame #{cb.k} was returned to the queue.{' '}
           Loss <span className="num" data-testid="cb-loss">{formatCkb(cb.loss)}</span> CKB
-          {parts && <span className="num">: {formatCkb(parts.worker)} paid to the worker, {formatCkb(parts.fee)} Hub fee</span>}.
+          {parts && <span className="num">: {formatCkbShort(parts.worker, 4)} paid to the worker, {formatCkbShort(parts.fee, 4)} Hub fee</span>}.
         </p>
       </div>
       <button type="button" data-testid="cb-show-frame" onClick={() => showFrame(cb.k, select)}>Show frame #{cb.k}</button>

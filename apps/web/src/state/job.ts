@@ -38,7 +38,7 @@ export interface JobView {
   balances: Balances | null;
   breakers: CircuitBreakerEvent[];
   done: boolean;
-  /** ts первого `job_state running`; null — такого события не было (очередь, обрезанная история) */
+  /** ts первого `job_state running` в полученной истории (обрезана — это может быть возобновление после паузы); null — такого события не было */
   started_ts: number | null;
   /** ts последнего `job_state`: у завершённого джоба — момент завершения */
   status_ts: number | null;

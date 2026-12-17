@@ -58,10 +58,10 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
         <span>#{k}</span>
         <span>{workerLabel(attempt.worker)}</span>
       </span>
-      {/* пометки лежат поверх нижнего края кадра: клетка с отказом той же высоты, что соседние */}
+      {/* пометки лежат поверх нижнего края кадра и переносятся: клетка с отказом обычно той же высоты, что соседние */}
       <span className="notes">
         {verdictMismatch(browser, attempt.verdict) && (
-          <span className="verdict-mismatch" data-testid="verdict-mismatch">
+          <span className="verdict-mismatch" data-testid="verdict-mismatch" title={`Mismatch: browser ${browser}, server ${attempt.verdict}`}>
             Mismatch: browser {browser}, server {attempt.verdict}
           </span>
         )}
@@ -69,13 +69,13 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
           // причина: сначала браузерный вердикт, потом серверный
           const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
           return (
-            <span key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
+            <span key={i} className="fail" data-testid="attempt-fail" data-reason={reason} title={`${workerLabel(p.worker)}: ${reason}`}>
               {workerLabel(p.worker)}: {reason}
             </span>
           );
         })}
         {check?.error && !browser && (
-          <span className="fail" data-testid="frame-error" title={check.error}>cannot verify: {check.error}</span>
+          <span className="fail" data-testid="frame-error" title={`cannot verify: ${check.error}`}>cannot verify: {check.error}</span>
         )}
         {state === 'failed' && <span className="fail">{verdict ?? attempt.cb?.reason}</span>}
       </span>

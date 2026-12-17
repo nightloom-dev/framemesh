@@ -112,7 +112,7 @@ function JobOutputBody() {
           </p>
           <div className="anchor">
             <h3>Reputation on CKB L1</h3>
-            <p className="hint">Anchoring writes the receipt of this job to a Reputation Cell on CKB L1 in one transaction.</p>
+            <p className="hint">Anchoring updates the Reputation Cell on CKB L1 in one transaction: per-worker counters and the receipt of this job.</p>
             <div className="anchor-row">
               <button type="button" data-testid="anchor-button" disabled={replay || !jobId || status !== null} onClick={anchor}>
                 Anchor Worker Reputation on CKB L1
