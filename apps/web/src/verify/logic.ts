@@ -56,6 +56,13 @@ export function posterPng(frames: Record<number, Attempt[]>, check: (h: Hex) => 
   return undefined;
 }
 
+/** Ширина и высота из заголовка PNG (IHDR — первый чанк, байты 16–23); не PNG — null. Без распаковки пикселей. */
+export function pngSize(png: Uint8Array): { width: number; height: number } | null {
+  if (png.length < 24 || png[0] !== 0x89 || png[1] !== 0x50 || png[2] !== 0x4e || png[3] !== 0x47) return null;
+  const v = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  return { width: v.getUint32(16), height: v.getUint32(20) };
+}
+
 /** Шифротекст -> RGBA-пиксели w*h: три байта на пиксель, равномерно по всему ct. */
 export function mosaicPixels(ct: Uint8Array, w: number, h: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(w * h * 4);

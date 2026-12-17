@@ -15,6 +15,15 @@ describe('jobReducer', () => {
     expect(run([info, ev.job_state]).status).toBe('running');
     expect(run([ev.job_state, info]).status).toBe('running');
   });
+  it('время: запуск — первый running, status_ts — последняя смена статуса; очередь и job_info запуска не дают', () => {
+    const t = ev.job_state.ts;
+    const state = (status: 'queued' | 'running' | 'paused' | 'done', ts: number): SourceEvent => ({ type: 'job_state', status, ts });
+    expect(run([{ type: 'job_info', status: 'running' }])).toMatchObject({ started_ts: null, status_ts: null });
+    expect(run([state('queued', t)])).toMatchObject({ started_ts: null, status_ts: t });
+    const v = run([state('queued', t), state('running', t + 1000), state('paused', t + 2000), state('running', t + 3000), state('done', t + 9000)]);
+    expect(v).toMatchObject({ started_ts: t + 1000, status_ts: t + 9000 });
+    expect(run([state('running', t), { type: 'reset' }])).toMatchObject({ started_ts: null, status_ts: null });
+  });
   it('собирает попытку кадра из событий фикстур', () => {
     const v = run([...happy, ev.job_done]);
     expect(v.status).toBe('running');

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCkb, formatCkbShort, formatMetric, formatMs, formatPaid, formatSize, formatUtcMinute, paymentTotals, shortHex, workerLabel } from './format.ts';
+import { formatCkb, formatCkbShort, formatDuration, formatMetric, formatMs, formatPaid, formatSize, formatUtcMinute, paymentTotals, shortHex, workerLabel } from './format.ts';
 
 test('formatCkb: целые shannon без потери точности', () => {
   expect(formatCkb(15_000_000)).toBe('0.15');
@@ -64,4 +64,20 @@ test('formatSize: KB (не меньше 1) и MB с одним знаком', ()
   expect(formatSize(1)).toBe('1 KB');
   expect(formatSize(2048)).toBe('2 KB');
   expect(formatSize(1.5 * 1024 * 1024)).toBe('1.5 MB');
+});
+
+test('formatCkbShort с четырьмя знаками: числа одного ряда стоят с одной точностью, округления вверх нет', () => {
+  expect([87_821_071_427, 610_000_000, 226_800_000, 570_900_000].map((v) => formatCkbShort(v, 4))).toEqual(['878.2107', '6.1000', '2.2680', '5.7090']);
+  expect(formatCkbShort(0, 4)).toBe('0.0000');
+  expect(formatCkbShort(99_999_999, 4)).toBe('0.9999');
+  expect(formatCkbShort(-15_750_000, 4)).toBe('-0.1575');
+});
+
+test('formatDuration: секунды, минуты с секундами, часы', () => {
+  expect(formatDuration(0)).toBe('0 s');
+  expect(formatDuration(52_600)).toBe('53 s');
+  expect(formatDuration(172_536)).toBe('2 min 53 s');
+  expect(formatDuration(120_000)).toBe('2 min');
+  expect(formatDuration(3_725_000)).toBe('1 h 02 min');
+  expect(formatDuration(-5)).toBe('0 s');
 });

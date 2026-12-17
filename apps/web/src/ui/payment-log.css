@@ -1,10 +1,13 @@
 /* строка кликается: подсветка выходит в поля на 12px, текст первой колонки остаётся на линии заголовка */
-.payment-log .table-scroll { margin: 0 -12px; }
+/* max-width: none — общий предел 100% не давал блоку выйти в правое поле, и таблица кончалась на 24px раньше края */
+.payment-log .table-scroll { max-width: none; margin: 0 -12px; }
 .payment-log .table th:first-child, .payment-log .table td:first-child { padding-left: 12px; }
 .payment-log .table th:last-child, .payment-log .table td:last-child { padding-right: 12px; }
 .payment-log th, .payment-log td { white-space: nowrap; }
 .payment-log tbody tr { cursor: pointer; }
 .payment-log tbody tr:hover { background: var(--panel); }
+/* кадр, открытый в Inspector: та же заливка, что у выбранного пункта меню */
+.payment-log tbody tr[aria-current='true'] { background: var(--fill); }
 /* «SHA-256 OK» — норма, цветом отмечается только отказ */
 .payment-log .bad { color: var(--danger); }
 .payment-log td button, .payment-log td button:hover { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; cursor: pointer; }

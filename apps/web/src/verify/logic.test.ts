@@ -1,8 +1,9 @@
+import { encodePng } from '@framemesh/protocol';
 import { fixtures } from '@framemesh/protocol/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 import { jobReducer, initialJobView } from '../state/job.ts';
 import type { JobSource } from '../source/types.ts';
-import { cellState, framesSeen, mosaicPixels, paymentRows, posterPng, progress, verdictMismatch } from './logic.ts';
+import { cellState, framesSeen, mosaicPixels, paymentRows, pngSize, posterPng, progress, verdictMismatch } from './logic.ts';
 import { createCheckStore } from './store.ts';
 
 const ev = fixtures.events;
@@ -118,5 +119,20 @@ describe('posterPng', () => {
     const checks: Record<string, never> = { '0x00': pass(0), '0x01': failed, '0x02': pass(2) };
     expect(posterPng(frames, (h) => checks[h])).toBeUndefined();
     expect(posterPng({}, () => undefined)).toBeUndefined();
+  });
+});
+
+describe('pngSize', () => {
+  it('ширина и высота из заголовка настоящего PNG, в том числе из среза буфера', async () => {
+    const png = await encodePng({ width: 5, height: 3, data: new Uint8ClampedArray(5 * 3 * 4) });
+    expect(pngSize(png)).toEqual({ width: 5, height: 3 });
+    const padded = new Uint8Array(png.length + 7);
+    padded.set(png, 7);
+    expect(pngSize(padded.subarray(7))).toEqual({ width: 5, height: 3 });
+  });
+
+  it('не PNG или обрезанный заголовок — null', () => {
+    expect(pngSize(new Uint8Array([1, 2, 3]))).toBeNull();
+    expect(pngSize(new Uint8Array(64))).toBeNull();
   });
 });

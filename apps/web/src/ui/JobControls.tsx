@@ -4,7 +4,7 @@ import { formatCkb } from '../format.ts';
 import { replayHref } from '../routes.ts';
 import { useRoute } from '../nav.tsx';
 import { parseSpeed } from '../session-logic.ts';
-import { availableActions, isFinished, jobSummary, jobTitle, postJobAction, REPLAY_SPEEDS, type JobAction } from './controls.ts';
+import { availableActions, isFinished, jobSummary, jobTiming, jobTitle, postJobAction, REPLAY_SPEEDS, type JobAction } from './controls.ts';
 import { NewRenderLink } from './NewRenderLink.tsx';
 import { Status } from './Status.tsx';
 import './job-controls.css';
@@ -76,9 +76,9 @@ export function JobControls() {
       </div>
       <p className="job-meta num">
         {status ? <Status value={status} testid="job-status" /> : <span data-testid="job-status">—</span>}
-        {jobSummary(view.frames, totalFrames, price).map((t) => <span key={t}>{t}</span>)}
+        {[...jobSummary(view.frames, totalFrames, price), ...jobTiming(view)].map((t) => <span key={t}>{t}</span>)}
       </p>
-      {replay && <p className="job-controls-note">A recording: no payments are sent while you watch.</p>}
+      {replay && <p className="job-controls-note">Recording of a finished render. Playback sends no payments.</p>}
       {error && <p className="job-controls-error" role="alert">{error}</p>}
       {status === 'paused' && (
         <p className="job-controls-paused">
