@@ -63,7 +63,7 @@ function Metric({ label, value, min, testid }: { label: string; value: number | 
       <dt>{label}</dt>
       <dd>
         <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
-        <span className="threshold">passes from {min}</span>
+        <span className="threshold">passes from {min.toFixed(2)}</span>
       </dd>
     </>
   );

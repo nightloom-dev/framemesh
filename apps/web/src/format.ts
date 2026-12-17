@@ -8,10 +8,14 @@ export function formatCkb(shannons: Shannons): string {
   return `${shannons < 0 ? '-' : ''}${Math.floor(s / 1e8)}.${frac}`;
 }
 
-/** Короткий вид для тесной вёрстки: не больше 4 знаков после запятой, отбрасывание без округления вверх. Полное значение — в `title` (formatCkb). */
-export function formatCkbShort(shannons: Shannons): string {
+/**
+ * Короткий вид для тесной вёрстки: не больше 4 знаков после запятой, отбрасывание без округления вверх.
+ * `digits` — сколько знаков стоит всегда: 2 (хвостовые нули убраны) или 4 — для чисел, которые стоят в ряд
+ * и должны читаться с одной точностью. Полное значение — в `title` (formatCkb).
+ */
+export function formatCkbShort(shannons: Shannons, digits: 2 | 4 = 2): string {
   const s = Math.abs(Math.round(shannons));
-  const frac = String(s % 1e8).padStart(8, '0').slice(0, 4).replace(/0+$/, '').padEnd(2, '0');
+  const frac = String(s % 1e8).padStart(8, '0').slice(0, 4).replace(/0+$/, '').padEnd(digits, '0');
   return `${shannons < 0 ? '-' : ''}${Math.floor(s / 1e8)}.${frac}`;
 }
 
@@ -25,6 +29,15 @@ export const formatMetric = (v: number | null | undefined): string => (v == null
 
 /** Миллисекунды целыми: 11.734918000000022 → "12". */
 export const formatMs = (ms: number): string => String(Math.round(ms));
+
+/** Длительность до секунды: "53 s", "2 min 53 s", "2 min", "1 h 02 min". */
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
 
 /** "2026-12-13 10:42Z" (UTC, до минуты); не дата — как есть. */
 export function formatUtcMinute(iso: string): string {

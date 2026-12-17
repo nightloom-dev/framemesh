@@ -1,7 +1,7 @@
 import { postJson } from '../api.ts';
 import type { JobStatus, Shannons } from '@framemesh/protocol';
-import { formatCkb, paymentTotals, shortHex } from '../format.ts';
-import type { Attempt } from '../state/job.ts';
+import { formatCkb, formatDuration, formatUtcMinute, paymentTotals, shortHex } from '../format.ts';
+import type { Attempt, JobView } from '../state/job.ts';
 import { framesSeen } from '../verify/logic.ts';
 
 export type JobAction = 'pause' | 'resume' | 'cancel';
@@ -49,6 +49,17 @@ export function jobSummary(frames: Record<number, Attempt[]>, totalFrames: numbe
   if (total > 0) parts.push(count(total, 'frame'));
   if (workers > 0) parts.push(count(workers, 'worker'));
   if (paid.frames > 0 && paid.paid != null) parts.push(`${formatCkb(paid.paid)} CKB paid`);
+  return parts;
+}
+
+/**
+ * Когда джоб запущен и сколько шёл: «started 2026-12-15 05:24Z» и, у завершённого, «took 2 min 53 s»
+ * (от первого `running` до последней смены статуса, паузы входят). Запуска в событиях нет — пусто.
+ */
+export function jobTiming(view: Pick<JobView, 'status' | 'started_ts' | 'status_ts'>): string[] {
+  if (view.started_ts === null) return [];
+  const parts = [`started ${formatUtcMinute(new Date(view.started_ts).toISOString())}`];
+  if (isFinished(view.status) && view.status_ts !== null && view.status_ts >= view.started_ts) parts.push(`took ${formatDuration(view.status_ts - view.started_ts)}`);
   return parts;
 }
 

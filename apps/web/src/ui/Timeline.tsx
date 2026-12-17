@@ -58,24 +58,27 @@ function Cell({ k, attempt, past }: { k: number; attempt: Attempt; past: Attempt
         <span>#{k}</span>
         <span>{workerLabel(attempt.worker)}</span>
       </span>
-      {verdictMismatch(browser, attempt.verdict) && (
-        <div className="verdict-mismatch" data-testid="verdict-mismatch">
-          Mismatch: browser {browser}, server {attempt.verdict}
-        </div>
-      )}
-      {past.map((p, i) => {
-        // причина: сначала браузерный вердикт, потом серверный
-        const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
-        return (
-          <div key={i} className="fail" data-testid="attempt-fail" data-reason={reason}>
-            {workerLabel(p.worker)}: {reason}
-          </div>
-        );
-      })}
-      {check?.error && !browser && (
-        <div className="fail" data-testid="frame-error">cannot verify: {check.error}</div>
-      )}
-      {state === 'failed' && <div className="fail">{verdict ?? attempt.cb?.reason}</div>}
+      {/* пометки лежат поверх нижнего края кадра и переносятся: клетка с отказом обычно той же высоты, что соседние */}
+      <span className="notes">
+        {verdictMismatch(browser, attempt.verdict) && (
+          <span className="verdict-mismatch" data-testid="verdict-mismatch" title={`Mismatch: browser ${browser}, server ${attempt.verdict}`}>
+            Mismatch: browser {browser}, server {attempt.verdict}
+          </span>
+        )}
+        {past.map((p, i) => {
+          // причина: сначала браузерный вердикт, потом серверный
+          const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
+          return (
+            <span key={i} className="fail" data-testid="attempt-fail" data-reason={reason} title={`${workerLabel(p.worker)}: ${reason}`}>
+              {workerLabel(p.worker)}: {reason}
+            </span>
+          );
+        })}
+        {check?.error && !browser && (
+          <span className="fail" data-testid="frame-error" title={`cannot verify: ${check.error}`}>cannot verify: {check.error}</span>
+        )}
+        {state === 'failed' && <span className="fail">{verdict ?? attempt.cb?.reason}</span>}
+      </span>
     </button>
   );
 }

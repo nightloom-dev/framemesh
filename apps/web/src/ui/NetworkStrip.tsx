@@ -16,7 +16,7 @@ export interface NetworkStripProps {
   status: string | null;
 }
 
-/** Пять нод и их балансы в строке джоба; каналы, funding tx и пиры — на /app/network. */
+/** Пять нод и их балансы в строке джоба, все с четырьмя знаками; каналы, funding tx и пиры — на /app/network. */
 export function NetworkStrip({ network, down, balances, cut, status }: NetworkStripProps) {
   return (
     <section className="panel network-strip" data-testid="network-strip" data-status={status ?? ''}>
@@ -31,7 +31,7 @@ export function NetworkStrip({ network, down, balances, cut, status }: NetworkSt
             return (
               <li key={role} className="stat" data-testid={`node-${role}`} data-cut={isCut ? 'true' : undefined}>
                 <span className="stat-label">{role === 'artist' || role === 'hub' ? role[0]!.toUpperCase() + role.slice(1) : workerLabel(role)}</span>
-                <span className="stat-value num" title={v == null ? undefined : `${formatCkb(v)} CKB`}>{v == null ? '—' : `${formatCkbShort(v)} CKB`}</span>
+                <span className="stat-value num" title={v == null ? undefined : `${formatCkb(v)} CKB`}>{v == null ? '—' : `${formatCkbShort(v, 4)} CKB`}</span>
                 {isCut && <span className="stat-note">Cut off</span>}
               </li>
             );

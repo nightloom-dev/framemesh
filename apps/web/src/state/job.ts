@@ -38,6 +38,10 @@ export interface JobView {
   balances: Balances | null;
   breakers: CircuitBreakerEvent[];
   done: boolean;
+  /** ts первого `job_state running` в полученной истории (обрезана — это может быть возобновление после паузы); null — такого события не было */
+  started_ts: number | null;
+  /** ts последнего `job_state`: у завершённого джоба — момент завершения */
+  status_ts: number | null;
 }
 
 export const initialJobView: JobView = {
@@ -47,6 +51,8 @@ export const initialJobView: JobView = {
   balances: null,
   breakers: [],
   done: false,
+  started_ts: null,
+  status_ts: null,
 };
 
 function patchLast(view: JobView, k: number, patch: (a: Attempt) => Attempt, worker?: WorkerId): JobView {
@@ -66,7 +72,14 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
     case 'job_info': // состояние из JobInfo действует, пока событий джоба не было: событие WS главнее
       return view.status === null ? { ...view, status: e.status, position: e.position, eta_s: e.eta_s } : view;
     case 'job_state':
-      return { ...view, status: e.status, position: e.position, eta_s: e.eta_s };
+      return {
+        ...view,
+        status: e.status,
+        position: e.position,
+        eta_s: e.eta_s,
+        started_ts: view.started_ts ?? (e.status === 'running' ? e.ts : null),
+        status_ts: e.ts,
+      };
     case 'frame_assigned': {
       const list = view.frames[e.k] ?? [];
       const last = list[list.length - 1];

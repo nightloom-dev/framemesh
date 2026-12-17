@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobStatus } from '@framemesh/protocol';
-import { availableActions, isFinished, jobSummary, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
+import { availableActions, isFinished, jobSummary, jobTiming, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
 
 describe('availableActions', () => {
   const cases: [JobStatus | null, string[]][] = [
@@ -93,5 +93,21 @@ describe('paymentsFold', () => {
     expect(paymentsFold(16, 'cancelled')).toBe(10);
     expect(paymentsFold(15, 'done')).toBeNull();
     expect(paymentsFold(0, 'failed')).toBeNull();
+  });
+});
+
+describe('jobTiming', () => {
+  const started = Date.UTC(2026, 11, 15, 5, 24, 2);
+
+  it('завершённый джоб: когда запущен и сколько шёл', () => {
+    expect(jobTiming({ status: 'done', started_ts: started, status_ts: started + 172_536 })).toEqual(['started 2026-12-15 05:24Z', 'took 2 min 53 s']);
+    expect(jobTiming({ status: 'cancelled', started_ts: started, status_ts: started + 40_000 })).toEqual(['started 2026-12-15 05:24Z', 'took 40 s']);
+  });
+
+  it('джоб идёт или на паузе — длительности нет; запуска в событиях нет — пусто', () => {
+    expect(jobTiming({ status: 'running', started_ts: started, status_ts: started })).toEqual(['started 2026-12-15 05:24Z']);
+    expect(jobTiming({ status: 'paused', started_ts: started, status_ts: started + 5000 })).toEqual(['started 2026-12-15 05:24Z']);
+    expect(jobTiming({ status: 'queued', started_ts: null, status_ts: started })).toEqual([]);
+    expect(jobTiming({ status: 'done', started_ts: null, status_ts: started })).toEqual([]);
   });
 });

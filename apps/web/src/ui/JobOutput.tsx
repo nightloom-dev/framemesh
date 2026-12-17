@@ -4,7 +4,7 @@ import { replayBase } from '../session-logic.ts';
 import { explorerTxUrl } from '../api.ts';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion } from '../verify/index.ts';
-import { posterPng, progress } from '../verify/logic.ts';
+import { pngSize, posterPng, progress } from '../verify/logic.ts';
 import { mp4Plan, mp4Source, pollAnchor, postAnchor } from './anchor.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { DownloadIcon, ExternalIcon } from './icons.tsx';
@@ -68,6 +68,7 @@ function JobOutputBody() {
 
   // заставка — кадр, уже расшифрованный в браузере: к output.mp4 до нажатия Play запросов нет
   const png = posterPng(view.frames, (h) => checkStore.get(h)?.result);
+  const size = png ? pngSize(png) : null;
   const [poster, setPoster] = useState<string>();
   useEffect(() => {
     if (!png) return;
@@ -100,23 +101,32 @@ function JobOutputBody() {
           {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available.</p>}
           {noFrames && <p className="hint">No verified frames, nothing to download.</p>}
           {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
+          {passCount > 0 && (
+            <p className="output-meta num" data-testid="output-meta">
+              {passCount} verified {passCount === 1 ? 'frame' : 'frames'}{size && `, ${size.width}×${size.height}`}
+            </p>
+          )}
           <p className="links">
             {showMp4 && <a className="button" href={`${base}/output.mp4`} download data-testid="download-mp4"><DownloadIcon />Download MP4</a>}
             {!noFrames && files.zip && <a className="button" href={`${base}/output.zip`} download data-testid="download-zip"><DownloadIcon />Download ZIP</a>}
           </p>
           <div className="anchor">
-            <button type="button" data-testid="anchor-button" disabled={replay || !jobId || status !== null} onClick={anchor}>
-              Anchor Worker Reputation on CKB L1
-            </button>
-            {replay && <span className="hint">Not available in a recording: anchoring sends a transaction.</span>}
-            {tx && (
-              <span className="anchor-tx">
-                <code title={tx}>{shortHex(tx, 10, 8)}</code>
-                <CopyButton value={tx} label="Copy transaction hash" />
-                {status && <Status value={status} testid="anchor-status" />}
-                {explorer && <a href={explorer} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer<ExternalIcon /></a>}
-              </span>
-            )}
+            <h3>Reputation on CKB L1</h3>
+            <p className="hint">Anchoring updates the Reputation Cell on CKB L1 in one transaction: per-worker counters and the receipt of this job.</p>
+            <div className="anchor-row">
+              <button type="button" data-testid="anchor-button" disabled={replay || !jobId || status !== null} onClick={anchor}>
+                Anchor Worker Reputation on CKB L1
+              </button>
+              {replay && <span className="hint">Not available in a recording: anchoring sends a transaction.</span>}
+              {tx && (
+                <span className="anchor-tx">
+                  <code title={tx}>{shortHex(tx, 10, 8)}</code>
+                  <CopyButton value={tx} label="Copy transaction hash" />
+                  {status && <Status value={status} testid="anchor-status" />}
+                  {explorer && <a href={explorer} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer<ExternalIcon /></a>}
+                </span>
+              )}
+            </div>
           </div>
           {err && <p className="error" role="alert">{err}</p>}
         </>

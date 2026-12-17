@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROGUE_MODES, type CircuitBreakerEvent } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { activeMode, arm, CB_REASON_TEXT, postRogue, ROGUE_OPTIONS } from './rogue.ts';
+import { activeMode, arm, CB_REASON_TEXT, lossParts, postRogue, ROGUE_OPTIONS } from './rogue.ts';
 
 describe('rogue', () => {
   it('кнопки покрывают все ROGUE_MODES protocol без повторов', () => {
@@ -45,5 +45,18 @@ describe('rogue', () => {
     expect(activeMode(again, [cbA])).toBe('upscale');
     expect(activeMode(again, [])).toBe('upscale');
     expect(activeMode(again, [cb('w2', 200)])).toBeNull();
+  });
+});
+
+describe('lossParts', () => {
+  it('потеря = цена кадра воркеру + комиссия Hub (SPEC §5.3)', () => {
+    expect(lossParts(15_750_000, 15_000_000)).toEqual({ worker: 15_000_000, fee: 750_000 });
+    expect(lossParts(15_000_000, 15_000_000)).toEqual({ worker: 15_000_000, fee: 0 });
+  });
+
+  it('делить нечего: потери нет (INVOICE_FAIL), цена не известна, потеря меньше цены', () => {
+    expect(lossParts(0, 15_000_000)).toBeNull();
+    expect(lossParts(15_750_000, null)).toBeNull();
+    expect(lossParts(1_000_000, 15_000_000)).toBeNull();
   });
 });
