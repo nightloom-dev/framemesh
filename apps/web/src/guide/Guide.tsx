@@ -41,7 +41,7 @@ const FIBER: [string, string, string, string][] = [
   ['Fiber on CKB', 'fnn v0.10.1', 'WORKS', 'A channel opens for about $0.0001 and has no trimmed-HTLC dust problem. The preimage stays inside the channel. The hub fee is native routing, and stake and reputation live in CKB L1 cells.'],
 ];
 
-/** 2-minute judge test: чеклист с полосой прогресса, общий для /guide и Overview; отметки — в localStorage (STEPS_KEY). */
+/** 2-minute judge test: чеклист с полосой прогресса, отметки — в localStorage (STEPS_KEY). */
 export function JudgeSteps() {
   const [steps, setSteps] = useState(() => parseSteps(localStorage.getItem(STEPS_KEY)));
   const save = (next: boolean[]) => {
@@ -52,7 +52,7 @@ export function JudgeSteps() {
   return (
     <section className="judge-steps">
       <div className="section-head">
-        <h2>2-minute judge test</h2>
+        <h1>2-minute judge test</h1>
         <span className="progress">
           <progress value={done} max={steps.length} aria-label="Steps done" />
           <span className="num" data-testid="guide-count">{done} / {steps.length}</span> done

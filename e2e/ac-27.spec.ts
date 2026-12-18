@@ -25,8 +25,8 @@ test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метр�
   await expect(page.getByTestId('why-fiber').locator('tbody tr')).toHaveCount(4);
 });
 
-test('/app/addon: шаги, адрес стенда, превью панели, ссылка на файл', async ({ page, request }) => {
-  await page.goto('/app/addon');
+test('/addon: шаги, адрес стенда, превью панели, ссылка на файл', async ({ page, request }) => {
+  await page.goto('/addon');
   await expect(page.getByTestId('addon-steps')).toContainText('Install from Disk');
   await expect(page.getByTestId('addon-origin')).toHaveText(new URL(page.url()).origin);
   await expect(page.getByTestId('addon-panel-preview')).toContainText('Price per frame (CKB)');

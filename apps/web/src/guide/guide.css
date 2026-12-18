@@ -1,5 +1,5 @@
 .guide { max-width: 800px; }
-/* чеклист судьи (и на Overview): строка — отметка с текстом и ссылка, куда идти */
+/* чеклист судьи : строка — отметка с текстом и ссылка, куда идти */
 .judge-steps ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
 .judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .judge-steps label { display: flex; gap: 10px; min-width: 0; cursor: pointer; }
@@ -20,6 +20,7 @@
 }
 /* 2-minute judge test: прогресс, описание шага, призывы; карточки «How to read» */
 .guide section { margin-bottom: 32px; }
+.judge-steps h1 { margin: 0; }
 .judge-steps .progress { display: inline-flex; align-items: center; gap: 8px; }
 .judge-steps progress { width: 120px; }
 .judge-steps label > span { display: grid; gap: 2px; }

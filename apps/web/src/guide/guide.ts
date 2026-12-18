@@ -7,7 +7,7 @@ import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 
-/** 2-minute judge test (SPEC §9.2): один список для /guide и Overview; отметки ставит судья руками (R-13). */
+/** 2-minute judge test (SPEC §9.2): отметки ставит судья руками (R-13). */
 export const JUDGE_STEPS: { title: string; text: string; href: string; link: string }[] = [
   { title: 'Render and watch frames unlock', text: 'Pick a scene and press Render over Fiber. Each frame arrives as AES-256-GCM ciphertext and opens when its payment settles and returns the key.', href: '/studio', link: 'Go to Studio' },
   { title: 'Inspect one frame', text: 'Click any frame in the grid. The Inspector shows its checks and the hash of the payment: SHA-256(preimage) = payment_hash.', href: '/studio', link: 'Go to the grid' },
