@@ -7,6 +7,8 @@ export interface Attempt {
   assigned_ts: number;
   /** attempt key (after frame_encrypted) */
   payment_hash?: Hex;
+  /** ts of frame_encrypted: the worker finished rendering and uploaded the ciphertext */
+  encrypted_ts?: number;
   invoice?: string;
   nonce?: Hex;
   aad?: string;
@@ -97,7 +99,7 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
       return patchLast(
         view,
         e.k,
-        (a) => ({ ...a, invoice: e.invoice, payment_hash: e.payment_hash, nonce: e.nonce, aad: e.aad }),
+        (a) => ({ ...a, invoice: e.invoice, payment_hash: e.payment_hash, nonce: e.nonce, aad: e.aad, encrypted_ts: e.ts }),
         e.worker,
       );
     case 'frame_paid':

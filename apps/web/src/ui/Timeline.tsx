@@ -134,7 +134,7 @@ export function Timeline() {
       <div className="stage panel" data-surface>
         <h2 className="sr-only">Viewport</h2>
         <Viewport slot={shown}>
-          <Barcode all={all} shownK={shownK} label={label} onPick={(k) => (setFollow(false), select(k))} />
+          <Barcode all={all} shownK={shownK} label={label} live={view.status === 'running' && !view.done} onPick={(k) => (setFollow(false), select(k))} />
           {/* the counter is Studio's main element; the frame count is shown nowhere else */}
           <p className="counter" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
             <span className="count main num">{done} / {total}</span>

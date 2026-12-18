@@ -62,3 +62,50 @@ export function latestK(all: Slot[]): number | null {
   };
   return pick((a) => !!a.payment_hash) ?? pick(() => true);
 }
+
+/** Latest event time seen in the job (ms since epoch): the job's clock between events. */
+export function lastTs(all: Slot[]): number {
+  let t = 0;
+  for (const s of all) for (const a of [...s.past, ...(s.attempt ? [s.attempt] : [])]) t = Math.max(t, a.assigned_ts, a.encrypted_ts ?? 0, a.paid_ts ?? 0, a.verified_ts ?? 0, a.cb_ts ?? 0);
+  return t;
+}
+
+/**
+ * Render time of a frame, ms: the sum over its attempts of assignment → ciphertext, so a recomputed frame counts both
+ * tries. A frame still rendering counts up to `now`. null: not assigned yet.
+ */
+export function renderMs(s: Slot, now: number): number | null {
+  if (!s.attempt) return null;
+  let ms = 0;
+  for (const a of [...s.past, s.attempt]) {
+    const end = a.encrypted_ts ?? a.cb_ts ?? (a === s.attempt && s.state === 'assigned' ? now : undefined);
+    if (end !== undefined) ms += Math.max(0, end - a.assigned_ts);
+  }
+  return ms;
+}
+
+const median = (xs: number[]): number => {
+  const v = [...xs].sort((a, b) => a - b);
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
+};
+
+/** Height of a queued frame's empty placeholder, as a share of the barcode height. */
+export const QUEUED_BAR = 0.12;
+/** The fastest rendered frame is never shorter than this share, or short bars get lost. */
+export const MIN_BAR = 1 / 3;
+
+/**
+ * Barcode bar heights (0..1, by frame order): render time on a scale from the fastest finished frame (MIN_BAR) to a
+ * ceiling of twice the median (1), so one very slow frame hits the ceiling instead of flattening the rest.
+ */
+export function barHeights(all: Slot[], now: number): number[] {
+  const ms = all.map((s) => renderMs(s, now));
+  const done = all.flatMap((s, i) => (s.attempt?.encrypted_ts !== undefined && ms[i] !== null ? [ms[i]!] : []));
+  const known = ms.filter((x): x is number => x !== null);
+  const base = done.length ? done : known;
+  if (!base.length) return ms.map((x) => (x === null ? QUEUED_BAR : MIN_BAR));
+  const lo = done.length ? Math.min(...done) : 0;
+  const hi = Math.max(2 * median(base), lo + 1);
+  return ms.map((x) => (x === null ? QUEUED_BAR : MIN_BAR + (1 - MIN_BAR) * Math.min(1, Math.max(0, (x - lo) / (hi - lo)))));
+}

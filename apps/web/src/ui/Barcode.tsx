@@ -1,9 +1,9 @@
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { css } from '../light/color.ts';
 import { light, useLightVersion } from '../light/index.ts';
 import { useFrameCheck } from '../verify/index.ts';
 import { frameBitmap } from './bitmaps.ts';
-import type { Slot } from './frames.ts';
+import { barHeights, lastTs, type Slot } from './frames.ts';
 
 const frameAt = (e: PointerEvent | MouseEvent): number | null => {
   const k = e.target instanceof HTMLElement ? e.target.dataset.k : undefined;
@@ -11,10 +11,27 @@ const frameAt = (e: PointerEvent | MouseEvent): number | null => {
 };
 
 /**
- * Bar for frame k of n: a narrow vertical strip of the frame itself, taken at k/n of its width (together the bars
- * form a "time slice"). Drawn once the frame is verified and decrypted; until then, an empty niche.
+ * The job's clock: the latest event time, advanced by wall time while a frame is rendering, so its bar grows between
+ * events. Ticks only while something renders in a running job.
  */
-function Slice({ slot, n, on }: { slot: Slot; n: number; on: boolean }) {
+function useJobClock(all: Slot[], live: boolean): number {
+  const t = lastTs(all);
+  const rendering = live && all.some((s) => s.state === 'assigned');
+  const [clock, setClock] = useState({ t, at: 0, now: t });
+  if (clock.t !== t) setClock({ t, at: performance.now(), now: t });
+  useEffect(() => {
+    if (!rendering) return;
+    const id = setInterval(() => setClock((c) => ({ ...c, now: c.t + (performance.now() - c.at) })), 250);
+    return () => clearInterval(id);
+  }, [rendering]);
+  return rendering ? Math.max(t, clock.now) : t;
+}
+
+/**
+ * Bar for frame k of n: a narrow vertical strip of the frame itself, taken at k/n of its width (together the bars
+ * form a "time slice"). Drawn once the frame is verified and decrypted; until then, a gray bar.
+ */
+function Slice({ slot, n, on, h }: { slot: Slot; n: number; on: boolean; h: number }) {
   const { attempt } = slot;
   const hash = attempt?.payment_hash;
   const check = useFrameCheck(hash);
@@ -38,9 +55,9 @@ function Slice({ slot, n, on }: { slot: Slot; n: number; on: boolean }) {
       live = false;
     };
   }, [png, hash, n, slot.k]);
-  const state = png ? 'verified' : slot.state === 'failed' ? 'failed' : 'empty';
+  const state = png ? 'verified' : slot.state === 'failed' ? 'failed' : slot.state === 'queued' ? 'queued' : 'empty';
   return (
-    <i data-k={slot.k} data-state={state} data-on={on ? 'true' : undefined}>
+    <i data-k={slot.k} data-state={state} data-on={on ? 'true' : undefined} style={{ height: `${(h * 100).toFixed(1)}%` }}>
       {png && <canvas ref={canvas} aria-hidden="true" />}
     </i>
   );
@@ -48,9 +65,12 @@ function Slice({ slot, n, on }: { slot: Slot; n: number; on: boolean }) {
 
 /**
  * Render barcode instead of a progress bar: one bar per frame (a strip of the frame itself), hatching if rejected,
- * empty otherwise. The pointer drives the playhead, a click selects the frame; keyboard selection happens in the grid.
+ * gray until verified, a low placeholder while queued. Bar height is the frame's render time (`barHeights`): slow
+ * frames, a slow worker and recomputed frames stand out, and the frame rendering now grows in real time.
+ * The pointer drives the playhead, a click selects the frame; keyboard selection happens in the grid.
  */
-export function Barcode({ all, shownK, label, onPick }: { all: Slot[]; shownK: number | null; label: string; onPick: (k: number) => void }) {
+export function Barcode({ all, shownK, label, live, onPick }: { all: Slot[]; shownK: number | null; label: string; live: boolean; onPick: (k: number) => void }) {
+  const heights = barHeights(all, useJobClock(all, live));
   return (
     <div
       className="barcode"
@@ -68,7 +88,7 @@ export function Barcode({ all, shownK, label, onPick }: { all: Slot[]; shownK: n
         if (k !== null) onPick(k);
       }}
     >
-      {all.map((s) => <Slice key={s.k} slot={s} n={all.length} on={s.k === shownK} />)}
+      {all.map((s, i) => <Slice key={s.k} slot={s} n={all.length} on={s.k === shownK} h={heights[i]!} />)}
     </div>
   );
 }
