@@ -24,7 +24,10 @@ import { scenePreview } from './renders.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './studio.css';
 
-/** Три колонки от 1180 px (240 / центр / 320), уже — стопкой. Нет колонки — нет и её места. */
+/** Блок центра, у которого нет своей панели (подсказка, очередь, ошибка): панель на полу, как остальные. */
+const Block = ({ children }: { children: ReactNode }) => <div className="studio-block">{children}</div>;
+
+/** Три колонки от 1180 px (288 / центр / 336), уже — стопкой. Нет колонки — нет и её места. Колонки и блоки центра — панели, между ними шов. */
 function Frame({ left, center, right, mode }: { left?: ReactNode; center: ReactNode; right?: ReactNode; mode: string }) {
   return (
     <main className="studio" data-testid="page-studio" data-mode={mode} data-cols={1 + (left ? 1 : 0) + (right ? 1 : 0)}>
@@ -37,7 +40,7 @@ function Frame({ left, center, right, mode }: { left?: ReactNode; center: ReactN
 
 type Source = { scene: DemoSceneId } | { file: File };
 
-/** `/studio`: сцена или .blend, настройки только чтением, «Render over Fiber», запись. */
+/** `/studio`: сцена или .blend, настройки только чтением, «Render over Fiber» — главная кнопка экрана, запись. */
 function NewRender() {
   const { down, network } = useNetwork();
   const [source, setSource] = useState<Source>({ scene: DEMO_SCENES[0]!.scene_id });
@@ -45,11 +48,12 @@ function NewRender() {
   const [apiError, setApiError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  if (down && !network) return <Frame mode="new" center={<StandOffline />} />;
+  if (down && !network) return <Frame mode="new" center={<Block><StandOffline /></Block>} />;
 
   const fee = maxFeePpm(network);
   const est = estimate(DEFAULT_JOB_FRAMES, DEFAULT_PRICE_PER_FRAME, fee ?? 0);
   const balance = artistChannel(network).balance;
+  const low = balance !== null && balance < est;
   const scene = 'scene' in source ? DEMO_SCENES.find((s) => s.scene_id === source.scene) : undefined;
 
   const start = async () => {
@@ -79,51 +83,45 @@ function NewRender() {
         <h2>Scene</h2>
         <div className="scene-list">
           {DEMO_SCENES.map((s) => (
-            <button key={s.scene_id} type="button" data-testid={`scene-${s.scene_id}`} aria-pressed={'scene' in source && source.scene === s.scene_id} disabled={busy} onClick={() => setSource({ scene: s.scene_id })}>
+            <button key={s.scene_id} type="button" className={'scene' in source && source.scene === s.scene_id ? 'inset' : 'raised'} data-testid={`scene-${s.scene_id}`} aria-pressed={'scene' in source && source.scene === s.scene_id} disabled={busy} onClick={() => setSource({ scene: s.scene_id })}>
               <img src={scenePreview(s.scene_id)} alt="" width={48} height={27} />
               <span>{s.title}</span>
             </button>
           ))}
         </div>
-        <label className="upload" data-testid="upload-card">
-          <UploadIcon /> Upload custom .blend
+        <label className="upload raised" data-testid="upload-card">
+          <UploadIcon /> Upload .blend <span className="muted">up to {MAX_BLEND_MB} MB</span>
           <input ref={fileRef} className="sr-only" type="file" accept=".blend" data-testid="upload-blend" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} />
         </label>
-        <p className="muted small">Packed file, up to {MAX_BLEND_MB} MB. Scripts inside it are not executed.</p>
         {'file' in source && (
           <p className="picked">
             <span className="num" data-testid="upload-file">{source.file.name}, {formatSize(source.file.size)}</span>
-            <button type="button" className="small" disabled={busy} onClick={() => setSource({ scene: DEMO_SCENES[0]!.scene_id })}>Remove</button>
+            <button type="button" className="raised" disabled={busy} onClick={() => setSource({ scene: DEMO_SCENES[0]!.scene_id })}>Remove</button>
           </p>
         )}
       </section>
+      <hr className="groove" />
       <section data-testid="settings">
         <h2>Settings</h2>
         <dl className="kv num">
           <dt>Frames</dt><dd>1 – {DEFAULT_JOB_FRAMES}</dd>
           {scene && <><dt>Resolution</dt><dd>{scene.res.width} × {scene.res.height}</dd><dt>Samples</dt><dd>{scene.spp}</dd></>}
           <dt>Price per frame</dt><dd>{formatCkb(DEFAULT_PRICE_PER_FRAME)} CKB</dd>
-          <dt>Maximum</dt><dd>{formatCkb(DEFAULT_JOB_FRAMES * DEFAULT_PRICE_PER_FRAME)} CKB</dd>
+          <dt>Maximum</dt><dd title={fee === null ? 'Without the Hub fee' : 'With the Hub fee'}>{formatCkb(est)} CKB</dd>
         </dl>
       </section>
-      <section>
-        <button type="button" className="primary wide" data-testid="render-start" disabled={busy} onClick={() => void start()}>
+      <hr className="groove" />
+      <section className="studio-start">
+        <button type="button" className="raised primary wide" data-testid="render-start" disabled={busy} onClick={() => void start()}>
           {busy ? ('file' in source ? 'Uploading…' : 'Starting…') : 'Render over Fiber'}
         </button>
-        <p className={`muted small num${balance !== null && balance < est ? ' low' : ''}`} data-testid="balance-note">
-          Up to {formatCkb(est)} CKB{fee === null ? ' plus the Hub fee' : ' with the Hub fee'}.{' '}
-          {!network ? 'Waiting for the channel balance…' : balance === null ? 'The stand reports no Artist channel.' : balance >= est ? `The channel has ${formatCkb(balance)} CKB.` : `The channel has only ${formatCkb(balance)} CKB: the job stops when it runs out.`}
-        </p>
+        {low && <p className="err" data-testid="balance-note">Not enough in the channel for all frames</p>}
         {apiError && <p className="err" role="alert" data-testid="job-error">{apiError}</p>}
-        <p className="muted small">The stand renders one job at a time; a busy stand puts yours in the queue.</p>
-      </section>
-      <section>
-        <p className="muted small">Testnet slow? Watch the recorded testnet render: same payments, same checks.</p>
-        <a className="button wide" data-testid="watch-replay" href={replayHref()}>Watch the recording</a>
+        <a className="button quiet" data-testid="watch-replay" href={replayHref()}>Watch a recording</a>
       </section>
     </>
   );
-  return <Frame mode="new" left={left} center={<p className="muted studio-hint" data-testid="studio-empty">Pick a scene and press Render over Fiber. The frames appear here as they are paid for.</p>} />;
+  return <Frame mode="new" left={left} center={<Block><p className="muted studio-hint" data-testid="studio-empty">Pick a scene and press Render over Fiber.</p></Block>} />;
 }
 
 /** Очередь, ошибка сессии, «джоб не найден» и запись без файла; кадры при этом не рисуются (кроме очереди — там шапка). */
@@ -134,10 +132,9 @@ function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
     return (
       <>
         {line}
-        <Notice title="In the queue" testid="queue-info" actions={<a className="button" data-testid="watch-replay" href={replayHref()}>Watch a recorded run</a>}>
-          The stand renders one job at a time.
-          {view.position != null && <> Position <span className="num">{view.position}</span>.</>}
-          {view.eta_s != null && <> About <span className="num">{view.eta_s}</span> s to start.</>}
+        <Notice title="In the queue" testid="queue-info" actions={<a className="button raised" data-testid="watch-replay" href={replayHref()}>Watch a recording</a>}>
+          {view.position != null && <>Position <span className="num">{view.position}</span>. </>}
+          {view.eta_s != null && <>About <span className="num">{view.eta_s}</span> s to start.</>}
         </Notice>
       </>
     );
@@ -149,8 +146,8 @@ function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
       title={jobNotFound ? 'Render not found' : mode === 'replay' ? 'This recording cannot be played' : 'This render cannot be opened'}
       actions={
         <>
-          {jobNotFound && <a className="button primary" data-testid="job-reset" href="/studio">Start a new render</a>}
-          <a className="button" href={mode === 'replay' ? '/studio' : '/renders'}>{mode === 'replay' ? 'Back to testnet' : 'All renders'}</a>
+          {jobNotFound && <a className="button raised primary" data-testid="job-reset" href="/studio">Start a new render</a>}
+          <a className="button raised" href={mode === 'replay' ? '/studio' : '/renders'}>{mode === 'replay' ? 'Back to testnet' : 'All renders'}</a>
         </>
       }
     >
@@ -171,9 +168,10 @@ function RightTabs() {
   }, [selectedK]);
   return (
     <>
-      <div className="segmented studio-tabs" role="group" aria-label="Details">
+      {/* мягкий сегмент: вкладки выступают, выбранная утоплена */}
+      <div className="studio-tabs" role="group" aria-label="Details">
         {TABS.map(([id, label]) => (
-          <button key={id} type="button" data-testid={`tab-${id}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} type="button" className={tab === id ? 'inset' : 'raised'} data-testid={`tab-${id}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
       {tab === 'inspector' && (selectedK !== null ? <Inspector /> : <p className="muted" data-testid="inspector-empty">Select a frame in the grid</p>)}
@@ -189,17 +187,16 @@ function Open() {
   const trips = view.breakers.filter((b) => b.loss > 0).length; // INVOICE_FAIL: loss 0, оплаты не было
   useEffect(() => { if (mode === 'live' && jobId && trips) setTrips(localStorage, jobId, trips); }, [mode, jobId, trips]);
   if (state === 'error' || state === 'offline') {
-    return <Frame mode={mode} center={<><JobTitle />{state === 'offline' ? <StandOffline /> : <JobState state="error" />}</>} />;
+    return <Frame mode={mode} center={<Block><JobTitle />{state === 'offline' ? <StandOffline /> : <JobState state="error" />}</Block>} />;
   }
   return (
     <Frame
       mode={mode}
-      left={<JobControls />}
+      left={<><JobTitle /><JobControls /></>}
       center={
         <>
-          <JobTitle />
           <CbBanner />
-          <JobState state={state} />
+          {(state === 'queued' || error) && <Block><JobState state={state} /></Block>}
           {state === 'job' && (
             <>
               <Timeline />

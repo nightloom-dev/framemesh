@@ -1,34 +1,44 @@
-.guide { max-width: 800px; }
-/* чеклист судьи : строка — отметка с текстом и ссылка, куда идти */
-.judge-steps ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.judge-steps label { display: flex; gap: 10px; min-width: 0; cursor: pointer; }
-.judge-steps input { margin-top: 2px; }
-.judge-steps li[data-done] label { color: var(--muted); }
+/* /guide — справка: одна колонка, таблицы со строками через канавки (.table), без карточек и бейджей */
+.guide { --page-w: none; }
+.guide section { margin-bottom: 48px; }
+/* чеклист слева, «How to read the screens» справа */
+.guide-cols { display: grid; gap: 48px; align-items: start; }
+.guide-cols > section { margin-top: 0; margin-bottom: 0; }
+.guide-cols + section { margin-top: 48px; }
+@media (min-width: 900px) { .guide-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.guide section > h2 { margin: 0 0 16px; }
+.guide .section-head { margin-bottom: 16px; }
+.guide .section-head h1 { margin: 0; }
+.guide .reset { margin-left: 16px; }
+
+/* чеклист судьи: строка — отметка с текстом и ссылка, куда идти */
+.judge-steps ol { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 16px; }
+.judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 24px; overflow-wrap: anywhere; }
+.judge-steps label { display: flex; gap: 16px; min-width: 0; cursor: pointer; }
+.judge-steps input { margin-top: 3px; accent-color: var(--ink); }
+.judge-steps label > span { display: grid; gap: 4px; }
+.judge-steps b { font-weight: 500; }
+.judge-steps li[data-done] b { color: var(--ink-2); }
+.judge-steps li > .button { flex: none; }
+.judge-steps > p { margin: 0; }
+
+/* как читать экраны: заголовок и абзац, одной колонкой */
+.guide .screens { display: grid; gap: 16px; margin: 0; }
+.guide .screens dt { font-weight: 500; }
+.guide .screens dd { margin: 4px 0 0; color: var(--ink-2); }
+
+.guide section > p { margin: 0 0 16px; }
+
 @media (max-width: 599px) {
   .judge-steps li { flex-direction: column; }
-}
-/* телефон: строка Real vs Simulated — компонент и статус в строку, пояснение под ними */
-@media (max-width: 599px) {
+  .judge-steps li > .button { margin-left: 32px; }
+  /* строка Real vs Simulated: компонент и статус в строку, пояснение под ними */
   .guide .real thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .guide .real, .guide .real tbody { display: block; }
-  .guide .real tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
-  .guide .real td, .guide .real td:first-child, .guide .real td:last-child { display: block; padding: 0; border: 0; }
+  .guide .real tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 8px 0; }
+  .guide .real td { display: block; padding: 0; border: 0; box-shadow: none; background: none; }
+  .guide .real tr + tr { margin-top: 8px; }
   .guide .real td:first-child { font-weight: 500; }
-  .guide .real td:nth-child(2) { color: var(--muted); text-align: right; }
-  .guide .real td:nth-child(3) { grid-column: 1 / -1; color: var(--muted); }
+  .guide .real td:nth-child(2) { color: var(--ink-2); text-align: right; }
+  .guide .real td:nth-child(3) { grid-column: 1 / -1; color: var(--ink-2); }
 }
-/* 2-minute judge test: прогресс, описание шага, призывы; карточки «How to read» */
-.guide section { margin-bottom: 32px; }
-.judge-steps h1 { margin: 0; }
-.judge-steps .progress { display: inline-flex; align-items: center; gap: 8px; }
-.judge-steps progress { width: 120px; }
-.judge-steps label > span { display: grid; gap: 2px; }
-.judge-steps li > .button { flex: none; }
-.judge-steps .callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; }
-.guide .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-.guide .card { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
-.guide .card h3 { margin: 0 0 4px; }
-.guide .card p { margin: 0; font-size: 13px; color: var(--muted); }
-.guide .metrics { max-width: 560px; }
-@media (max-width: 599px) { .judge-steps li > .button { margin-left: 26px; } }

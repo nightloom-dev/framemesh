@@ -1,53 +1,57 @@
 import { useEffect, useRef, useState } from 'react';
 import { WORKER_IDS, type Verdict, type WorkerId } from '@framemesh/protocol';
 import { workerLabel } from '../format.ts';
+import { usePlayhead } from '../light/index.ts';
 import { useJobSession } from '../session.tsx';
 import { checkStore } from '../verify/store.ts';
 import { useCheckVersion, useFrameCheck, useFrameVerification } from '../verify/index.ts';
-import { cellVerdict, mosaicPixels, progress, verdictMismatch } from '../verify/logic.ts';
-import { applyFilter, GROUPS, GROUP_LABEL, groupCounts, latestK, plate, slots, type Filter, type Slot } from './frames.ts';
-import { CheckIcon, CloseIcon } from './icons.tsx';
+import { cellVerdict, progress, verdictMismatch } from '../verify/logic.ts';
+import { Barcode } from './Barcode.tsx';
+import { frameBitmap } from './bitmaps.ts';
+import { applyFilter, GROUPS, GROUP_LABEL, groupCounts, latestK, slots, type Filter, type Slot } from './frames.ts';
+import { CloseIcon } from './icons.tsx';
+import { useLightFeed } from './light-feed.ts';
+import { Viewport } from './Viewport.tsx';
 import './timeline.css';
 
-const MOSAIC_W = 64;
-const MOSAIC_H = 36;
+/** Ширина миниатюры: клетке сетки полный кадр не нужен. */
+const THUMB_W = 256;
 
-/** Кадр на canvas: расшифрованный PNG после оплаты, до того — мозаика шифротекста. */
-function useFrameCanvas(slot: Slot) {
+/** Миниатюра на canvas: расшифрованный PNG после оплаты; до того в нише зерно (css). */
+function useCellCanvas(slot: Slot) {
   const { attempt } = slot;
-  const check = useFrameCheck(attempt?.payment_hash);
+  const hash = attempt?.payment_hash;
+  const check = useFrameCheck(hash);
   const canvas = useRef<HTMLCanvasElement>(null);
   const browser: Verdict | undefined = attempt?.preimage ? check?.result?.verdict : undefined;
   const png = attempt?.preimage ? check?.result?.png : undefined;
-  const blob = check?.blob;
   useEffect(() => {
     const c = canvas.current;
-    const ctx = c?.getContext('2d');
-    if (!c || !ctx) return;
+    if (!c) return;
     let live = true;
-    if (png) {
-      createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' })).then((bmp) => {
-        if (!live) return;
-        c.width = bmp.width;
-        c.height = bmp.height;
-        ctx.drawImage(bmp, 0, 0);
+    if (png && hash) {
+      frameBitmap(hash, png).then((bmp) => {
+        const ctx = c.getContext('2d');
+        if (!live || !ctx) return;
+        const scale = Math.min(1, THUMB_W / bmp.width);
+        c.width = Math.round(bmp.width * scale);
+        c.height = Math.round(bmp.height * scale);
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(bmp, 0, 0, c.width, c.height);
+        c.dataset.drawn = 'true'; // картинка на месте: css проявляет её из зерна
       }, () => {});
-    } else if (blob) {
-      c.width = MOSAIC_W;
-      c.height = MOSAIC_H;
-      ctx.putImageData(new ImageData(mosaicPixels(blob, MOSAIC_W, MOSAIC_H) as ImageData['data'], MOSAIC_W, MOSAIC_H), 0, 0);
     }
     return () => {
       live = false;
     };
-  }, [png, blob]);
+  }, [png, hash]);
   return { canvas, check, browser };
 }
 
 function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void }) {
   const { selectedK, select } = useJobSession();
   const { k, attempt, past, state } = slot;
-  const { canvas, check, browser } = useFrameCanvas(slot);
+  const { canvas, check, browser } = useCellCanvas(slot);
   const label = (
     <span className="label">
       <span>F{k}</span>
@@ -57,7 +61,7 @@ function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void
   if (!attempt) {
     return (
       <div className="frame" data-testid={`slot-${k}`} data-state="queued" aria-label={`Frame ${k}, queued`}>
-        <canvas width={MOSAIC_W} height={MOSAIC_H} />
+        <span className="shot inset" />
         {label}
       </div>
     );
@@ -73,10 +77,10 @@ function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void
       aria-label={`Frame ${k}, ${GROUP_LABEL[slot.group].toLowerCase()}, ${workerLabel(attempt.worker)}`}
       onClick={() => (setFollow(false), select(k))}
     >
-      <canvas ref={canvas} width={MOSAIC_W} height={MOSAIC_H} />
-      <span className="mark" aria-hidden="true">
-        {state === 'verified' ? <CheckIcon /> : state === 'failed' ? <CloseIcon /> : <span className="dot" />}
+      <span className="shot inset-over">
+        <canvas ref={canvas} width={64} height={36} />
       </span>
+      {state === 'failed' && <span className="mark" aria-hidden="true"><CloseIcon /></span>}
       {label}
       {/* пометки лежат поверх нижнего края кадра и переносятся: клетка с отказом обычно той же высоты, что соседние */}
       <span className="notes">
@@ -104,32 +108,8 @@ function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void
   );
 }
 
-/** Крупный кадр: выбранный или последний пришедший; плашка словами по состоянию. */
-function Viewport({ slot }: { slot: Slot | undefined }) {
-  if (!slot) return <div className="viewport" data-testid="viewport" data-state="empty" />;
-  return <ViewportFrame key={slot.k} slot={slot} />;
-}
-
-function ViewportFrame({ slot }: { slot: Slot }) {
-  const { canvas, browser } = useFrameCanvas(slot);
-  const p = plate(slot, browser);
-  return (
-    <div className="viewport" data-testid="viewport" data-state={slot.state} data-k={slot.k}>
-      <canvas ref={canvas} width={MOSAIC_W} height={MOSAIC_H} />
-      <span className="no">F{slot.k}</span>
-      <span className="chip" data-testid="viewport-chip" data-group={slot.group}>{p.chip}</span>
-      {p.title && (
-        <div className="plate" data-testid="viewport-plate">
-          <strong>{p.title}</strong>
-          <span>{p.sub}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function Timeline() {
-  const { view, totalFrames, selectedK } = useJobSession();
+  const { view, totalFrames, selectedK, select } = useJobSession();
   useFrameVerification();
   useCheckVersion(); // прогресс и состояния зависят от браузерных вердиктов
   const [follow, setFollow] = useState(true);
@@ -141,47 +121,50 @@ export function Timeline() {
   const { done, failed, total: seen } = progress(view.frames, (h) => checkStore.get(h));
   const total = totalFrames ?? seen;
   const all = slots(view.frames, total, (h) => checkStore.get(h));
+  useLightFeed(all);
+  const playhead = usePlayhead();
   const counts = groupCounts(all);
   const group = filter.group && counts[filter.group] ? filter.group : null; // опустевший фильтр не прячет все кадры
-  const shownK = follow || selectedK === null ? latestK(all) : selectedK;
+  // плейхед (курсор на штрихкоде) главнее выбора и «Follow latest»
+  const shownK = playhead ?? (follow || selectedK === null ? latestK(all) : selectedK);
   const shown = all.find((s) => s.k === shownK);
-  const hasFrames = all.some((s) => s.attempt);
+  const label = `${done} of ${total} frames verified${failed > 0 ? `, ${failed} rejected` : ''}`;
   return (
-    <section className="panel timeline" data-testid="timeline" data-status={view.status ?? ''}>
-      {hasFrames && (
-        <>
-          <div className="viewport-head">
-            <button type="button" aria-pressed={follow} data-testid="follow-latest" onClick={() => setFollow(!follow)}>Follow latest</button>
-          </div>
-          <Viewport slot={shown} />
-        </>
-      )}
-      <div className="frames-head">
-        <h2>Frames</h2>
-        <div className="chips" role="group" aria-label="Filter frames by state">
-          <button type="button" aria-pressed={group === null} onClick={() => setFilter({ ...filter, group: null })}>All <span className="num">{all.length}</span></button>
-          {GROUPS.filter((g) => counts[g] > 0).map((g) => (
-            <button key={g} type="button" data-testid={`filter-${g}`} aria-pressed={group === g} onClick={() => setFilter({ ...filter, group: g })}>
-              {GROUP_LABEL[g]} <span className="num">{counts[g]}</span>
-            </button>
-          ))}
-        </div>
-        <label className="worker-filter">
-          Worker{' '}
-          <select data-testid="filter-worker" value={filter.worker ?? ''} onChange={(e) => setFilter({ ...filter, worker: (e.target.value || null) as WorkerId | null })}>
-            <option value="">All</option>
-            {WORKER_IDS.map((w) => <option key={w} value={w}>{workerLabel(w)}</option>)}
-          </select>
-        </label>
+    <section className="timeline" data-testid="timeline" data-status={view.status ?? ''}>
+      <div className="stage panel" data-surface>
+        <h2 className="sr-only">Viewport</h2>
+        <Viewport slot={shown}>
+          <Barcode all={all} shownK={shownK} label={label} onPick={(k) => (setFollow(false), select(k))} />
+          {/* счётчик — главный элемент Studio; счёт кадров больше нигде не показан */}
+          <p className="counter" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
+            <span className="count main num">{done} / {total}</span>
+            <span>frames verified{failed > 0 && <span className="num">, {failed} rejected</span>}</span>
+          </p>
+        </Viewport>
       </div>
-      <p className="progress">
-        <span className="num" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
-          {done} of {total} frames verified{failed > 0 && `, ${failed} could not be verified`}
-        </span>
-        {selectedK === null && hasFrames && <span>Select a frame to see its payment and checks</span>}
-      </p>
-      <div className="grid">
-        {applyFilter(all, { ...filter, group }).map((s) => <Cell key={s.k} slot={s} setFollow={setFollow} />)}
+      <div className="frames panel" data-surface>
+        <div className="frames-head">
+          <h2>Frames</h2>
+          <div className="chips segmented" role="group" aria-label="Filter frames by state">
+            <button type="button" aria-pressed={group === null} onClick={() => setFilter({ ...filter, group: null })}>All</button>
+            {GROUPS.filter((g) => counts[g] > 0).map((g) => (
+              <button key={g} type="button" data-testid={`filter-${g}`} aria-pressed={group === g} onClick={() => setFilter({ ...filter, group: g })}>
+                {GROUP_LABEL[g]}
+              </button>
+            ))}
+          </div>
+          <label className="worker-filter">
+            Worker{' '}
+            <select data-testid="filter-worker" value={filter.worker ?? ''} onChange={(e) => setFilter({ ...filter, worker: (e.target.value || null) as WorkerId | null })}>
+              <option value="">All</option>
+              {WORKER_IDS.map((w) => <option key={w} value={w}>{workerLabel(w)}</option>)}
+            </select>
+          </label>
+          <button type="button" className="follow" aria-pressed={follow} data-testid="follow-latest" onClick={() => setFollow(!follow)}>Follow latest</button>
+        </div>
+        <div className="grid">
+          {applyFilter(all, { ...filter, group }).map((s) => <Cell key={s.k} slot={s} setFollow={setFollow} />)}
+        </div>
       </div>
     </section>
   );

@@ -9,11 +9,13 @@ const errorsOf = (page: Page) => {
   return errors;
 };
 
-test('/: переход в Studio; вкладки шапки и Guide без перезагрузки страницы', async ({ page }) => {
+test('/: лендинг, из него — Studio; вкладки шапки и Guide без перезагрузки страницы', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи');
   await fakeCoordinator(page);
   const errors = errorsOf(page);
   await page.goto('/');
+  await expect(page.getByTestId('page-landing')).toBeVisible();
+  await page.getByTestId('landing-open-studio').click();
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByTestId('page-studio')).toBeVisible();
 

@@ -36,6 +36,8 @@ for (const { mode, reason } of ATTACKS) {
       // рядом два непустых увеличенных тайла: эталонный и вырезанный из расшифрованного кадра
       await page.locator('[data-testid^="frame-"]', { has: page.getByTestId('attempt-fail') }).first().click();
       await page.getByTestId('inspector-attempt-0').click();
+      const checks = page.getByTestId('inspector-checks'); // проверки свёрнуты в строку итога
+      if ((await checks.getAttribute('open')) === null) await checks.locator('> summary').click();
       await expect(page.getByTestId('inspector-tiles')).toBeVisible();
       expect(await painted(page, 'tile-ref')).toBe(true);
       expect(await painted(page, 'tile-crop')).toBe(true);

@@ -15,8 +15,12 @@ test('pageTitle: страницы — «имя · FrameMesh»', () => {
   expect(title('/no/such/page')).toBe('Page not found · FrameMesh');
 });
 
-test('pageTitle: рендер и запись — заголовок их страницы', () => {
-  expect(title('/studio/abcdefgh-1234-5678')).toBe('Render abcdefgh…5678 · FrameMesh');
-  expect(title('/recording/pudge-1')).toBe('Recorded run pudge-1 · FrameMesh');
-  expect(title('/recording')).toBe('Recorded run · FrameMesh');
+test('pageTitle: рендер — имя сцены из истории браузера, без записи — «Render»; запись — «Recording»', () => {
+  const id = 'abcdefgh-1234-5678';
+  const history = { getItem: () => JSON.stringify([{ job_id: id, scene: 'neon-fiber-crystal', created_at: '2026-12-18T21:00:00Z' }]) };
+  expect(pageTitle(matchRoute(`/studio/${id}`), history)).toBe('Neon Fiber Crystal · FrameMesh');
+  expect(pageTitle(matchRoute('/studio/other-job'), history)).toBe('Render · FrameMesh');
+  expect(pageTitle(matchRoute(`/studio/${id}`), undefined)).toBe('Render · FrameMesh');
+  expect(title('/recording/pudge-1')).toBe('Recording · FrameMesh');
+  expect(title('/recording')).toBe('Recording · FrameMesh');
 });

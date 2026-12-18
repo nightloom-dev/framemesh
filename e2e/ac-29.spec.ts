@@ -8,6 +8,7 @@ const SIZES = [
   [375, 812],
 ] as const;
 const PAGES = [
+  ['/', 'page-landing'],
   ['/studio', 'page-studio'],
   ['/renders', 'page-renders'],
   ['/network', 'page-network'],

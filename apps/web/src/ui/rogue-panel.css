@@ -1,10 +1,19 @@
-.rogue-panel { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* Chaos test под матрицей Workers: без заливок и бейджей; ошибка — красной строкой */
+.rogue-panel { margin-top: 24px; }
 .rogue-panel header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.rogue-panel h3 { margin: 0; font-size: 14px; }
-.rogue-panel .badge { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--fill); font-size: 11px; font-weight: 500; color: var(--muted); }
-.rogue-panel fieldset { min-width: 0; margin: 12px 0; padding: 0; border: 0; }
-.rogue-panel legend { padding: 0; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
-.rogue-panel label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
-.rogue-panel input[type='radio'] { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
-.rogue-panel label small { display: block; font-size: 12px; }
-.rogue-error { margin: 8px 0 0; color: var(--danger); }
+.rogue-panel h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.rogue-panel fieldset { min-width: 0; margin: 8px 0 16px; padding: 0; border: 0; }
+.rogue-panel legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); font-size: 13px; }
+.rogue-panel label { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.rogue-panel label small { display: block; font-size: 13px; }
+/* радио утоплено, выбранное — точка цвета текста в нише */
+.rogue-panel input[type='radio'] {
+  appearance: none; flex: none; width: 16px; height: 16px; margin: 2px 0 0; border-radius: 50%; background: var(--niche);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05);
+  transition: background var(--t-press) var(--ease), box-shadow var(--t-press) var(--ease); cursor: pointer;
+}
+.rogue-panel input[type='radio']:checked { background: var(--ink); box-shadow: inset 0 0 0 4px var(--niche); }
+.rogue-panel fieldset:disabled label { cursor: not-allowed; color: var(--ink-2); }
+.rogue-panel button { min-height: 40px; padding: 0 16px; }
+.rogue-panel [data-testid='rogue-note'] { margin: 12px 0 0; font-size: 13px; }
+.rogue-error { margin: 8px 0 0; color: var(--error); font-size: 13px; }

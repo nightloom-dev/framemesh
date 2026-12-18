@@ -1,8 +1,8 @@
 import { postJson } from '../api.ts';
 import type { JobStatus, Shannons } from '@framemesh/protocol';
-import { formatCkb, formatDuration, formatUtcMinute, paymentTotals, shortHex } from '../format.ts';
+import { formatDuration, formatRelative, formatUtcMinute, paymentTotals } from '../format.ts';
+import { sceneTitle } from '../pages/renders.ts';
 import type { Attempt, JobView } from '../state/job.ts';
-import { framesSeen } from '../verify/logic.ts';
 
 export type JobAction = 'pause' | 'resume' | 'cancel';
 
@@ -28,28 +28,10 @@ export async function postJobAction(jobId: string, action: JobAction): Promise<v
 /** Скорости Replay в шапке (`?speed=`). */
 export const REPLAY_SPEEDS = [1, 5, 20] as const;
 
-/** Заголовок страницы джоба: «Render <короткий id>» или «Recorded run <run>». */
-export function jobTitle(mode: 'live' | 'replay', jobId: string | null, run: string | null): string {
-  if (mode === 'live') return jobId ? `Render ${shortHex(jobId, 8, 4)}` : 'Render';
-  return run ? `Recorded run ${run}` : 'Recorded run';
-}
-
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/**
- * Итоги джоба для строки под заголовком: кадры, воркеры, оплачено (цена + комиссия по оплаченным попыткам).
- * Чего ещё нет — кадров, воркеров, оплат или цены — того нет и в списке. Кадров всего — из джоба, без него по наибольшему k.
- */
-export function jobSummary(frames: Record<number, Attempt[]>, totalFrames: number | null, price: Shannons | null): string[] {
-  const attempts = Object.values(frames).flat();
-  const total = totalFrames ?? framesSeen(frames);
-  const workers = new Set(attempts.map((a) => a.worker)).size;
-  const paid = paymentTotals(attempts.filter((a) => a.preimage && a.payment_hash), price);
-  const parts: string[] = [];
-  if (total > 0) parts.push(count(total, 'frame'));
-  if (workers > 0) parts.push(count(workers, 'worker'));
-  if (paid.frames > 0 && paid.paid != null) parts.push(`${formatCkb(paid.paid)} CKB paid`);
-  return parts;
+/** Читаемое имя рендера: сцена из истории браузера («Neon Fiber Crystal», «Custom .blend»); записи нет — «Render»; запись — «Recording». Хеш — вторичным текстом рядом. */
+export function jobTitle(mode: 'live' | 'replay', scene: string | null | undefined): string {
+  if (mode === 'replay') return 'Recording';
+  return scene ? sceneTitle(scene) : 'Render';
 }
 
 /** Строка рендера: оплачено (цена + комиссия по оплаченным попыткам; оплат или цены нет — null) и потеряно на попытках, отсечённых Circuit Breaker. */
@@ -60,13 +42,13 @@ export function jobMoney(frames: Record<number, Attempt[]>, price: Shannons | nu
 }
 
 /**
- * Когда джоб запущен и сколько шёл: «started 2026-12-15 05:24Z» и, у завершённого, «took 2 min 53 s»
+ * Когда джоб запущен и сколько шёл: Started «4 min ago» (точное время — в `title`) и, у завершённого, Took «2 min 53 s»
  * (от первого `running` до последней смены статуса, паузы входят). Запуска в событиях нет — пусто.
  */
-export function jobTiming(view: Pick<JobView, 'status' | 'started_ts' | 'status_ts'>): string[] {
+export function jobTiming(view: Pick<JobView, 'status' | 'started_ts' | 'status_ts'>, now = Date.now()): { label: string; value: string; title?: string }[] {
   if (view.started_ts === null) return [];
-  const parts = [`started ${formatUtcMinute(new Date(view.started_ts).toISOString())}`];
-  if (isFinished(view.status) && view.status_ts !== null && view.status_ts >= view.started_ts) parts.push(`took ${formatDuration(view.status_ts - view.started_ts)}`);
+  const parts: { label: string; value: string; title?: string }[] = [{ label: 'Started', value: formatRelative(view.started_ts, now), title: formatUtcMinute(new Date(view.started_ts).toISOString()) }];
+  if (isFinished(view.status) && view.status_ts !== null && view.status_ts >= view.started_ts) parts.push({ label: 'Took', value: formatDuration(view.status_ts - view.started_ts) });
   return parts;
 }
 

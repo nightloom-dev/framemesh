@@ -12,7 +12,7 @@ export function CopyButton({ value, label, testid }: { value: string; label: str
   if (typeof navigator === 'undefined' || !navigator.clipboard) return null;
   return (
     <>
-      <button type="button" className="icon-button" data-testid={testid} aria-label={label} title={copied ? 'Copied' : label} onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>
+      <button type="button" className="quiet icon-button" data-testid={testid} aria-label={label} title={copied ? 'Copied' : label} onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>
         {copied ? <CheckIcon /> : <CopyIcon />}
       </button>
       {/* область объявлений: экранный диктор сообщает «Copied», смена значка ему не видна */}

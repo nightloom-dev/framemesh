@@ -17,7 +17,15 @@ function useStudioHref(route: Route): string {
   return here ?? sessionStorage.getItem(LAST_STUDIO) ?? '/studio';
 }
 
-/** Шапка и тело всех страниц: бренд, вкладки, чип Channel, значок сети или записи, Guide со счётчиком шагов. Логина нет: сторона художника симулирована (SPEC §11). */
+/** Знак (SPEC §13): три столбика — пустой, наполовину, залитый; чёрно-белый. */
+const Logo = () => (
+  <svg width="18" height="16" viewBox="0 0 18 16" fill="currentColor" aria-hidden="true">
+    <path d="M.5.5h3v15h-3zM7.5.5h3v15h-3z" fill="none" stroke="currentColor" />
+    <path d="M7 8h4v8H7zM14 0h4v16h-4z" />
+  </svg>
+);
+
+/** Шапка и тело всех страниц: знак, вкладки текстом, чип Channel (в шапке только он из сумм), режим сети или записи, Guide со счётчиком шагов. */
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   const replay = route.name === 'replay';
   const { network, down } = useNetwork();
@@ -34,7 +42,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   return (
     <div className="shell" data-fit={isStudio(route) ? 'true' : undefined}>
       <header className="header shell-top" data-testid="site-header">
-        <a className="brand" href="/studio">FrameMesh</a>
+        <a className="brand" href="/studio"><Logo />FrameMesh</a>
         <nav className="shell-nav" aria-label="Sections" data-testid="app-nav">
           {tabs.map((t) => (
             <a key={t.testid} href={t.href} data-testid={t.testid} aria-current={t.on ? 'page' : undefined}>{t.label}</a>
@@ -42,11 +50,11 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
         </nav>
         <div className="shell-right">
           {!replay && <ChannelChip />}
-          <span className={replay ? 'badge replay' : muted ? 'badge muted' : 'badge live'} data-testid="mode-badge" data-simulated={simulated ? 'true' : undefined}>
+          <span className="shell-mode" data-testid="mode-badge" data-muted={muted ? 'true' : undefined} data-simulated={simulated ? 'true' : undefined}>
             <span data-testid="network-badge">{text}</span>
           </span>
-          {replay && <a className="button small" href="/studio" data-testid="exit-recording">Exit recording</a>}
-          <a className="button" href="/guide" data-testid="nav-guide" aria-current={route.name === 'guide' ? 'page' : undefined}>
+          {replay && <a className="button raised" href="/studio" data-testid="exit-recording">Exit recording</a>}
+          <a className="button raised" href="/guide" data-testid="nav-guide" aria-current={route.name === 'guide' ? 'page' : undefined}>
             Guide <span className="num muted">{done} / {STEP_COUNT}</span>
           </a>
         </div>

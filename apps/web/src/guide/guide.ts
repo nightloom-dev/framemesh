@@ -9,11 +9,11 @@ export const STEPS_KEY = 'framemesh.guide.steps';
 
 /** 2-minute judge test (SPEC §9.2): отметки ставит судья руками (R-13). */
 export const JUDGE_STEPS: { title: string; text: string; href: string; link: string }[] = [
-  { title: 'Render and watch frames unlock', text: 'Pick a scene and press Render over Fiber. Each frame arrives as AES-256-GCM ciphertext and opens when its payment settles and returns the key.', href: '/studio', link: 'Go to Studio' },
-  { title: 'Inspect one frame', text: 'Click any frame in the grid. The Inspector shows its checks and the hash of the payment: SHA-256(preimage) = payment_hash.', href: '/studio', link: 'Go to the grid' },
-  { title: 'Break it on purpose', text: 'In the Workers tab, open Chaos test and choose what W2 does next: a garbage frame, a low-sample upscale or a wrong AES key. The circuit breaker trips and W2 is cut off.', href: '/studio', link: 'Go to Chaos test' },
-  { title: 'Pause and compare', text: 'Pause on any frame. What you have not spent stays in the Artist channel; nothing is held as prepaid credit.', href: '/studio', link: 'Go to Pause' },
-  { title: 'Finish and anchor on CKB L1', text: 'When all frames verify, anchor the render receipt. A fresh transaction appears in Pudge Explorer and the render shows its receipt in Renders.', href: '/studio', link: 'Go to Anchor' },
+  { title: 'Render and watch frames unlock', text: 'Pick a scene and press Render over Fiber. Each frame arrives encrypted and opens when its payment settles and returns the key.', href: '/studio', link: 'Go to Studio' },
+  { title: 'Inspect one frame', text: 'Click any frame in the grid. The Inspector shows its checks and the receipt of its payment.', href: '/studio', link: 'Go to the grid' },
+  { title: 'Break it on purpose', text: 'In the Workers tab, open Chaos test and choose what W2 does next: a garbage frame, a low-sample upscale or a wrong key. The circuit breaker trips and W2 is cut off.', href: '/studio', link: 'Go to Chaos test' },
+  { title: 'Pause and compare', text: 'Pause on any frame. What you have not spent stays in your channel; nothing is held as prepaid credit.', href: '/studio', link: 'Go to Pause' },
+  { title: 'Finish and write the receipt to CKB L1', text: 'When every frame passes its check, write the render receipt to CKB L1. A fresh transaction appears in Pudge Explorer and Renders shows the receipt.', href: '/studio', link: 'Go to the receipt' },
 ];
 export const STEP_COUNT = JUDGE_STEPS.length;
 

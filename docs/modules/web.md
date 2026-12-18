@@ -40,7 +40,7 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
 | Component | data-testid | Note |
 | --- | --- | --- |
 | TopologyBar | topology-bar | `/network` |
-| Timeline | timeline | large frame (`viewport`, `follow-latest`), state chips `filter-<group>` + `filter-worker`, grid `frame-<k>` (not yet assigned: `slot-<k>`) |
+| Timeline | timeline | large frame (`viewport`, `follow-latest`, `barcode`, `palette`), state chips `filter-<group>` + `filter-worker`, grid `frame-<k>` (not yet assigned: `slot-<k>`) |
 | PaymentLog | payment-log | |
 | Inspector | inspector | |
 | Workers | workers | W1…W3 rows; in Live holds RoguePanel |

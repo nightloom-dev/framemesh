@@ -1,5 +1,6 @@
 import { hexToBytes, sha256, type Hex, type RgbaImage, type VerifyResult } from '@framemesh/protocol';
 import type { Attempt } from '../state/job.ts';
+import { FAIL_TEXT } from './rogue.ts';
 
 /** Какую попытку показать: выбранную, если она есть, иначе актуальную (последнюю). */
 export function shownAttempt(list: Attempt[], picked: number | null): number {
@@ -46,12 +47,12 @@ export interface Check {
   note?: string;
 }
 
-/** Порядок проверок в verifyFrame: SHA-256 → AES-GCM → SSIM → секретный тайл; в списке — порядок показа. */
-const STAGES: { id: CheckId; name: string }[] = [
-  { id: 'sha', name: 'SHA-256(preimage) = payment_hash' },
-  { id: 'gcm', name: 'Decryption AES-256-GCM' },
-  { id: 'ssim', name: 'Whole frame (SSIM)' },
-  { id: 'tile', name: 'Secret tile' },
+/** Порядок проверок в verifyFrame: SHA-256 → AES-GCM → SSIM → секретный тайл; в списке — порядок показа. code — вердикт провала. */
+const STAGES: { id: CheckId; name: string; code: keyof typeof FAIL_TEXT }[] = [
+  { id: 'sha', name: 'SHA-256(preimage) = payment hash', code: 'HASH_MISMATCH' },
+  { id: 'gcm', name: 'Decryption, AES-256-GCM', code: 'GCM_AUTH_FAIL' },
+  { id: 'ssim', name: 'Whole frame, SSIM', code: 'SSIM_FAIL' },
+  { id: 'tile', name: 'Secret tile', code: 'TILE_FAIL' },
 ];
 const FAIL_STAGE: Record<string, number> = { HASH_MISMATCH: 0, GCM_AUTH_FAIL: 1, SSIM_FAIL: 2, TILE_FAIL: 3, PASS: 4 };
 
@@ -72,8 +73,17 @@ export function frameChecks(verdict: string | undefined, shaOk: boolean | null, 
   return [out[1]!, out[0]!, out[2]!, out[3]!];
 }
 
-/** «3 / 4 passed» (пропущенные в зачёт не идут, но и не краснят). */
-export const checksSummary = (c: Check[]): string => `${c.filter((x) => x.state === 'pass').length} / ${c.length} passed`;
+/**
+ * Строка итога проверок, без терминов протокола: «All checks passed», «1 of 4 passed», «Checking…», «Not paid yet».
+ * reason — отказ словами («wrong key»): его показывает шапка Inspector рядом с номером кадра.
+ */
+export function checksSummary(c: Check[], paid: boolean): { state: Check['state']; text: string; reason?: string } {
+  const fail = c.find((x) => x.state === 'fail');
+  const passed = c.filter((x) => x.state === 'pass').length;
+  if (fail) return { state: 'fail', text: `${passed} of ${c.length} passed`, reason: FAIL_TEXT[STAGES.find((s) => s.id === fail.id)!.code] };
+  if (passed === c.length) return { state: 'pass', text: 'All checks passed' };
+  return { state: 'skip', text: paid ? 'Checking…' : 'Not paid yet' };
+}
 
 /** Заметка про пересчёт кадра: на какую попытку перейти. null — попытка единственная. */
 export function attemptNote(list: Attempt[], i: number): { text: string; target: number; button: string } | null {

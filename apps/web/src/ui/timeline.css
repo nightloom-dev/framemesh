@@ -1,48 +1,89 @@
-.timeline .progress { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0 0 10px; color: var(--muted); }
-.timeline .progress > * + *::before { content: '·'; margin-right: 8px; }
-.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; align-items: start; }
-/* проверенный кадр — норма и рамкой не выделяется: его отличает сам кадр вместо мозаики */
-.timeline .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; font-weight: 400; line-height: 16px; cursor: pointer; text-align: left; }
-.timeline .frame canvas { grid-area: 1 / 1; align-self: start; display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; }
-.timeline .frame .label { grid-area: 2 / 1; display: flex; justify-content: space-between; gap: 4px; padding: 4px 8px; font-size: 12px; }
-.timeline .frame .label span:last-child { color: var(--muted); }
-.timeline .frame[data-state='failed'] { border-color: var(--danger-solid); }
-.timeline .frame[data-selected='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
-/*
- * Пометки: полосы поверх нижнего края кадра — в той же ячейке сетки, что и кадр, поэтому ряд клеток остаётся
- * одной высоты. Текст переносится и читается целиком; клетка растёт, только если пометки выше самого кадра.
- */
-.timeline .frame .notes { grid-area: 1 / 1; align-self: end; display: flex; flex-direction: column; }
-.timeline .frame .notes > * { flex: none; padding: 2px 8px; font-size: 11px; line-height: 14px; overflow-wrap: anywhere; }
-.timeline .frame .verdict-mismatch { font-weight: 600; background: var(--warn-solid); color: var(--bg); }
-.timeline .frame .fail { background: var(--danger-bg); color: var(--danger); }
+/* Центр Studio: панель вьюпорта (ниша, палитра, штрихкод, счётчик) и панель кадров; между панелями — шов. */
+.timeline { display: flex; flex-direction: column; gap: var(--seam); min-width: 0; }
+.timeline .stage { display: flex; justify-content: center; padding: 24px; }
+.timeline .frames { padding: 24px; }
+/* вьюпорт не выше 55% окна; палитра и штрихкод — в ширину кадра */
+.timeline .stage-col { display: flex; flex-direction: column; gap: 8px; width: min(100%, calc(55vh * var(--ar))); min-width: 0; }
 
-/* крупный кадр */
-.timeline .viewport-head { display: flex; justify-content: flex-end; margin: 0 0 8px; }
-.timeline .viewport-head button[aria-pressed='true'] { background: var(--fill-strong); border-color: var(--border-hover); }
-.timeline .viewport { position: relative; overflow: hidden; margin: 0 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); aspect-ratio: 16 / 9; max-height: 60vh; }
-.timeline .viewport canvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-.timeline .viewport .no, .timeline .viewport .chip { position: absolute; top: 8px; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 18px; font-weight: 600; background: var(--bg); color: var(--text); }
-.timeline .viewport .no { left: 8px; }
-.timeline .viewport .chip { right: 8px; }
-.timeline .viewport .chip[data-group='failed'] { color: var(--danger); }
-.timeline .viewport .chip[data-group='verified'] { color: var(--ok-solid); }
-.timeline .viewport .plate { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; padding: 8px 12px; border-radius: 6px; background: var(--bg); }
-.timeline .viewport[data-state='failed'] .plate strong { color: var(--danger); }
-.timeline .viewport .plate span { color: var(--muted); }
-/* фильтры */
-.timeline .frames-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; }
+/* ниша, кадр во всю её ширину; прежний кадр лежит снизу, новый проявляется поверх */
+.timeline .viewport { position: relative; aspect-ratio: var(--ar); overflow: hidden; }
+.timeline .viewport canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* приводные метки по углам — цветом акцента */
+.timeline .viewport .reg { position: absolute; z-index: 3; width: 12px; height: 12px; border: 0 solid var(--accent); }
+.timeline .viewport .reg[data-corner='tl'] { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
+.timeline .viewport .reg[data-corner='tr'] { top: 8px; right: 8px; border-width: 1px 1px 0 0; }
+.timeline .viewport .reg[data-corner='bl'] { bottom: 8px; left: 8px; border-width: 0 0 1px 1px; }
+.timeline .viewport .reg[data-corner='br'] { bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }
+.timeline .viewport .no { position: absolute; z-index: 3; left: 24px; bottom: 16px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: var(--radius); font-size: var(--fs-caption); line-height: var(--lh-caption); background: var(--floor); color: var(--ink-2); }
+.timeline .viewport .no svg { width: 12px; height: 12px; color: var(--error); }
+.timeline .viewport .grain-fill { position: absolute; inset: 0; background: var(--grain) 0 0 / 128px 128px; opacity: 0.25; animation: grain-shift 0.6s steps(1) infinite; }
+.timeline .viewport-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: var(--ink-2); }
+
+/* линия палитры: пять образцов, 4px, без зазоров — не прогресс-бар */
+.timeline .palette { display: flex; height: 4px; }
+.timeline .palette i { flex: 1 1 0; transition: background-color var(--t-panel) var(--ease); }
+.timeline .palette[data-empty] { visibility: hidden; }
+
+/* штрихкод: столбик на кадр; легче сетки кадров — низкий, без ниши */
+.timeline .barcode { display: flex; gap: 2px; height: 64px; cursor: crosshair; touch-action: pan-y; }
+/* столбик — полоска своего кадра (canvas), растянута по высоте столбика; до проверки — дно ниши */
+.timeline .barcode i { position: relative; flex: 1 1 0; min-width: 2px; overflow: hidden; border-radius: 2px; background: var(--niche); }
+.timeline .barcode i canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease); }
+.timeline .barcode i canvas[data-drawn] { opacity: 1; }
+.timeline .barcode[data-dense] { gap: 1px; }
+.timeline .barcode[data-dense] i { flex: 0 1 2px; }
+.timeline .barcode i[data-state='failed'] { background: repeating-linear-gradient(135deg, var(--error) 0 1px, transparent 1px 4px), var(--niche); }
+.timeline .barcode i[data-on] { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+/* счётчик — главный элемент: крупно, тонко */
+.timeline .counter { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 8px 0 0; color: var(--ink-2); }
+
+/* фильтры: без подписей капсом и подсказок */
+.timeline .frames-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .timeline .frames-head h2 { margin: 0; }
-.timeline .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.timeline .chips button[aria-pressed='true'] { background: var(--fill-strong); border-color: var(--border-hover); }
-.timeline .worker-filter { margin-left: auto; color: var(--muted); }
-.timeline .worker-filter select { padding: 4px 8px; color: var(--text); background: var(--panel); border: 1px solid var(--border-control); border-radius: 6px; font: inherit; }
-/* ячейки: значок состояния в углу миниатюры, ещё не назначенный кадр — пустая рамка */
-.timeline .frame .mark { position: absolute; top: 4px; right: 4px; display: inline-flex; padding: 1px; border-radius: 4px; background: var(--bg); color: var(--muted); }
-.timeline .frame .mark svg { width: 12px; height: 12px; }
-.timeline .frame[data-state='verified'] .mark { color: var(--ok-solid); }
-.timeline .frame[data-state='failed'] .mark { color: var(--danger); }
-.timeline .frame .mark .dot { width: 8px; height: 8px; margin: 2px; border-radius: 50%; background: currentColor; }
-.timeline .frame[data-state='queued'] { border-style: dashed; color: var(--muted); }
-.timeline .frame[data-state='queued'] canvas { background: var(--panel); }
-.timeline .frame .retried { background: var(--fill-strong); color: var(--text); }
+.timeline .chips { flex-wrap: wrap; }
+.timeline .worker-filter { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.timeline .follow { margin-left: auto; }
+
+/*
+ * Клетка кадра — ниша. Состояние формой: queued — пустая ниша; rendering — зерно шевелится; paying — зерно
+ * замерло; verified — кадр в цвете (миниатюра сменяет зерно за 150 мс); rejected — штриховка и ✕ цвета --error.
+ */
+.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 8px; align-items: start; }
+.timeline .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; padding: 0; background: none; box-shadow: none; color: inherit; font-weight: 400; text-align: left; border-radius: 0; transform: none; }
+.timeline .frame .shot { position: relative; grid-area: 1 / 1; display: block; aspect-ratio: 16 / 9; overflow: hidden; }
+.timeline .frame canvas { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.timeline .frame .shot::before { content: ''; position: absolute; inset: 0; background: var(--grain) 0 0 / 128px 128px; opacity: 0.25; animation: grain-shift 0.6s steps(1) infinite; }
+.timeline .frame:is([data-state='encrypted'], [data-state='paid']) .shot::before { animation-play-state: paused; }
+.timeline .frame[data-state='queued'] .shot::before { display: none; }
+.timeline .frame[data-state='verified'] .shot::before { display: none; }
+.timeline .frame[data-state='verified'] canvas[data-drawn] { opacity: 1; animation: thumb-in 150ms var(--ease) both; }
+.timeline .frame[data-state='failed'] .shot::before { background: repeating-linear-gradient(135deg, var(--error) 0 1px, transparent 1px 6px); opacity: 0.6; animation: none; }
+.timeline .frame[data-selected='true'] .shot { outline: 2px solid var(--accent); outline-offset: 2px; }
+.timeline .frame .label { grid-area: 2 / 1; display: flex; justify-content: space-between; gap: 4px; padding: 8px 2px 0; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.timeline .frame .label span:last-child, .timeline .frame[data-state='queued'] { color: var(--ink-2); }
+.timeline .frame .mark { position: absolute; z-index: 3; top: 4px; right: 4px; display: inline-flex; color: var(--error); }
+.timeline .frame .mark svg { width: 14px; height: 14px; }
+/* пометки — поверх нижнего края кадра, в той же ячейке сетки: ряд клеток остаётся одной высоты */
+.timeline .frame .notes { grid-area: 1 / 1; z-index: 3; align-self: end; display: flex; flex-direction: column; }
+.timeline .frame .notes > * { flex: none; padding: 2px 6px; font-size: var(--fs-caption); line-height: var(--lh-caption); overflow-wrap: anywhere; background: var(--floor); }
+.timeline .frame .verdict-mismatch { font-weight: 500; background: var(--ink); color: var(--accent-ink); }
+.timeline .frame .fail { color: var(--error); }
+.timeline .frame .retried { color: var(--ink-2); }
+
+@keyframes grain-shift {
+  0% { background-position: 0 0; }
+  25% { background-position: -37px 19px; }
+  50% { background-position: 23px -41px; }
+  75% { background-position: -11px -29px; }
+}
+@keyframes thumb-in {
+  from { opacity: 0; }
+}
+
+@media (min-width: 900px) {
+  .timeline .stage, .timeline .frames { padding: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .timeline .frame .shot::before, .timeline .viewport .grain-fill, .timeline .frame[data-state='verified'] canvas[data-drawn] { animation: none; }
+}

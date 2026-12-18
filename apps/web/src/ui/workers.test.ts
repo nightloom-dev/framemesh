@@ -24,7 +24,7 @@ describe('workerRows', () => {
   it('cut: после CB воркер отрезан с причиной словами, даже если попытка открыта', () => {
     const cb = { type: 'circuit_breaker', k: 1, worker: 'w2', reason: 'SSIM_FAIL', loss: 1, ts: 1 } as CircuitBreakerEvent;
     const rows = workerRows(view({ 1: [at('w2', { cb: { reason: 'SSIM_FAIL', loss: 1 } })] }, [cb]));
-    expect(rows[1]).toMatchObject({ state: 'cut', text: 'cut off: Corrupted / Garbage Frame' });
+    expect(rows[1]).toMatchObject({ state: 'cut', text: 'cut off: garbage frame' });
   });
   it('завершённый джоб: никто не works', () => {
     expect(workerRows(view({ 0: [at('w1')] }, [], 'done' as never))[0]!.state).toBe('idle');

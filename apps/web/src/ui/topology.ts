@@ -3,9 +3,6 @@ import { workerLabel } from '../format.ts';
 import { channelBalance } from './channel.ts';
 import { maxFeePpm } from './estimate.ts';
 
-/** Роли нод в порядке показа (полоса баланса и Topology). */
-export const ROLES: NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
-
 /** Симулирована ли нода на нашем VPS (SPEC §11: Artist и воркеры). */
 export const ROLE_INFO: Record<NodeRole, { simulated: boolean }> = {
   artist: { simulated: true },

@@ -1,11 +1,16 @@
-/* Полоса результата под сеткой кадров; общие переменные темы — в ../styles.css */
-.job-output video { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-.job-output .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.job-output .strip svg { margin: 0 4px -3px 0; }
-.job-output .anchor-tx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.job-output .anchor-tx a svg { margin: 0 0 -3px 4px; color: var(--muted); }
-.job-output .output-meta { margin: 8px 0 0; font-size: 13px; }
-.job-output .receipt { margin: 12px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
-.job-output .hint { color: var(--muted); }
-.job-output p.hint { margin: 0 0 12px; }
-.job-output .error { margin: 12px 0 0; color: var(--danger); }
+/* Полоса результата под сеткой кадров — панель */
+.job-output { padding: 24px; }
+.job-output video { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; margin: 0 0 16px; border-radius: var(--radius); background: var(--niche); }
+.job-output .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.job-output .anchor-tx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.job-output .anchor-tx a { display: inline-flex; align-items: center; gap: 4px; }
+.job-output .anchor-tx a svg { color: var(--ink-2); }
+.job-output .receipt { margin: 16px 0 0; padding: 16px; overflow-wrap: anywhere; }
+.job-output .hint { color: var(--ink-2); }
+.job-output p.hint { margin: 0 0 16px; }
+.job-output p.output-meta { margin: 16px 0 0; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.job-output p.output-meta:empty { display: none; }
+.job-output .error { margin: 16px 0 0; color: var(--error); }
+@media (min-width: 900px) {
+  .job-output { padding: 24px 32px; }
+}

@@ -1,30 +1,34 @@
-.page-renders { max-width: 1200px; }
-.page-renders .intro { margin: 0 0 8px; font-size: 13px; }
-.page-renders .page-head { flex-wrap: wrap; gap: 8px 16px; }
-.renders-lost, .renders-table .lost span:first-child, .renders-err { color: var(--danger); }
-.renders-err { display: block; font-size: 12px; }
-.renders-nomatch { margin: 16px 0; color: var(--muted); }
-/* Render: превью (или заглушка), короткий id и сцена — одна ссылка на всю ячейку */
-.renders-table .render a { display: inline-flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; }
-.renders-table .render img, .renders-table .render .thumb { flex: none; width: 48px; height: 27px; border-radius: 3px; background: var(--fill); object-fit: cover; }
-.renders-table .render .what { display: flex; flex-direction: column; min-width: 0; }
-.renders-table .render .what > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
-.renders-table .render code { font-size: 12px; font-weight: 500; color: var(--text); }
-.renders-table .render a:hover code { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.renders-table .render .muted { font-size: 12px; }
+.page-renders { --page-w: none; }
+.page-renders .intro { margin: 0 0 8px; }
+.renders-lost, .renders-table .lost span:first-child, .renders-err { color: var(--error); }
+.renders-err { display: block; }
+.renders-nomatch { margin: 16px 0; color: var(--ink-2); }
+.renders-table td { vertical-align: middle; }
+/* Render: штрихкод (знак рендера), имя-ссылка, под ним сокращённый id с копированием */
+.renders-table .who { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.renders-table .what { display: flex; flex-direction: column; min-width: 0; }
+.renders-table .render a { color: var(--ink); font-weight: 500; text-decoration: none; }
+.renders-table .render a:hover { text-decoration: underline; }
+.renders-table .rid { display: inline-flex; align-items: center; gap: 4px; }
+.renders-table .rid .icon-button { width: 24px; min-height: 24px; }
+/* штрихкод: столбик на кадр; проверенный — нейтральный светлый, провал — штриховка, без вердикта — дно ниши */
+.renders-barcode { flex: none; display: flex; gap: 1px; width: 96px; height: 24px; padding: 4px; }
+.renders-barcode i { flex: 1 1 0; min-width: 1px; border-radius: 1px; }
+.renders-barcode i[data-state='verified'] { background: var(--ink-2); }
+.renders-barcode i[data-state='failed'] { background: repeating-linear-gradient(135deg, var(--error) 0 1px, transparent 1px 3px); }
 .renders-table .lost { white-space: nowrap; }
-.renders-table .lost span { display: block; font-size: 12px; }
+.renders-table .lost span { display: block; }
 .renders-table .action { width: 1%; white-space: nowrap; }
-.renders-table .icon-link { display: inline-flex; padding: 4px; color: var(--muted); }
-.renders-table .icon-link:hover { color: var(--text); }
+.renders-table .icon-link { display: inline-flex; padding: 4px; color: var(--ink-2); }
+.renders-table .icon-link:hover { color: var(--ink); }
 .renders-table .icon-link svg { margin: 0; }
-/* телефон: строка — карточка в две колонки (рендер | состояние), подписи полей — из data-label */
+/* телефон: строка в две колонки (рендер | состояние), подписи полей — из data-label, пустые ячейки скрыты */
 @media (max-width: 599px) {
   .renders-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .renders-table, .renders-table tbody { display: block; }
-  .renders-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-  .renders-table td, .renders-table td:first-child, .renders-table td:last-child { display: block; padding: 0; border: 0; text-align: left; }
+  .renders-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 12px 0; border-bottom: 2px solid var(--floor); }
+  .renders-table td, .renders-table td:first-child, .renders-table td:last-child { display: block; padding: 0; box-shadow: none; text-align: left; }
+  .renders-table td:empty { display: none; }
   .renders-table .render, .renders-table .action { grid-column: 1 / -1; width: auto; }
-  .renders-full td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
-  .renders-table .started { font-size: 12px; }
+  .renders-full td[data-label]::before { content: attr(data-label); display: block; font-size: var(--fs-caption); color: var(--ink-2); }
 }
