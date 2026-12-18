@@ -4,13 +4,13 @@ import { fixtures } from './fixtures.ts';
 import { isWorkerMessage } from './index.ts';
 
 describe('fixtures', () => {
-  it('переживают JSON.stringify/parse без потерь', () => {
+  it('survive JSON.stringify/parse losslessly', () => {
     for (const [name, f] of Object.entries(fixtures)) {
       expect(JSON.parse(JSON.stringify(f)), name).toEqual(f);
     }
   });
 
-  it('согласованы: aad и hex нужной длины', () => {
+  it('are consistent: aad and hex of the right length', () => {
     const { frame_encrypted: e } = fixtures.events;
     expect(e.aad).toBe(`${fixtures.workerMessages.frame_ready.job_id}:${e.k}:${fixtures.workerMessages.hello.node_id}`);
     expect(e.payment_hash).toHaveLength(66);
@@ -20,7 +20,7 @@ describe('fixtures', () => {
     expect(e.payment_hash).toBe(`0x${sha}`);
   });
 
-  it('балансы сходятся с каналами', () => {
+  it('balances match the channels', () => {
     const { channels } = fixtures.networkInfo;
     const { artist, hub, workers } = fixtures.events.balances;
     const a = channels.find((c) => c.from === 'artist')!;
@@ -36,11 +36,11 @@ describe('fixtures', () => {
 describe('isWorkerMessage', () => {
   const { hello, frame_ready, frame_error } = fixtures.workerMessages;
 
-  it('true на фикстурах', () => {
+  it('true on fixtures', () => {
     for (const m of [hello, frame_ready, frame_error]) expect(isWorkerMessage(m)).toBe(true);
   });
 
-  it('frame_ready: render_ms/encrypt_ms необязательны, но при наличии — конечные числа >= 0', () => {
+  it('frame_ready: render_ms/encrypt_ms are optional, but when present must be finite numbers >= 0', () => {
     const bare: Record<string, unknown> = { ...frame_ready };
     delete bare.render_ms;
     delete bare.encrypt_ms;
@@ -52,7 +52,7 @@ describe('isWorkerMessage', () => {
     }
   });
 
-  it('false на испорченных', () => {
+  it('false on corrupted ones', () => {
     const hidden = { ...frame_ready };
     Object.defineProperty(hidden, 'k', { value: -1, enumerable: false });
     const bad: unknown[] = [

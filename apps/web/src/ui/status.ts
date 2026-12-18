@@ -1,15 +1,15 @@
-/** `.status[data-tone]`: цвета у статуса нет, кроме ошибки (`danger` — красный текст). Остальные тоны — для вызывающих, без вида. */
+/** `.status[data-tone]`: status has no color except for errors (`danger` is red text). Other tones are for callers and have no styling. */
 export type Tone = 'ok' | 'danger' | 'warn' | 'active' | 'neutral';
 
-/** Одно слово на состояние рендера на всех экранах (SPEC §10): draft → running → paused → complete, отдельно stopped. */
+/** One word per render state on every screen (SPEC §10): draft → running → paused → complete, plus stopped. */
 const WORDS = new Map<string, string>([
   ['queued', 'running'],
   ['done', 'complete'],
   ['cancelled', 'stopped'],
 ]);
 
-/** Слово статуса строчными (заглавную ставит css); незнакомое слово — как пришло. */
+/** Status word in lowercase (CSS capitalizes it); an unknown word passes through as is. */
 export const statusWord = (status: string): string => WORDS.get(status) ?? status;
 
-/** Красным — только ошибка. */
+/** Only an error is red. */
 export const statusTone = (status: string | null | undefined): Tone => (status === 'failed' || status === 'error' ? 'danger' : 'neutral');

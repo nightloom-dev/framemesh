@@ -2,7 +2,7 @@ import type { FrameRefs, JobEvent, JobInfo } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
 import { INFO_RETRY_MS, INFO_TIMEOUT_MS, createLimiter, SOURCE_TIMEOUT_MS, checkHash, ok, withTimeout, type FetchFn, type JobSource, type SourceEvent } from './types.ts';
 
-/** Минимум от WebSocket, который нужен источнику. */
+/** The subset of WebSocket the source needs. */
 export interface SocketLike {
   onopen: (() => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
@@ -12,7 +12,7 @@ export interface SocketLike {
 
 export interface LiveOptions {
   jobId: string;
-  /** path вида `/ws/jobs/:id`; вызывающий добавляет схему и хост */
+  /** path like `/ws/jobs/:id`; the caller adds scheme and host */
   createSocket: (path: string) => SocketLike;
   fetch: FetchFn;
   reconnectMs?: number;
@@ -21,8 +21,8 @@ export interface LiveOptions {
 export function createLiveSource(o: LiveOptions): JobSource {
   const { fetch } = o;
   const limit = createLimiter();
-  const ac = new AbortController(); // отписка прерывает запросы источника: в полёте и в очереди
-  const jobId = encodeURIComponent(o.jobId); // единообразно с ui/*: id в пути всегда закодирован
+  const ac = new AbortController(); // unsubscribe aborts the source's requests: in flight and queued
+  const jobId = encodeURIComponent(o.jobId); // consistent with ui/*: the id in the path is always encoded
   return {
     subscribe(onEvent, onError) {
       let sock: SocketLike | null = null;
@@ -31,7 +31,7 @@ export function createLiveSource(o: LiveOptions): JobSource {
       const connect = () => {
         const s = o.createSocket(`/ws/jobs/${jobId}`);
         sock = s;
-        // сервер шлёт всю историю при подключении — редьюсер начинает с нуля
+        // the server sends the full history on connect, so the reducer starts from scratch
         s.onopen = () => onEvent({ type: 'reset' });
         s.onmessage = (ev) => {
           let event: JobEvent;
@@ -75,16 +75,16 @@ export interface WatchHandlers {
   onEvent(e: SourceEvent): void;
   onError(e: Error): void;
   onInfo(i: JobInfo): void;
-  /** coordinator ответил 404 на JobInfo: джоба нет, подписка уже закрыта (иначе WS переподключался бы вечно) */
+  /** coordinator answered 404 to JobInfo: no such job, the subscription is already closed (otherwise WS would reconnect forever) */
   onNotFound(): void;
 }
 
-/** Подписка на WS + запрос JobInfo. 404 -> отписка и onNotFound; иной сбой (таймаут, сеть, 5xx) — один повтор через INFO_RETRY_MS, дальше молча (число кадров вычислится по событиям), WS живёт. Возвращает отписку. */
+/** WS subscription + JobInfo request. 404 -> unsubscribe and onNotFound; any other failure (timeout, network, 5xx) gets one retry after INFO_RETRY_MS, then silence (the frame count is derived from events), WS stays up. Returns the unsubscribe. */
 export function watchLive(src: JobSource, getInfo: (signal: AbortSignal) => Promise<JobInfo | null>, h: WatchHandlers): () => void {
   let cancelled = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const unsub = src.subscribe(h.onEvent, h.onError);
-  const ac = new AbortController(); // отписка прерывает и висящий JobInfo
+  const ac = new AbortController(); // unsubscribe also aborts a pending JobInfo
   const load = (again: boolean) =>
     withTimeout(INFO_TIMEOUT_MS, getInfo, ac.signal).then(
       (i) => !cancelled && i && h.onInfo(i),

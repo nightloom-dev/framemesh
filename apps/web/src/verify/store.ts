@@ -3,9 +3,9 @@ import { AbortedError, type JobSource } from '../source/types.ts';
 import type { Attempt } from '../state/job.ts';
 
 export interface FrameCheck {
-  /** ct‖tag; шифротекст можно брать до оплаты */
+  /** ct‖tag; the ciphertext may be fetched before payment */
   blob?: Uint8Array;
-  /** эталон и тайл попытки; есть, когда проверка их получила (после оплаты) */
+  /** reference render and tile of the attempt; present once the check has fetched them (after payment) */
   refs?: FrameRefs;
   result?: VerifyResult;
   error?: string;
@@ -15,13 +15,13 @@ const REFS_RETRIES = 5;
 const REFS_DELAY_MS = 500;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Кэш проверок кадров по payment_hash: загрузка и verifyFrame один раз на попытку; завершённую проверку переиспользует любой источник, незавершённую, отменённую или упавшую — новый источник запускает заново, результат читают UI-области. */
+/** Frame check cache by payment_hash: loading and verifyFrame run once per attempt; any source reuses a finished check, while an unfinished, cancelled or failed one is restarted by a new source; UI areas read the result. */
 export function createCheckStore() {
   const cache = new Map<Hex, FrameCheck>();
-  // запуск проверки -> источник, который её начал; `done` — завершена с результатом (годится любому источнику).
-  // Незавершённую новый источник перезапускает, отмена старого чужую запись не стирает
+  // check run -> the source that started it; `done` means finished with a result (valid for any source).
+  // A new source restarts an unfinished run; cancelling the old source does not erase another source's entry
   const started = new Map<string, { source: JobSource; done: boolean }>();
-  // blob: промис источника; `done` — загружен (годится любому источнику), иначе только своему: чужой может быть отменён
+  // blob: the source's promise; `done` means loaded (valid for any source), otherwise only for its own source: another's may be cancelled
   const blobs = new Map<Hex, { source: JobSource; p: Promise<Uint8Array>; done: boolean }>();
   const getBlob = (source: JobSource, k: number, h: Hex) => {
     const cur = blobs.get(h);
@@ -30,7 +30,7 @@ export function createCheckStore() {
     blobs.set(h, mine);
     mine.p.then(
       () => (mine.done = true),
-      // отменённый (источник отписан) blob убираем — только очистка памяти; запись нового источника не трогаем
+      // drop a cancelled blob (source unsubscribed): memory cleanup only; leave the new source's entry alone
       (e: unknown) => e instanceof AbortedError && blobs.get(h) === mine && blobs.delete(h),
     );
     return mine.p;
@@ -38,7 +38,7 @@ export function createCheckStore() {
   const listeners = new Set<() => void>();
   let version = 0;
   const patch = (h: Hex, p: FrameCheck) => {
-    // новый успешный шаг снимает прежнюю ошибку кадра (её мог оставить старый источник); свежая ошибка приходит в `p`
+    // a new successful step clears the previous frame error (an old source may have left it); a fresh error arrives in `p`
     cache.set(h, { ...cache.get(h), error: undefined, ...p });
     version++;
     listeners.forEach((l) => l());
@@ -51,7 +51,7 @@ export function createCheckStore() {
     started.set(key, mine);
     run().then(() => (mine.done = true), (e: unknown) => {
       if (e instanceof AbortedError) {
-        // источник отписан (смена джоба/записи): не ошибка кадра; тот же hash при новом источнике проверится заново
+        // source unsubscribed (job/recording change): not a frame error; the same hash is checked again with a new source
         if (started.get(key) === mine) started.delete(key);
         return;
       }
@@ -66,12 +66,12 @@ export function createCheckStore() {
       listeners.add(l);
       return () => void listeners.delete(l);
     },
-    /** Мозаика: только blob, refs не трогаем. */
+    /** Mosaic: blob only, refs untouched. */
     loadBlob(source: JobSource, k: number, a: Attempt) {
       const h = a.payment_hash;
       if (h) once('blob', h, source, async () => patch(h, { blob: await getBlob(source, k, h) }));
     },
-    /** Только оплаченная попытка (preimage есть): refs до frame_paid не запрашиваются (SPEC §4.6, AC-22). */
+    /** Paid attempt only (preimage present): refs are not requested before frame_paid (SPEC §4.6, AC-22). */
     verify(source: JobSource, k: number, a: Attempt) {
       const h = a.payment_hash;
       if (!h || !a.preimage || !a.nonce || !a.aad) return;
@@ -80,7 +80,7 @@ export function createCheckStore() {
         const blob = await getBlob(source, k, h);
         patch(h, { blob });
         let refs = await source.refs(k, h);
-        // эталон может появиться чуть позже frame_paid
+        // the reference render may appear slightly after frame_paid
         for (let i = 0; !refs && i < REFS_RETRIES; i++) {
           await sleep(REFS_DELAY_MS);
           refs = await source.refs(k, h);

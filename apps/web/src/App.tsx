@@ -29,7 +29,7 @@ function Page({ route, search }: { route: Route; search: string }): ReactNode {
 export function App() {
   useEffect(interceptLinks, []);
   const { route, search } = useRoute();
-  // старые адреса (`/`, `/app*`, `/?mode=replay`, `/?job=<id>`): заменяются новым, страница не рисуется
+  // legacy URLs (`/`, `/app*`, `/?mode=replay`, `/?job=<id>`): replaced with the new one, nothing is rendered
   const legacy = route.name === 'not-found' || route.name === 'landing' ? legacyRedirect(location.pathname, search) : null;
   useEffect(() => {
     if (legacy) location.replace(legacy);
@@ -39,9 +39,9 @@ export function App() {
     document.title = title;
   }, [title]);
   if (legacy) return null;
-  // лендинг — вне оболочки приложения и без запросов к /api
+  // landing page: outside the app shell, no /api requests
   if (route.name === 'landing') return <Landing />;
-  // запись не шлёт запросов к /api и /ws (AC-26)
+  // a recording sends no requests to /api or /ws (AC-26)
   return (
     <NetworkProvider enabled={route.name !== 'replay'}>
       <AppShell route={route}><Page route={route} search={search} /></AppShell>

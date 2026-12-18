@@ -6,7 +6,7 @@ import { ssim } from '../src/ssim.ts';
 import { DEFAULT_THRESHOLDS, TILE_SIZE, decodePng, encodeAad, encryptFrame, hexToBytes, sha256, verifyFrame } from '../src/index.ts';
 import type { Hex, Verdict } from '../src/index.ts';
 
-// Векторы — make-vectors.py (настоящие рендеры Blender трёх демо-сцен).
+// Vectors come from make-vectors.py (real Blender renders of the three demo scenes).
 const DIR = join(import.meta.dirname, 'vectors');
 const file = (f: string) => new Uint8Array(readFileSync(join(DIR, f)));
 const vectors = JSON.parse(readFileSync(join(DIR, 'vectors.json'), 'utf8')) as {
@@ -16,8 +16,8 @@ const KEY = `0x${'11'.repeat(32)}` as Hex;
 const NONCE = `0x${'22'.repeat(12)}` as Hex;
 const AAD = encodeAad('job-vec', 0, '0x02ab');
 
-describe('векторы AC-2 на кадрах демо-сцен', () => {
-  it('есть векторы трёх сцен', () => {
+describe('AC-2 vectors on demo scene frames', () => {
+  it('vectors exist for all three scenes', () => {
     expect(new Set(vectors.map((v) => v.scene)).size).toBe(3);
   });
   for (const v of vectors) {
@@ -29,14 +29,14 @@ describe('векторы AC-2 на кадрах демо-сцен', () => {
       });
       console.log(`${v.name}: ${r.verdict} ssim=${r.ssim?.toFixed(4) ?? '—'} tile_score=${r.tile_score?.toFixed(4) ?? '—'} laplace_ratio=${r.laplace_ratio?.toFixed(4) ?? '—'}`);
       expect(r.verdict).toBe(v.expect);
-      // метрики до правки 920.55 (правка 920.55 не должна сдвинуть их ни на разряд)
+      // metrics from before change 920.55 (920.55 must not shift them by a single digit)
       if (v.name === 'neon-fiber-crystal honest') expect([r.ssim, r.tile_score, r.laplace_ratio]).toEqual([0.8804351176874577, 0.9989146250460142, 0.9982736725923143]);
-      if (v.expect === 'TILE_FAIL' && v.name.includes('upscale-x3')) expect(r.ssim).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.ssim_min); // апскейл ×3 проходит уровень 1 и падает на тайле
+      if (v.expect === 'TILE_FAIL' && v.name.includes('upscale-x3')) expect(r.ssim).toBeGreaterThanOrEqual(DEFAULT_THRESHOLDS.ssim_min); // ×3 upscale passes level 1 and fails on the tile
     });
   }
 });
 
-describe('проба SPEC §5.2: border-тайл против кропа полного рендера', () => {
+describe('SPEC §5.2 probe: border tile vs crop of the full render', () => {
   for (const v of vectors.filter((v) => v.name.endsWith('honest'))) {
     it(v.scene, async () => {
       const full = await decodePng(file(v.frame));
@@ -47,7 +47,7 @@ describe('проба SPEC §5.2: border-тайл против кропа пол�
         return Math.abs(full.data[((v.y + (px >> 6)) * full.width + v.x + (px & 63)) * 4 + ch]! - tile.data[i]!);
       }));
       const s = ssim(c, toGray(tile));
-      console.log(`${v.scene}: border-тайл vs кроп: SSIM=${s.toFixed(5)} max|Δ|=${rgbaMax}/255`);
+      console.log(`${v.scene}: border tile vs crop: SSIM=${s.toFixed(5)} max|Δ|=${rgbaMax}/255`);
       expect(s).toBeGreaterThanOrEqual(0.99);
     });
   }

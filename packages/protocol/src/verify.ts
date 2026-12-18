@@ -1,4 +1,4 @@
-// verifyFrame (SPEC §4.5, §5.1; ADR-0005): хэш → GCM → SSIM кадра → tile-check. Кадр и платёж — вердикт без throw; эталон/тайл/x/y — throw.
+// verifyFrame (SPEC §4.5, §5.1; ADR-0005): hash → GCM → frame SSIM → tile check. Bad frame or payment → verdict, no throw; bad reference render/tile/x/y → throw.
 import { DEFAULT_THRESHOLDS, REF_WIDTH, TILE_SIZE } from './constants.ts';
 import { decryptFrame, hexToBytes, sha256 } from './crypto.ts';
 import { crop, downscale, toGray } from './image.ts';
@@ -7,7 +7,7 @@ import { decodePng } from './png.ts';
 import { laplacianVariance, ssim } from './ssim.ts';
 import type { VerifyInput, VerifyResult } from './types.ts';
 
-/** Эталон приходит от стороны художника: негодный — баг coordinator-а, исключение, не вердикт. */
+/** The reference render comes from the artist side: an invalid one is a coordinator bug, so it throws rather than yielding a verdict. */
 async function refGray(png: Uint8Array, what: string): Promise<Gray> {
   try {
     return toGray(await decodePng(png));
@@ -16,7 +16,7 @@ async function refGray(png: Uint8Array, what: string): Promise<Gray> {
   }
 }
 
-/** Кадр и платёж — от недоверенной стороны: что бы ни прислали, это вердикт, не исключение. */
+/** Frame and payment come from an untrusted party: whatever arrives yields a verdict, never an exception. */
 export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
   const t0 = performance.now();
   const done = (r: Omit<VerifyResult, 'verify_ms'>): VerifyResult => ({ ...r, verify_ms: performance.now() - t0 });
@@ -33,7 +33,7 @@ export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
   if (!png) return done({ verdict: 'GCM_AUTH_FAIL', ...none });
 
   const th = input.thresholds ?? DEFAULT_THRESHOLDS;
-  const frame = await decodePng(png).catch(() => null); // кадр, не эталон: исключения не выпускаем
+  const frame = await decodePng(png).catch(() => null); // the frame, not the reference render: no exceptions escape
   if (!frame) return done({ verdict: 'SSIM_FAIL', ...none, ssim: 0, png });
 
   const ref = await refGray(input.ref_png, 'ref_png');
@@ -54,7 +54,7 @@ export async function verifyFrame(input: VerifyInput): Promise<VerifyResult> {
   const cropped = crop(frame, x, y, TILE_SIZE);
   const tile_score = ssim(cropped, tile);
   const cv = laplacianVariance(cropped), tv = laplacianVariance(tile);
-  // плоский тайл: отношение не определено; 1 при плоском кропе, иначе большое конечное число (JSON без Infinity)
+  // flat tile: the ratio is undefined; 1 if the crop is flat too, otherwise a large finite number (JSON has no Infinity)
   const laplace_ratio = tv > 0 ? cv / tv : cv > 0 ? 1e9 : 1;
   const ok = tile_score >= th.tile_ssim_min && laplace_ratio >= th.laplace_ratio_min;
   return done({ verdict: ok ? 'PASS' : 'TILE_FAIL', ssim: s, tile_score, laplace_ratio, png });

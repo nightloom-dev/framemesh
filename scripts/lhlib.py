@@ -171,7 +171,7 @@ def worker_may_not_write(path):
 def protected_for(branch, path):
     """Reason string if `path` must not be changed on `branch`, else None."""
     if under(path, HUMAN_ONLY) and not (branch == "main" or (branch or "").startswith("human/")):
-        return "ТЗ и его исходники меняет только человек (ветка human/* или main)"
+        return "only a human changes the spec and its sources (branch human/* or main)"
     if worker_branch(branch) and worker_may_not_write(path):
-        return "защищённый путь: воркеру только чтение"
+        return "protected path: read-only for workers"
     return None

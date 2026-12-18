@@ -1,5 +1,5 @@
-// Холсты лендинга: полоса героя (24 кадра проявляются из шума), «оплати один кадр», путь платежа You → Hub → W.
-// Перенос макета «FrameMesh: hero» (Main.dc.html) без изменений логики; цифры — образец, не живые данные.
+// Landing page canvases: the hero strip (24 frames develop out of noise), "pay for one frame", the payment path You → Hub → W.
+// Port of the "FrameMesh: hero" mockup (Main.dc.html) with unchanged logic; numbers are samples, not live data.
 
 export type DemoPhase = 'idle' | 'paying' | 'reveal' | 'verified' | 'rejected';
 export interface DemoCheck { text: string; value: string; bad: boolean }
@@ -44,7 +44,7 @@ export class LandingFx {
   private rings: Ring[] | null = null;
   private dom: string[] = [];
 
-  // полоса героя
+  // hero strip
   private cv: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private readonly sharp = document.createElement('canvas');
@@ -62,7 +62,7 @@ export class LandingFx {
   private reduce = false;
   private count = 0;
 
-  // слово в подвале: тот же рендер сквозь буквы
+  // footer word: the same render through the letters
   private wcv: HTMLCanvasElement | null = null;
   private wctx: CanvasRenderingContext2D | null = null;
   private readonly wsharp = document.createElement('canvas');
@@ -70,7 +70,7 @@ export class LandingFx {
   private wdpr = 1;
   private wdirty = false;
 
-  // оплати один кадр
+  // pay for one frame
   private dcv: HTMLCanvasElement | null = null;
   private dctx: CanvasRenderingContext2D | null = null;
   private readonly dsharp = document.createElement('canvas');
@@ -79,7 +79,7 @@ export class LandingFx {
   private dst: DemoState = { phase: 'idle', checks: [], bad: false };
   private ddpr = 1;
 
-  // путь платежа
+  // payment path
   private pbox: HTMLElement | null = null;
   private pcv: HTMLCanvasElement | null = null;
   private pctx: CanvasRenderingContext2D | null = null;
@@ -152,9 +152,9 @@ export class LandingFx {
     this.observers.push(o);
   }
 
-  // ---------- общее рисование ----------
+  // ---------- shared drawing ----------
 
-  // серый шум: так выглядит зашифрованный или недоделанный кадр
+  // grey noise: what an encrypted or unfinished frame looks like
   private noise(c: CanvasRenderingContext2D, x0: number, w: number, H: number, s: number): void {
     for (let y = 0; y < H; y += s) {
       for (let x = 0; x < w; x += s) {
@@ -165,7 +165,7 @@ export class LandingFx {
     }
   }
 
-  // полоса src, перерисованная серыми блоками по p пикселей
+  // the src strip redrawn as grey blocks of p pixels
   private mosaic(c: CanvasRenderingContext2D, src: HTMLCanvasElement, sx: number, sw: number, sh: number, p: number): void {
     const tw = Math.max(1, Math.round(sw / p));
     const th = Math.max(1, Math.round(sh / p));
@@ -210,7 +210,7 @@ export class LandingFx {
     return out;
   }
 
-  // образец рендера: неоновые кольца над тёмным полом; t идёт 0..1 по кругу; k — толщина линий
+  // sample render: neon rings over a dark floor; t loops 0..1; k is the line width
   private scene(c: CanvasRenderingContext2D, W: number, H: number, t: number, k = 1): void {
     const TAU = Math.PI * 2;
     const u = Math.min(H, W / 3.6);
@@ -242,7 +242,7 @@ export class LandingFx {
     c.globalCompositeOperation = 'source-over';
   }
 
-  // ---------- полоса героя ----------
+  // ---------- hero strip ----------
 
   private heroInit(cv: HTMLCanvasElement): void {
     this.cv = cv;
@@ -269,7 +269,7 @@ export class LandingFx {
     this.keys = new Array<string>(N).fill('');
   }
 
-  // запуск: три воркера берут кадры по порядку, у каждого кадра своё время
+  // start: three workers take frames in order, each frame has its own time
   private begin(): void {
     this.reduce = this.reduced();
     this.t0 = null;
@@ -340,7 +340,7 @@ export class LandingFx {
       this.count = n;
       this.set({ done });
     }
-    // когда все кадры на месте, фильм играет: каждая колонка идёт дальше по кадрам
+    // once all frames are in place the film plays: each column keeps advancing through frames
     if (n === N && !this.reduce) {
       if (!this.idleFrom) this.idleFrom = now;
       if (now - this.lastIdle > 66) {
@@ -388,7 +388,7 @@ export class LandingFx {
     this.blit(i);
   }
 
-  // каждая колонка показывает свой кадр петли, вырезанный своей полосой картинки
+  // each column shows its own loop frame, cut to its own strip of the image
   private paintSharp(off: number): void {
     const c = this.sctx;
     const W = this.sharp.width;
@@ -403,7 +403,7 @@ export class LandingFx {
     }
   }
 
-  // один цвет на кадр, из самого кадра: оттенок, который занимает больше всего его колонки
+  // one colour per frame, taken from the frame itself: the hue covering most of its column
   private pickColors(): void {
     const t = this.tiny;
     const tc = this.tctx;
@@ -447,9 +447,9 @@ export class LandingFx {
     this.dom = out;
   }
 
-  // ---------- слово в подвале: тот же рендер сквозь буквы ----------
-  // Холст лежит под словом. Слово белое на цвете подвала и смешивается через darken, так что холст виден только
-  // внутри букв. Каждая из 24 колонок идёт за своим кадром героя: тускло, шум, серые блоки, картинка.
+  // ---------- footer word: the same render through the letters ----------
+  // The canvas sits under the word. The word is white on the footer colour and blends with darken, so the canvas shows only
+  // inside the letters. Each of the 24 columns follows its own hero frame: dim, noise, grey blocks, picture.
 
   private wordInit(cv: HTMLCanvasElement): void {
     this.wcv = cv;
@@ -487,7 +487,7 @@ export class LandingFx {
       this.scene(c, W, H, ((i + off) / N) % 1, 3.2);
       c.restore();
     }
-    // тёмное поднимается до тусклого серого непроявленного слова — буквы держат форму
+    // dark lifts to the dim grey of the undeveloped word so the letters keep their shape
     c.globalCompositeOperation = 'lighten';
     c.fillStyle = '#1E1E1E';
     c.fillRect(0, 0, W, H);
@@ -519,7 +519,7 @@ export class LandingFx {
     c.drawImage(this.wsharp, x0, 0, w, H, x0, 0, w, H);
   }
 
-  // ---------- оплати один кадр ----------
+  // ---------- pay for one frame ----------
 
   private demoInit(cv: HTMLCanvasElement): void {
     this.dcv = cv;
@@ -540,7 +540,7 @@ export class LandingFx {
     this.dsharp.width = w;
     this.dsharp.height = h;
     this.scene(ctx2d(this.dsharp), w, h, 0.46);
-    // что присылает нечестный воркер вместо рендера
+    // what a dishonest worker sends instead of a render
     this.dgarb.width = w;
     this.dgarb.height = h;
     const g = ctx2d(this.dgarb);
@@ -645,7 +645,7 @@ export class LandingFx {
     }
   }
 
-  // ---------- платежи: вы, хаб, три воркера ----------
+  // ---------- payments: you, the hub, three workers ----------
 
   private pathInit(box: HTMLElement): void {
     const cv = box.querySelector('canvas');
@@ -658,7 +658,7 @@ export class LandingFx {
     this.pathReset();
   }
 
-  // где идут линии: от краёв блоков, как они уложены сейчас
+  // where the lines run: from the block edges as they are laid out now
   private pathFit(): void {
     const box = this.pbox!;
     const cv = this.pcv!;
@@ -728,7 +728,7 @@ export class LandingFx {
     c.stroke();
     if (this.reduced()) return;
     let changed = false;
-    // один платёж на кадр, каждый — цветом своего кадра
+    // one payment per frame, each in its frame's colour
     if (this.pn < N && now >= this.pnext) {
       this.dots.push({ k: this.pn % g.w.length, t0: now, color: this.dom[this.pn] ?? '#EDEDED', fee: false });
       this.pn++;
@@ -784,7 +784,7 @@ export class LandingFx {
     }
     this.dots = keep;
     if (changed) this.pathPush();
-    // после 24-го платежа пауза, потом рендер заново
+    // after the 24th payment, a pause, then the render starts over
     if (this.pn >= N && this.dots.length === 0) {
       if (!this.pwait) this.pwait = now + 2600;
       else if (now > this.pwait) this.pathReset();

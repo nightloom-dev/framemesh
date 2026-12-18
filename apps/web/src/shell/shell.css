@@ -1,21 +1,21 @@
-/* Оболочка: шапка и тело — панели на полу, между ними шов. */
+/* Shell: header and body are panels on the floor with a seam between them. */
 .shell { display: flex; flex-direction: column; gap: var(--seam); min-height: 100vh; padding: var(--seam); }
 .shell-top { position: relative; z-index: 5; flex: none; min-height: 56px; padding: 0 24px; border-radius: var(--radius); background: var(--surface-1); }
-/* навигация — текст в одну строку; выбранный пункт — линия акцента снизу, у края панели */
+/* navigation: text on one line; the selected item gets an accent line at the bottom, at the panel edge */
 .shell-nav { display: flex; align-self: stretch; flex-wrap: nowrap; gap: 8px; }
 .shell-nav a { display: flex; align-items: center; flex: none; min-height: 56px; padding: 0 8px; color: var(--ink-2); font-weight: 500; white-space: nowrap; text-decoration: none; box-shadow: inset 0 -2px 0 transparent; transition: color var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
 .shell-nav a:hover { color: var(--ink); }
 .shell-nav a[aria-current='page'] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .shell-nav a:focus-visible { outline-offset: -2px; }
-/* поповер Channel привязан к правому краю этой группы: на любой ширине не уходит за окно */
+/* the Channel popover is anchored to the right edge of this group, so it never leaves the window at any width */
 .shell-right { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-left: auto; padding-block: 8px; }
-/* плашки шапки — мягкие кнопки .raised из styles.css (контур, 7 px, тень); здесь только без переноса */
+/* header pills are the soft .raised buttons from styles.css (outline, 7 px, shadow); here they only get no-wrap */
 .shell-right .raised { white-space: nowrap; }
-/* режим сети или запись — плоский текст: информация, не кнопка */
+/* network mode or recording: flat text, information, not a button */
 .shell-mode { color: var(--ink); white-space: nowrap; }
 .shell-mode[data-muted] { color: var(--ink-2); }
 .shell-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-/* поповер — небольшая панель того же материала: surface-2, мягкая тень, без рамки */
+/* popover: a small panel of the same material: surface-2, soft shadow, no border */
 .channel-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 10; display: flex; flex-direction: column; gap: 16px; width: min(336px, calc(100vw - 32px)); padding: 16px; border-radius: var(--radius); background: var(--surface-2); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 8px 24px rgb(0 0 0 / 0.5); }
 .channel-pop p { margin: 0; }
 .channel-sides { display: flex; justify-content: space-between; gap: 16px; margin-bottom: -8px; }
@@ -25,9 +25,9 @@
 .channel-pop dt { color: var(--ink-2); }
 .channel-pop dd { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0; text-align: right; }
 .channel-pop > a { color: var(--ink-2); }
-/* страницы-документы: одна панель на всю ширину */
+/* document pages: one full-width panel */
 .shell-body > .page { border-radius: var(--radius); background: var(--surface-1); }
-/* до 600 px шапка переносится: вкладки отдельной строкой, прокручиваются вбок */
+/* below 600 px the header wraps: tabs on their own row, scrolling sideways */
 @media (max-width: 599px) {
   .shell-top { padding: 0 16px; }
   .shell-nav { order: 3; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
@@ -35,13 +35,13 @@
   .shell-nav a { min-height: 44px; }
   .shell-right { margin-left: 0; flex: 1 0 100%; }
 }
-/* Studio на высоту окна: колонки скроллятся сами */
+/* Studio fills the window height: columns scroll on their own */
 @media (min-width: 1180px) {
   .shell[data-fit] { height: 100vh; }
   .shell[data-fit] .shell-body { min-height: 0; overflow: hidden; }
 }
 
-/* шапка на всю ширину на всех страницах; место под полосу прокрутки занято всегда — при переходе между страницами ничего не прыгает */
+/* full-width header on every page; scrollbar space is always reserved so nothing jumps between pages */
 html { scrollbar-gutter: stable; }
-/* страницы-документы (всё, кроме Studio): панели во всю ширину экрана, содержимое — по центру в 1200 px */
+/* document pages (everything except Studio): full-width panels, content centered within 1200 px */
 .shell:not([data-fit]) > .shell-body > .page { padding-inline: max(16px, calc((100% - 1200px) / 2)); }

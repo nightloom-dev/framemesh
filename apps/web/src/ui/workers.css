@@ -1,4 +1,4 @@
-/* Workers: строка на воркера, под именем — точки его кадров; разделители строк — у .table (канавки) */
+/* Workers: one row per worker, its frame dots under the name; row separators come from .table (grooves) */
 .workers .table th[scope='row'] { display: flex; flex-direction: column; gap: 8px; font-weight: 400; }
 .workers .table td { vertical-align: top; }
 .workers > p { margin: 24px 0 0; font-size: 13px; }

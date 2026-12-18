@@ -1,74 +1,74 @@
 ---
 name: plan-milestone
-description: Нарезать ТЗ на вехи (вертикальные срезы) и текущую веху — на задачи в bd с метками, зависимостями и тремя гейтами. Использовать в фазе 0, после апрува вехи и при перепланировании.
+description: Slice the spec into milestones (vertical slices) and the current milestone into tasks in bd with labels, dependencies and three gates. Use in phase 0, after a milestone is approved, and when replanning.
 ---
 
 # plan-milestone
 
-Вход: `docs/spec/BRIEF.md` и `INDEX.md` (из `SPEC.md` — только нужные разделы по INDEX), `ACCEPTANCE.md`,
+Input: `docs/spec/BRIEF.md` and `INDEX.md` (from `SPEC.md` only the sections INDEX points to), `ACCEPTANCE.md`,
 `ASSUMPTIONS.md`, `ARCHITECTURE.md`, `OWNERS`, `MILESTONES.md`.
-Если BRIEF и INDEX ещё заготовки — сначала напиши их из `SPEC.md` и `docs/spec/sources/` (BRIEF — выжимка
-≤10 000 символов, INDEX — «раздел SPEC → тема → какой модуль читает»), потом режь.
-Профиль: `scripts/hydrate profile` → `machine`. Режешь **только свои модули** (OWNERS).
+If BRIEF and INDEX are still templates, first write them from `SPEC.md` and `docs/spec/sources/` (BRIEF is a summary
+of ≤10,000 characters, INDEX is "SPEC section → topic → which module reads it"), then slice.
+Profile: `scripts/hydrate profile` → `machine`. You slice **only your own modules** (OWNERS).
 
-## 1. Вехи (один раз на проект, обновлять при изменении ТЗ)
+## 1. Milestones (once per project; update when the spec changes)
 
-Веха = вертикальный срез, который можно запустить и показать за 5 минут. M0 всегда
-«Архитектура и скелет» плюс ключи и живые пробы всех внешних API (ответы — в фикстуры): что не
-работает, узнаём в M0. Каждая следующая закрывает набор сценариев `AC-*`.
-В `MILESTONES.md` на каждую веху секция:
-`## M<n>: <суть> — status: planned` + цель, сценарии AC, критерии демо, «Как запустить демо: —».
-В bd — эпик на каждую веху, чтобы весь план был виден на доске (общие для обеих машин: сначала
-`bd list -t epic`; без метки `machine:`, иначе эпик попадёт в «Готово к работе»):
-`bd create "M<n>: <суть>" -t epic -d "<цель; AC-…; критерий демо>" --silent`.
-Срок вехи, если он есть, — в `--due` (`+2d`, `2026-12-14`; у заведённого эпика `bd update <id> --due …`),
-а не текстом в описании: доска считает по нему, сколько осталось и отстаёт ли веха.
+Milestone = a vertical slice that can be run and shown in 5 minutes. M0 is always
+"Architecture and skeleton" plus keys and live probes of every external API (responses saved as fixtures): what does not
+work we learn in M0. Each following milestone closes a set of `AC-*` scenarios.
+In `MILESTONES.md`, a section per milestone:
+`## M<n>: <gist> — status: planned` + goal, AC scenarios, demo criteria, "How to run the demo: —".
+In bd, an epic per milestone so the whole plan is visible on the board (shared by both machines: first
+`bd list -t epic`; no `machine:` label, otherwise the epic lands in the board's "Ready" column):
+`bd create "M<n>: <gist>" -t epic -d "<goal; AC-…; demo criterion>" --silent`.
+The milestone deadline, if there is one, goes into `--due` (`+2d`, `2026-12-14`; for an existing epic `bd update <id> --due …`),
+not as text in the description: the board uses it to count what is left and whether the milestone is behind.
 
-## 2. Эпик и гейты текущей вехи
+## 2. Epic and gates of the current milestone
 
-Гейты — только если `[process] gates = true` в `.longhaul/verify.toml` (по умолчанию). При `false`
-заведи только эпик: вехи идут подряд, демо — сообщением `to:human`.
-Если эпика ещё нет (общий для обеих машин — проверь `bd list -t epic`):
+Gates only if `[process] gates = true` in `.longhaul/verify.toml` (the default). With `false`,
+create only the epic: milestones run back to back, the demo is a `to:human` message.
+If the epic does not exist yet (shared by both machines — check `bd list -t epic`):
 ```bash
-E=$(bd create "M<n>: <суть>" -t epic --silent)
-G1=$(bd create "M<n>: апрув naezo" -t gate -l machine:naezo --silent)
-G2=$(bd create "M<n>: апрув unwinned" -t gate -l machine:unwinned --silent)
-GD=$(bd create "M<n>: общая демо" -t gate --silent)
+E=$(bd create "M<n>: <gist>" -t epic --silent)
+G1=$(bd create "M<n>: approval naezo" -t gate -l machine:naezo --silent)
+G2=$(bd create "M<n>: approval unwinned" -t gate -l machine:unwinned --silent)
+GD=$(bd create "M<n>: joint demo" -t gate --silent)
 bd dep add $GD $G1 && bd dep add $GD $G2
 ```
-Гейт апрува — только для машин, у которых есть модуль в `OWNERS` (одна машина — один гейт апрува).
-Задачи следующей вехи (когда будут заведены) зависят от `GD` предыдущей: `bd dep add <task> <GD>`.
-Запиши id эпика и гейтов в секцию вехи в `MILESTONES.md`.
+An approval gate only for machines that own a module in `OWNERS` (one machine, one approval gate).
+Tasks of the next milestone (once created) depend on the previous `GD`: `bd dep add <task> <GD>`.
+Write the epic and gate ids into the milestone's section in `MILESTONES.md`.
 
-## 3. Задачи своих модулей
+## 3. Tasks for your own modules
 
-Правила нарезки:
-- Размер — одна сессия воркера: один модуль, ≤ ~400 строк диффа, проверяемый результат.
-- У каждой: `module:<имя>`, `machine:<своя>`, критерии готовности (`--acceptance`), ссылки на
-  ADR/контракты/AC в описании и метка `ac:<AC-n>` на каждый сценарий. Без ссылки на источник задача
-  не заводится. Строка `read: <файл>#<раздел>, <файл>:<от>-<до>` в описании — `hydrate worker`
-  вставит воркеру ровно эти куски, и он не будет читать доки целиком. Разделы ТЗ — по `INDEX.md`:
-  `read: docs/spec/SPEC.md#<раздел>` на каждый раздел, который нужен задаче.
-- Задача на сервер соседа, которого ещё нет → мок контракта + метка `mock-only` на свою задачу.
-- Порядок — через зависимости, не через номера: `--deps blocked-by:<id>`.
-- Сначала контракты и моки, потом реализация против мока.
+Slicing rules:
+- Size: one worker session: one module, ≤ ~400 diff lines, a verifiable result.
+- Each task has `module:<name>`, `machine:<own>`, done criteria (`--acceptance`), links to
+  ADRs/contracts/AC in the description and an `ac:<AC-n>` label per scenario. A task without a link to its source
+  is not created. A line `read: <file>#<section>, <file>:<from>-<to>` in the description makes `hydrate worker`
+  insert exactly those excerpts for the worker, so it does not read whole docs. Spec sections come from `INDEX.md`:
+  `read: docs/spec/SPEC.md#<section>` for each section the task needs.
+- A task against a neighbour's server that does not exist yet → a contract mock + the `mock-only` label on your task.
+- Order through dependencies, not numbers: `--deps blocked-by:<id>`.
+- Contracts and mocks first, then the implementation against the mock.
 ```bash
-bd create "<что сделать>" -t task --parent $E -l module:<m>,machine:<своя> \
-  -d "<контекст, ADR-NNNN, контракт, AC-n>" --acceptance "<проверяемые критерии>" \
+bd create "<what to do>" -t task --parent $E -l module:<m>,machine:<own> \
+  -d "<context, ADR-NNNN, contract, AC-n>" --acceptance "<verifiable criteria>" \
   --deps blocked-by:<id> --silent
 ```
-- Нужна работа в модуле соседа → задача с `machine:<сосед>` + `--deps blocks:<своя задача>`,
-  и сообщение соседу `bd create "..." -t message -l to:<сосед>`.
-- Архитектурный вопрос без ADR → сначала `decision` и скилл `write-adr`.
+- Work needed in a neighbour's module → a task with `machine:<neighbour>` + `--deps blocks:<own task>`,
+  and a message to the neighbour `bd create "..." -t message -l to:<neighbour>`.
+- An architecture question without an ADR → first a `decision` and the `write-adr` skill.
 
-## 4. e2e вехи
+## 4. Milestone e2e
 
-Для каждого `AC-*` вехи лид пишет e2e-спеку в `e2e/` (воркерам только чтение) и мержит её с
-`test.fixme` — иначе `verify` красный до реализации. Задачу воркеру «снять fixme» не заводи: `e2e/` ему
-закрыт. Лид снимает `test.fixme` сам в PR закрытия вехи (`lead/<машина>-close-m<n>`) — зелёные e2e
-и есть критерий вехи.
+For each `AC-*` of the milestone the lead writes an e2e spec in `e2e/` (read-only for workers) and merges it with
+`test.fixme`, otherwise `verify` is red until the implementation lands. Do not create a worker task to "remove the fixme": `e2e/` is
+closed to workers. The lead removes `test.fixme` personally in the milestone-closing PR (`lead/<machine>-close-m<n>`); green e2e
+is the milestone criterion.
 
-## 5. Зафиксировать
+## 5. Record
 
-`MILESTONES.md` (статус вехи `active`, id эпика и гейтов) — PR ветки `lead/<машина>-plan-m<n>`.
-STATE (`scripts/hydrate state --set`): следующий шаг. `scripts/hydrate coverage` — все `AC-*` с задачей.
+`MILESTONES.md` (milestone status `active`, epic and gate ids) via a PR on branch `lead/<machine>-plan-m<n>`.
+STATE (`scripts/hydrate state --set`): the next step. `scripts/hydrate coverage`: every `AC-*` has a task.

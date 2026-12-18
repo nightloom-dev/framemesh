@@ -1,4 +1,4 @@
-// Воркер анализа: пиксели 64×36 → FrameColor. Главный поток только уменьшает кадр и ждёт ответ.
+// Analysis Web Worker: 64×36 pixels → FrameColor. The main thread only downscales the frame and waits for the reply.
 import { analyze, type FrameColor } from './analyze.ts';
 
 export interface AnalyzeRequest {
@@ -14,7 +14,7 @@ export interface AnalyzeResponse {
   color: FrameColor;
 }
 
-// lib webworker в tsconfig не подключена: область воркера описана только тем, что здесь нужно
+// the webworker lib is not enabled in tsconfig: the worker scope is typed with only what is needed here
 const scope = self as unknown as { onmessage: ((e: MessageEvent<AnalyzeRequest>) => void) | null; postMessage(message: AnalyzeResponse): void };
 
 scope.onmessage = (e) => {

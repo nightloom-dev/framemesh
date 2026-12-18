@@ -29,21 +29,21 @@ describe('createLimiter', () => {
     return { task, started, finish, peak: () => peak, active: () => active };
   };
 
-  it('освободился один слот и пришёл новый вызов — в полёте по-прежнему 4, не 5', async () => {
+  it('one slot freed and a new call arrived: still 4 in flight, not 5', async () => {
     const g = gated();
     const limit = createLimiter(4);
     for (let i = 0; i < 5; i++) void limit(g.task(i));
     await vi.advanceTimersByTimeAsync(0);
-    g.finish[0]!(); // слот передан пятому
+    g.finish[0]!(); // slot handed to the fifth
     await vi.advanceTimersByTimeAsync(0);
     expect(g.active()).toBe(4);
-    void limit(g.task(5)); // новый вызов: свободных слотов нет
+    void limit(g.task(5)); // new call: no free slots
     await vi.advanceTimersByTimeAsync(0);
     expect(g.started).toEqual([0, 1, 2, 3, 4]);
     expect(g.peak()).toBe(4);
   });
 
-  it('очередь FIFO', async () => {
+  it('queue is FIFO', async () => {
     const g = gated();
     const limit = createLimiter(1);
     for (let i = 0; i < 4; i++) void limit(g.task(i));
@@ -56,10 +56,10 @@ describe('createLimiter', () => {
   });
 });
 
-describe('очередь источника: не больше 4 запросов blob/refs', () => {
+describe('source queue: at most 4 blob/refs requests', () => {
   for (const [name, make] of [['live', live], ['replay', replay]] as const) {
     for (const op of ['blob', 'refs'] as const) {
-      it(`${name}.${op}: 12 вызовов, пик в полёте 4`, async () => {
+      it(`${name}.${op}: 12 calls, peak in flight 4`, async () => {
         let inFlight = 0, peak = 0;
         const fetch: FetchFn = (url) => {
           peak = Math.max(peak, ++inFlight);
@@ -76,15 +76,15 @@ describe('очередь источника: не больше 4 запросо�
 });
 
 describe('withTimeout', () => {
-  it('run отклоняется на abort синхронно: ошибка именно «request timed out»', async () => {
+  it('run rejects synchronously on abort: the error is exactly "request timed out"', async () => {
     const caught = withTimeout(1000, (s) => new Promise<never>((_, r) => s.addEventListener('abort', () => r(new Error('aborted'))))).catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(1000);
     expect(await caught).toEqual(new Error('request timed out'));
   });
 });
 
-describe('срок index, manifest, events Replay', () => {
-  it('index без ответа 8 с — error «request timed out»', async () => {
+describe('Replay index, manifest, events timeouts', () => {
+  it('index with no answer for 8 s: error "request timed out"', async () => {
     let r: unknown;
     void fetchReplayIndex(never).then((x) => (r = x));
     await vi.advanceTimersByTimeAsync(7999);
@@ -93,14 +93,14 @@ describe('срок index, manifest, events Replay', () => {
     expect(r).toEqual({ error: 'request timed out' });
   });
 
-  it('manifest без ответа 8 с — ошибка с именем файла', async () => {
+  it('manifest with no answer for 8 s: error naming the file', async () => {
     const src = replay(never);
     const m = src.manifest().catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(8000);
     expect(await m).toEqual(new Error('/replay/r1/manifest.json: request timed out'));
   });
 
-  it('events.jsonl без ответа 30 с — onError, событий нет', async () => {
+  it('events.jsonl with no answer for 30 s: onError, no events', async () => {
     const onError = vi.fn(), onEvent = vi.fn();
     replay(never).subscribe(onEvent, onError);
     await vi.advanceTimersByTimeAsync(29_999);
@@ -111,7 +111,7 @@ describe('срок index, manifest, events Replay', () => {
   });
 });
 
-describe('watchLive: повтор JobInfo', () => {
+describe('watchLive: JobInfo retry', () => {
   const watch = (getInfo: (s: AbortSignal) => Promise<JobInfo | null>) => {
     const h = { onEvent: vi.fn(), onError: vi.fn(), onInfo: vi.fn(), onNotFound: vi.fn() };
     const unsub = watchLive(live(never), getInfo, h);
@@ -119,7 +119,7 @@ describe('watchLive: повтор JobInfo', () => {
   };
   const hang = (s: AbortSignal) => new Promise<JobInfo>((_, r) => s.addEventListener('abort', () => r(new Error('aborted'))));
 
-  it('таймаут -> один повтор через 5 с -> onInfo', async () => {
+  it('timeout -> one retry after 5 s -> onInfo', async () => {
     const getInfo = vi.fn().mockImplementationOnce(hang).mockResolvedValue(fixtures.jobInfo);
     const { h } = watch(getInfo);
     await vi.advanceTimersByTimeAsync(8000);
@@ -131,14 +131,14 @@ describe('watchLive: повтор JobInfo', () => {
     expect(h.onInfo).toHaveBeenCalledWith(fixtures.jobInfo);
   });
 
-  it('повтор тоже упал — третьего запроса нет', async () => {
+  it('retry fails too: no third request', async () => {
     const getInfo = vi.fn(() => Promise.reject(new Error('net')));
     watch(getInfo);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(getInfo).toHaveBeenCalledTimes(2);
   });
 
-  it('404 — повтора нет', async () => {
+  it('404: no retry', async () => {
     const getInfo = vi.fn(() => Promise.reject(new HttpError('nf', 404)));
     const { h } = watch(getInfo);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -146,26 +146,26 @@ describe('watchLive: повтор JobInfo', () => {
     expect(h.onNotFound).toHaveBeenCalledOnce();
   });
 
-  it('отписка до сбоя JobInfo (запрос ещё висит) — повтора нет, getInfo один раз', async () => {
+  it('unsubscribe before JobInfo fails (request still pending): no retry, getInfo once', async () => {
     let reject!: (e: unknown) => void;
     const getInfo = vi.fn(() => new Promise<JobInfo>((_, r) => (reject = r)));
     const { unsub } = watch(getInfo);
     unsub();
     reject(new Error('net'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(vi.getTimerCount()).toBe(0); // повтор даже не заведён
+    expect(vi.getTimerCount()).toBe(0); // the retry is not even scheduled
     await vi.advanceTimersByTimeAsync(60_000);
     expect(getInfo).toHaveBeenCalledTimes(1);
   });
 
-  it('отписка прерывает висящий JobInfo', async () => {
+  it('unsubscribe aborts a pending JobInfo', async () => {
     let signal!: AbortSignal;
     const { unsub } = watch((s) => ((signal = s), hang(s)));
     unsub();
     expect(signal.aborted).toBe(true);
   });
 
-  it('отписка до повтора — повтора нет', async () => {
+  it('unsubscribe before the retry: no retry', async () => {
     const getInfo = vi.fn(() => Promise.reject(new Error('net')));
     const { unsub } = watch(getInfo);
     await vi.advanceTimersByTimeAsync(1000);
@@ -175,14 +175,14 @@ describe('watchLive: повтор JobInfo', () => {
   });
 });
 
-describe('отписка источника отменяет его запросы', () => {
+describe('source unsubscribe cancels its requests', () => {
   for (const [name, make] of [['live', live], ['replay', replay]] as const) for (const op of ['blob', 'refs'] as const) {
-    it(`${name}.${op}: 4 в полёте и 4 в очереди — после отписки прерваны, очередь не стартует, ошибка AbortedError, новый источник работает`, async () => {
+    it(`${name}.${op}: 4 in flight and 4 queued: aborted after unsubscribe, the queue does not start, AbortedError, a new source works`, async () => {
       const signals: AbortSignal[] = [];
       const fetch: FetchFn = (_u, init) => (signals.push(init!.signal!), never(_u, init));
       const src = make(fetch);
       const unsub = src.subscribe(() => {}, () => {});
-      await vi.advanceTimersByTimeAsync(0); // replay: events.jsonl в полёте
+      await vi.advanceTimersByTimeAsync(0); // replay: events.jsonl in flight
       const results = hashes.slice(0, 8).map((h, k) => src[op](k, h).catch((e: Error) => e));
       await vi.advanceTimersByTimeAsync(1000);
       const started = signals.length;
@@ -190,15 +190,15 @@ describe('отписка источника отменяет его запрос
       const errs = await Promise.all(results);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(signals.every((s) => s.aborted)).toBe(true);
-      expect(signals.length).toBe(started); // очередь не доедает трафик
+      expect(signals.length).toBe(started); // the queue does not drain into traffic
       expect(errs.every((e) => e instanceof AbortedError)).toBe(true);
-      // новый источник не затронут
+      // a new source is unaffected
       const ok = make(async () => new Response(op === 'refs' ? 'null' : 'ct'));
       await expect(ok[op](0, hashes[0]!)).resolves.toEqual(op === 'refs' ? null : new TextEncoder().encode('ct'));
     });
   }
 
-  it('replay: manifest в полёте прерывается отпиской без unhandled rejection', async () => {
+  it('replay: an in-flight manifest is aborted by unsubscribe without an unhandled rejection', async () => {
     const src = replay(never);
     const unsub = src.subscribe(() => {}, () => {});
     const m = src.manifest().catch((e: Error) => e);
@@ -206,7 +206,7 @@ describe('отписка источника отменяет его запрос
     expect(await m).toBeInstanceOf(AbortedError);
   });
 
-  it('replay: ошибка отменённого events.jsonl не уходит в onError', async () => {
+  it('replay: a cancelled events.jsonl error does not reach onError', async () => {
     const onError = vi.fn();
     const unsub = replay(never).subscribe(() => {}, onError);
     await vi.advanceTimersByTimeAsync(0);

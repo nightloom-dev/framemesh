@@ -1,7 +1,7 @@
-/* /guide — справка: одна колонка, таблицы со строками через канавки (.table), без карточек и бейджей */
+/* /guide is a reference page: one column, tables with rows separated by grooves (.table), no cards or badges */
 .guide { --page-w: none; }
 .guide section { margin-bottom: 48px; }
-/* чеклист слева, «How to read the screens» справа */
+/* checklist on the left, "How to read the screens" on the right */
 .guide-cols { display: grid; gap: 48px; align-items: start; }
 .guide-cols > section { margin-top: 0; margin-bottom: 0; }
 .guide-cols + section { margin-top: 48px; }
@@ -11,7 +11,7 @@
 .guide .section-head h1 { margin: 0; }
 .guide .reset { margin-left: 16px; }
 
-/* чеклист судьи: строка — отметка с текстом и ссылка, куда идти */
+/* judge checklist: each row is a checkbox with text and a link to where to go */
 .judge-steps ol { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 16px; }
 .judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 24px; overflow-wrap: anywhere; }
 .judge-steps label { display: flex; gap: 16px; min-width: 0; cursor: pointer; }
@@ -22,7 +22,7 @@
 .judge-steps li > .button { flex: none; }
 .judge-steps > p { margin: 0; }
 
-/* как читать экраны: заголовок и абзац, одной колонкой */
+/* how to read the screens: heading and paragraph, one column */
 .guide .screens { display: grid; gap: 16px; margin: 0; }
 .guide .screens dt { font-weight: 500; }
 .guide .screens dd { margin: 4px 0 0; color: var(--ink-2); }
@@ -32,7 +32,7 @@
 @media (max-width: 599px) {
   .judge-steps li { flex-direction: column; }
   .judge-steps li > .button { margin-left: 32px; }
-  /* строка Real vs Simulated: компонент и статус в строку, пояснение под ними */
+  /* Real vs Simulated row: component and status on one line, explanation below */
   .guide .real thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .guide .real, .guide .real tbody { display: block; }
   .guide .real tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 8px 0; }

@@ -1,21 +1,21 @@
-// AC-22: до оплаты по сети идёт только шифротекст (SPEC §4.6, §9.1).
-// Без стенда — против подменного coordinator (запись synthetic); с E2E_BASE_URL — живой джоб (M2).
+// AC-22: only ciphertext crosses the network before payment (SPEC §4.6, §9.1).
+// Without a stand: against the fake coordinator (synthetic recording); with E2E_BASE_URL: a live job (M2).
 import { test, expect } from '@playwright/test';
 import { decryptFrame } from '@framemesh/protocol';
 import { FAKE_JOB, HAS_RECORDING, fakeCoordinator, waitJobDone } from './fake-coordinator.ts';
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47];
 
-/** Энтропия Шеннона, бит на байт. */
+/** Shannon entropy, bits per byte. */
 function entropy(bytes: Uint8Array): number {
   const counts = new Array<number>(256).fill(0);
   for (const b of bytes) counts[b]!++;
   return -counts.reduce((h, c) => (c ? h + (c / bytes.length) * Math.log2(c / bytes.length) : h), 0);
 }
 
-test('blob — шифротекст, refs только после оплаты, кадр проявляется после preimage', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи');
-  test.fixme(!!process.env.E2E_BASE_URL, 'живой джоб против стенда — M2 (нужен стенд и POST /api/jobs)');
+test('blob is ciphertext, refs only after payment, frame appears after preimage', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
+  test.fixme(!!process.env.E2E_BASE_URL, 'live job against the stand is M2 (needs a stand and POST /api/jobs)');
   const fake = await fakeCoordinator(page);
   const blobs = new Map<string, Uint8Array>();
   page.on('response', async (r) => {
@@ -29,22 +29,22 @@ test('blob — шифротекст, refs только после оплаты, 
   await waitJobDone(page);
   await expect(page.getByTestId('job-progress')).toHaveAttribute('data-total', String(fake.manifest.frames));
 
-  // 1. всё, что отдали как кадр, — шифротекст
+  // 1. everything served as a frame is ciphertext
   expect(blobs.size).toBeGreaterThan(0);
   for (const [h, body] of blobs) {
-    expect([...body.slice(0, 4)], `blob ${h} начинается с сигнатуры PNG`).not.toEqual(PNG_SIGNATURE);
-    expect(entropy(body), `энтропия blob ${h}`).toBeGreaterThanOrEqual(7.9);
+    expect([...body.slice(0, 4)], `blob ${h} starts with the PNG signature`).not.toEqual(PNG_SIGNATURE);
+    expect(entropy(body), `blob ${h} entropy`).toBeGreaterThanOrEqual(7.9);
   }
-  // 2. эталон и тайл не запрашивались до frame_paid своего кадра
+  // 2. reference render and tile not requested before their frame's frame_paid
   expect(fake.refsRequests.length).toBeGreaterThan(0);
   expect(fake.refsRequests.filter((r) => !r.paid)).toEqual([]);
-  // 3. preimage кадра не встречается в WS раньше его frame_paid
+  // 3. a frame's preimage does not appear in WS before its frame_paid
   const seen: string[] = [];
   for (const e of fake.sent) {
     if (e.type === 'frame_paid') expect(seen.join('\n')).not.toContain(e.preimage.slice(2));
     seen.push(JSON.stringify(e));
   }
-  // 4. после оплаты: длина blob = длина расшифрованного PNG + 16, canvas кадра непустой
+  // 4. after payment: blob length = decrypted PNG length + 16, frame canvas not empty
   const hashes = new Map<number, string>();
   let checked = 0;
   for (const e of fake.sent) {
@@ -54,7 +54,7 @@ test('blob — шифротекст, refs только после оплаты, 
     const body = blobs.get(hashes.get(e.k) ?? '');
     if (enc?.type !== 'frame_encrypted' || !body) continue;
     const png = await decryptFrame(body, e.preimage, enc.nonce, enc.aad);
-    if (!png) continue; // попытка W2 с чужим ключом — GCM_AUTH_FAIL, расшифровки нет
+    if (!png) continue; // W2 attempt with a foreign key: GCM_AUTH_FAIL, nothing to decrypt
     expect(body.length).toBe(png.length + 16);
     checked++;
   }

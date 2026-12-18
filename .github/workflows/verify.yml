@@ -19,7 +19,7 @@ jobs:
         run: if ls e2e/*.spec.ts >/dev/null 2>&1; then npx playwright install --with-deps chromium; fi
       - run: scripts/verify
 
-  # AC-31: команды README на чистом clone, без ручных правок.
+  # AC-31: README commands on a clean clone, no manual edits.
   clean-clone:
     runs-on: ubuntu-latest
     steps:
@@ -34,7 +34,7 @@ jobs:
           npm test
           if [ -f infra/docker-compose.yml ]; then docker compose -f infra/docker-compose.yml --env-file .env.example config -q; fi
 
-  # AC-32: секретов в рабочем дереве нет.
+  # AC-32: no secrets in the working tree.
   gitleaks:
     runs-on: ubuntu-latest
     steps:

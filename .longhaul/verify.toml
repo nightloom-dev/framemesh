@@ -1,5 +1,5 @@
-# Шаги стека для scripts/verify (профиль ts). Порядок = порядок выполнения.
-# Пути, которые ветка воркера не меняет (в дополнение к базовым из scripts/lhlib.py).
+# Stack steps for scripts/verify (ts profile). Order = execution order.
+# Paths a worker branch must not change (on top of the base ones in scripts/lhlib.py).
 worker_protected = ["tsconfig.base.json", ".dependency-cruiser.cjs", "eslint.config.js", "tsconfig.json", "playwright.config.ts", "vitest.config.ts"]
 
 [[step]]
@@ -26,21 +26,21 @@ when = "e2e/*.spec.ts"
 [test_count]
 run = "npx vitest list --json --passWithNoTests 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'"
 
-# Процесс проекта (scripts/hydrate, scripts/land).
+# Project process (scripts/hydrate, scripts/land).
 [process]
-gates = false         # хакатон: вехи без гейтов людей, демо — сообщением to:human
-state_chars = 4000    # лимит STATE машины в bd
+gates = false         # hackathon: milestones without human gates, demo via a to:human message
+state_chars = 4000    # limit for the machine STATE in bd
 
-# Лимиты доков в символах сверх встроенных (AGENTS.md 12000, модули 8000, ADR 4000, ...).
-# Красный — только если ветка раздувает файл сверх лимита.
+# Doc size limits in characters on top of the built-in ones (AGENTS.md 12000, modules 8000, ADR 4000, ...).
+# Red only if the branch grows a file past its limit.
 [limits]
 # "docs/spec/ASSUMPTIONS.md" = 20000
 
-# Номера, которые две ветки не должны занять одновременно (ADR проверяются всегда).
+# Numbers two branches must not take at the same time (ADRs are always checked).
 [unique_numbers]
-dirs = []             # например ["migrations"]
-ids = []              # например [{ file = "docs/spec/ASSUMPTIONS.md", regex = '^## (A-\d+)' }]
+dirs = []             # e.g. ["migrations"]
+ids = []              # e.g. [{ file = "docs/spec/ASSUMPTIONS.md", regex = '^## (A-\d+)' }]
 
-# Проектная уборка для `scripts/hydrate gc` (контейнеры, кэши сборки).
+# Project cleanup for `scripts/hydrate gc` (containers, build caches).
 [gc]
 # run = "docker compose -p framemesh down --remove-orphans"

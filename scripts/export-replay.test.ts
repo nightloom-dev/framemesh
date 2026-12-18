@@ -13,7 +13,7 @@ const dir = () => {
 };
 afterEach(() => tmp.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-test('копирует запись целиком и делает её записью по умолчанию', () => {
+test('copies the whole recording and makes it the default', () => {
   const from = dir();
   const to = dir();
   cpSync(SYNTHETIC, join(from, 'run-1'), { recursive: true });
@@ -23,7 +23,7 @@ test('копирует запись целиком и делает её запи
   expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'run-1' });
 });
 
-test('недописанный файл результата (*.tmp) в экспорт не попадает', () => {
+test('an unfinished result file (*.tmp) is not exported', () => {
   const from = dir();
   const to = dir();
   cpSync(SYNTHETIC, join(from, 'cut'), { recursive: true });
@@ -33,7 +33,7 @@ test('недописанный файл результата (*.tmp) в эксп
   expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'cut' });
 });
 
-test('index.json перечисляет файлы результата каждой записи, у записей без них — ничего', () => {
+test('index.json lists the result files of each recording, nothing for recordings without them', () => {
   const from = dir();
   const to = dir();
   cpSync(SYNTHETIC, join(from, 'with-out'), { recursive: true });
@@ -41,14 +41,14 @@ test('index.json перечисляет файлы результата кажд
   exportReplay('with-out', from, to);
   cpSync(SYNTHETIC, join(from, 'plain'), { recursive: true });
   exportReplay('plain', from, to);
-  // запись, экспортированная раньше, остаётся в списке
+  // a recording exported earlier stays in the list
   expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8'))).toEqual({ default: 'plain', outputs: { 'with-out': ['zip'] } });
   writeFileSync(join(from, 'plain', 'output.mp4'), 'mp4');
   exportReplay('plain', from, to);
   expect(JSON.parse(readFileSync(join(to, 'index.json'), 'utf8')).outputs).toEqual({ 'with-out': ['zip'], plain: ['mp4'] });
 });
 
-test('неполная запись, чужое имя и лишний размер — ошибка, а не тихая копия', () => {
+test('an incomplete recording, a foreign name or excess size is an error, not a silent copy', () => {
   const from = dir();
   const to = dir();
   cpSync(SYNTHETIC, join(from, 'run-1'), { recursive: true });
@@ -57,5 +57,5 @@ test('неполная запись, чужое имя и лишний разм�
   expect(() => exportReplay('../etc', from, to)).toThrow(/bad run name/);
   cpSync(SYNTHETIC, join(from, 'big'), { recursive: true });
   writeFileSync(join(from, 'big', 'blobs', 'pad.bin'), new Uint8Array(31 * 1024 * 1024));
-  expect(() => exportReplay('big', from, to)).toThrow(/30 МБ/);
+  expect(() => exportReplay('big', from, to)).toThrow(/30 MB/);
 });

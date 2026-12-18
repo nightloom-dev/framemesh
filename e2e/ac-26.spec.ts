@@ -1,8 +1,8 @@
-// AC-26: Replay работает без сервера и с настоящей криптой (SPEC §9.4).
+// AC-26: Replay works without a server and with real crypto (SPEC §9.4).
 import { test, expect, type Page } from '@playwright/test';
 import { DEFAULT_RUN_DIR, HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
-/** Режет все обращения к backend и возвращает их список. */
+/** Aborts every backend request and returns the list of them. */
 async function blockBackend(page: Page): Promise<string[]> {
   const hits: string[] = [];
   await page.route(/\/(api|ws)\//, (r) => {
@@ -16,8 +16,8 @@ async function blockBackend(page: Page): Promise<string[]> {
   return hits;
 }
 
-test('запись проигрывается целиком без backend: CB, Inspector, SHA-256 match', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
+test('recording plays in full without backend: CB, Inspector, SHA-256 match', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording (framemesh-920.7)');
   const hits = await blockBackend(page);
   await page.goto('/recording?speed=20');
   await expect(page.getByTestId('mode-badge')).toHaveText('Recording');
@@ -28,11 +28,11 @@ test('запись проигрывается целиком без backend: CB,
   expect(hits).toEqual([]);
 });
 
-test('подменённый байт в blob записи → GCM_AUTH_FAIL', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
-  // страница играет запись по умолчанию — подменяем blob её кадра 0
+test('tampered byte in a recording blob → GCM_AUTH_FAIL', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording (framemesh-920.7)');
+  // the page plays the default recording: tamper with the blob of its frame 0
   const enc = recording(DEFAULT_RUN_DIR).events.find((e) => e.type === 'frame_encrypted' && e.k === 0);
-  if (enc?.type !== 'frame_encrypted') throw new Error('в записи нет frame_encrypted для кадра 0');
+  if (enc?.type !== 'frame_encrypted') throw new Error('recording has no frame_encrypted for frame 0');
   await blockBackend(page);
   await page.route(`**/blobs/${enc.payment_hash}.bin`, async (r) => {
     const body = await (await r.fetch()).body();
@@ -41,6 +41,6 @@ test('подменённый байт в blob записи → GCM_AUTH_FAIL', a
   });
   await page.goto('/recording?speed=20');
   await expect(page.getByTestId('frame-0')).toHaveAttribute('data-verdict', 'GCM_AUTH_FAIL', { timeout: 60_000 });
-  // остальные кадры не задеты
+  // other frames are unaffected
   await expect(page.getByTestId('frame-1')).toHaveAttribute('data-verdict', 'PASS', { timeout: 60_000 });
 });

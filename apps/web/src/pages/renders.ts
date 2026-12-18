@@ -1,4 +1,4 @@
-// Чистая сборка строк списка рендеров: история браузера + ответы GET /api/jobs/<id> (ADR-0021). Без DOM.
+// Pure build of render list rows: browser history + GET /api/jobs/<id> answers (ADR-0021). No DOM.
 import { DEMO_SCENES, type JobInfo, type ReplayIndex } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
 import { formatCkb, workerLabel } from '../format.ts';
@@ -8,45 +8,45 @@ import { replayBase } from '../session-logic.ts';
 import { createLimiter } from '../source/types.ts';
 import { statusWord } from '../ui/status.ts';
 
-/** Ответ стенда по одному джобу: известен, забыт (404: джобы живут в памяти coordinator) или не получен. */
+/** Stand answer for one job: known, forgotten (404: jobs live in coordinator memory) or not received. */
 export type StatusResult = { kind: 'ok'; info: JobInfo } | { kind: 'forgotten' } | { kind: 'unavailable' };
 
-/** Столбик штрихкода на кадр: проверен (PASS), провал (штриховка), ещё нет вердикта (пустая ниша). */
+/** Barcode bar per frame: verified (PASS), failed (hatched), no verdict yet (empty niche). */
 export type Bar = 'verified' | 'failed' | 'empty';
 
 export interface RenderRow {
-  /** запись Replay или рендер этого браузера */
+  /** a Replay recording or a render from this browser */
   recording: boolean;
   id: string;
-  /** читаемое имя: название сцены, у записи — имя записи */
+  /** readable name: the scene title, or the recording name for a recording */
   title: string;
   href: string;
-  /** статус как пришёл (`done`, `running`…); null — не известен (грузится, забыт, стенд недоступен) */
+  /** status as received (`done`, `running`…); null: unknown (loading, forgotten, stand unavailable) */
   status: string | null;
-  /** одно слово строчными (statusWord, SPEC §10; заглавную ставит css): running, paused, complete, stopped…; null — стенд недоступен */
+  /** one lowercase word (statusWord, SPEC §10; css capitalizes): running, paused, complete, stopped…; null: stand unavailable */
   label: string | null;
   forgotten: boolean;
-  /** штрихкод: столбик на кадр по вердиктам; пусто — данных нет */
+  /** barcode: one bar per frame from verdicts; empty: no data */
   bars: Bar[];
-  /** «7 / 24»; '' — не известно */
+  /** "7 / 24"; '': unknown */
   frames: string;
-  /** CKB без единицы (formatCkb); '' — ноль или не известно (ноль не новость) */
+  /** CKB without unit (formatCkb); '': zero or unknown (zero is not news) */
   paid: string;
   paidShannons: number;
-  /** провалы CB × цена; null — провалов нет */
+  /** CB failures × price; null: no failures */
   lost: string | null;
   lostShannons: number;
-  /** «W2 cut off» */
+  /** "W2 cut off" */
   lostNote: string;
-  /** tx квитанции на L1 */
+  /** L1 receipt tx */
   tx: string | null;
-  /** готовый рендер без квитанции — кнопка получить квитанцию */
+  /** finished render without a receipt: show the get-receipt button */
   canAnchor: boolean;
-  /** квитанция есть, но не committed — опрашиваем */
+  /** receipt exists but not committed: keep polling */
   anchorPending: boolean;
-  /** ISO 8601 создания; null — у записи нет */
+  /** creation time, ISO 8601; null for a recording */
   startedAt: string | null;
-  /** ссылка на ZIP; null — нечего скачать */
+  /** ZIP link; null: nothing to download */
   download: string | null;
 }
 
@@ -57,19 +57,19 @@ const barsOf = (info: JobInfo): Bar[] => {
   return Array.from({ length: info.frames }, (_, k): Bar => (!by.has(k) ? 'empty' : by.get(k) === 'PASS' ? 'verified' : 'failed'));
 };
 
-/** Превью демо-сцены: кадр, отрендеренный Cycles из `scenes/<id>.blend` размером джоба; лежит в `public/scenes/`. */
+/** Demo scene preview: a frame rendered by Cycles from `scenes/<id>.blend` at job size; lives in `public/scenes/`. */
 export const scenePreview = (scene: string): string => `/scenes/${scene}.jpg`;
 
 export const sceneTitle = (scene: string): string => DEMO_SCENES.find((s) => s.scene_id === scene)?.title ?? 'Custom .blend';
 
-/** История + известные статусы (по id) + записи Replay → строки таблицы. Нет записи в `statuses` — статус грузится. */
+/** History + known statuses (by id) + Replay recordings → table rows. No entry in `statuses` means the status is loading. */
 export function buildRows(history: RenderEntry[], statuses: Record<string, StatusResult>, standDown = false, index: ReplayIndex | null = null): RenderRow[] {
   const renders = history.map((e): RenderRow => {
     const st = statuses[e.job_id];
     const ok = st?.kind === 'ok' ? st.info : null;
     const bad = ok ? ok.verdicts.filter((v) => v.verdict !== 'PASS') : [];
     const workers = [...new Set(bad.map((v) => workerLabel(v.worker)))];
-    // verdicts хранит последний вердикт на кадр: после CB кадр пересчитан и стал PASS, срабатывание помнит только история (trips)
+    // verdicts keeps the last verdict per frame: after CB the frame is re-rendered and becomes PASS; only history (trips) remembers the trip
     const lostCount = ok ? Math.max(e.trips ?? 0, bad.length) : 0;
     const paidShannons = ok ? (ok.verdicts.length + lostCount - bad.length) * ok.price : 0;
     const lostShannons = ok ? lostCount * ok.price : 0;
@@ -113,7 +113,7 @@ export const filterCounts = (rows: RenderRow[]): Record<RenderFilter, number> =>
   breaker: rows.filter((r) => matchesFilter(r, 'breaker')).length,
 });
 
-/** Итог: «0.60 CKB paid» и «0.15 CKB lost»; ноль — null (не новость). Записи не считаются: платежей в них нет в index.json. */
+/** Totals: "0.60 CKB paid" and "0.15 CKB lost"; zero is null (not news). Recordings are not counted: index.json has no payments for them. */
 export function summarize(rows: RenderRow[]): { paid: string | null; lost: string | null } {
   const mine = rows.filter((r) => !r.recording);
   const paid = mine.reduce((a, r) => a + r.paidShannons, 0);
@@ -121,7 +121,7 @@ export function summarize(rows: RenderRow[]): { paid: string | null; lost: strin
   return { paid: paid ? `${formatCkb(paid)} CKB paid` : null, lost: lost ? `${formatCkb(lost)} CKB lost` : null };
 }
 
-/** Статусы джобов, не больше 4 запросов разом; `onStatus` зовётся по мере ответов, после `signal.abort()` — нет. */
+/** Job statuses, at most 4 requests at once; `onStatus` is called as answers arrive, never after `signal.abort()`. */
 export async function loadStatuses(
   ids: string[],
   get: (id: string, signal: AbortSignal) => Promise<JobInfo>,
@@ -132,7 +132,7 @@ export async function loadStatuses(
   await Promise.all(
     ids.map((id) =>
       limit(async () => {
-        if (signal.aborted) return; // очередь после abort запросов не делает
+        if (signal.aborted) return; // the queue sends no requests after abort
         try {
           const info = await get(id, signal);
           if (!signal.aborted) onStatus(id, { kind: 'ok', info });
@@ -145,7 +145,7 @@ export async function loadStatuses(
   );
 }
 
-/** Загрузка статусов для эффекта: сети нет, стенд недоступен или ids пусты — запросов нет (undefined); иначе возвращает очистку, прерывающую запросы и очередь. */
+/** Status loading for an effect: no network, stand unavailable or empty ids means no requests (undefined); otherwise returns a cleanup that aborts the requests and the queue. */
 export function watchStatuses(
   { network, down, ids }: { network: unknown; down: boolean; ids: string[] },
   get: (id: string, signal: AbortSignal) => Promise<JobInfo>,
@@ -157,7 +157,7 @@ export function watchStatuses(
   return () => ac.abort();
 }
 
-/** Записи из индекса: запись по умолчанию первой, дальше ключи outputs без повторов. */
+/** Recordings from the index: the default recording first, then outputs keys without duplicates. */
 export function replayRuns(index: ReplayIndex | null): { run: string; isDefault: boolean }[] {
   if (!index) return [];
   const runs = [index.default, ...Object.keys(index.outputs ?? {})].filter(Boolean);

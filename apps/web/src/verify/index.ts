@@ -3,12 +3,12 @@ import type { Hex } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
 import { checkStore, type FrameCheck } from './store.ts';
 
-/** Результат проверки попытки (blob, расшифрованный PNG, вердикт); Inspector берёт готовое, не пересчитывая. */
+/** Attempt check result (blob, decrypted PNG, verdict); Inspector reads it as is, without recomputing. */
 export function useFrameCheck(payment_hash: Hex | undefined): FrameCheck | undefined {
   return useSyncExternalStore(checkStore.subscribe, () => (payment_hash ? checkStore.get(payment_hash) : undefined));
 }
 
-/** Запускает загрузку и проверку всех попыток джоба; вызывается один раз (Timeline). */
+/** Starts loading and checking all attempts of the job; called once (Timeline). */
 export function useFrameVerification(): void {
   const { view, source } = useJobSession();
   useEffect(() => {
@@ -22,7 +22,7 @@ export function useFrameVerification(): void {
   }, [view.frames, source]);
 }
 
-/** Перерисовка на любое изменение кэша (прогресс, платёжный лог). */
+/** Redraw on any cache change (progress, payment log). */
 export function useCheckVersion(): number {
   return useSyncExternalStore(checkStore.subscribe, checkStore.version);
 }

@@ -1,4 +1,4 @@
-/* схема каналов: узлы — ниши, между ними линии; линия несёт смысл (готов / не готов / нет канала) */
+/* channel diagram: nodes are niches joined by lines; the line carries meaning (ready / not ready / no channel) */
 .topology-bar .scheme {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(112px, 1fr) minmax(0, 1fr) minmax(112px, 1fr) minmax(0, 1fr);

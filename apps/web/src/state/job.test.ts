@@ -8,14 +8,14 @@ const run = (events: SourceEvent[]) => events.reduce(jobReducer, initialJobView)
 const happy: SourceEvent[] = [ev.job_state, ev.frame_assigned, ev.frame_encrypted, ev.frame_paid, ev.frame_verified, ev.balances];
 
 describe('jobReducer', () => {
-  it('job_info кладёт состояние из JobInfo, пока событий не было; позднее job_state главнее, поздний job_info не затирает', () => {
+  it('job_info sets state from JobInfo until events arrive; a later job_state wins, a late job_info does not overwrite', () => {
     const info: SourceEvent = { type: 'job_info', status: 'queued', position: 2, eta_s: 40 };
     const v = run([info]);
     expect([v.status, v.position, v.eta_s]).toEqual(['queued', 2, 40]);
     expect(run([info, ev.job_state]).status).toBe('running');
     expect(run([ev.job_state, info]).status).toBe('running');
   });
-  it('время: запуск — первый running, status_ts — последняя смена статуса; очередь и job_info запуска не дают', () => {
+  it('time: start is the first running, status_ts is the last status change; queued and job_info do not set start', () => {
     const t = ev.job_state.ts;
     const state = (status: 'queued' | 'running' | 'paused' | 'done', ts: number): SourceEvent => ({ type: 'job_state', status, ts });
     expect(run([{ type: 'job_info', status: 'running' }])).toMatchObject({ started_ts: null, status_ts: null });
@@ -24,7 +24,7 @@ describe('jobReducer', () => {
     expect(v).toMatchObject({ started_ts: t + 1000, status_ts: t + 9000 });
     expect(run([state('running', t), { type: 'reset' }])).toMatchObject({ started_ts: null, status_ts: null });
   });
-  it('собирает попытку кадра из событий фикстур', () => {
+  it('builds a frame attempt from fixture events', () => {
     const v = run([...happy, ev.job_done]);
     expect(v.status).toBe('running');
     expect(v.eta_s).toBe(30);
@@ -51,7 +51,7 @@ describe('jobReducer', () => {
     ]);
   });
 
-  it('CB и переназначение кадра другому воркеру дают вторую попытку', () => {
+  it('CB and reassignment of the frame to another worker produce a second attempt', () => {
     const k = 4;
     const v = run([
       { ...ev.frame_assigned, k, worker: 'w2' },
@@ -71,7 +71,7 @@ describe('jobReducer', () => {
     expect(v.breakers).toEqual([ev.circuit_breaker]);
   });
 
-  it('повторный frame_assigned без следов заменяет попытку (кадр вернулся в очередь)', () => {
+  it('a repeated frame_assigned without traces replaces the attempt (frame returned to the queue)', () => {
     const k = 0;
     const v = run([
       { ...ev.frame_assigned, k, worker: 'w1', ts: 100 },
@@ -80,7 +80,7 @@ describe('jobReducer', () => {
     expect(v.frames[k]).toEqual([{ worker: 'w2', assigned_ts: 200 }]);
   });
 
-  it('после провала (encrypted, verified с провалом, CB) новое объявление добавляет попытку', () => {
+  it('after a failure (encrypted, failed verified, CB) a new assignment adds an attempt', () => {
     const k = 4;
     const v = run([
       { ...ev.frame_assigned, k, worker: 'w2' },
@@ -93,7 +93,7 @@ describe('jobReducer', () => {
     expect(v.frames[k]!.map((a) => a.worker)).toEqual(['w2', 'w3']);
   });
 
-  it('перевыдача после оплаты без вердикта и CB добавляет попытку, следы первой остаются', () => {
+  it('reassignment after payment without verdict or CB adds an attempt, the first keeps its traces', () => {
     const k = 2;
     const v = run([
       { ...ev.frame_assigned, k, worker: 'w1' },
@@ -105,7 +105,7 @@ describe('jobReducer', () => {
     expect(v.frames[k]![0]).toMatchObject({ payment_hash: ev.frame_encrypted.payment_hash, preimage: ev.frame_paid.preimage });
   });
 
-  it('CB до frame_encrypted: следующее объявление добавляет попытку, у первой cb', () => {
+  it('CB before frame_encrypted: the next assignment adds an attempt, the first has cb', () => {
     const k = 6;
     const v = run([
       { ...ev.frame_assigned, k, worker: 'w1' },
@@ -116,7 +116,7 @@ describe('jobReducer', () => {
     expect(v.frames[k]![0]!.cb?.reason).toBe('INVOICE_FAIL');
   });
 
-  it('пауза: три кадра объявлены заново — по одной попытке', () => {
+  it('pause: three frames assigned again, one attempt each', () => {
     const ks = [0, 1, 2];
     const v = run([
       ...ks.map((k) => ({ ...ev.frame_assigned, k, worker: 'w1' as const })),
@@ -125,26 +125,26 @@ describe('jobReducer', () => {
     for (const k of ks) expect(v.frames[k]).toEqual([{ worker: 'w1', assigned_ts: 999 }]);
   });
 
-  it('начальные балансы — первое событие, текущие — последнее', () => {
+  it('initial balances are the first event, current ones the last', () => {
     const later = { ...ev.balances, artist: 1, ts: ev.balances.ts + 1 };
     const v = run([ev.balances, later]);
     expect(v.initialBalances?.artist).toBe(ev.balances.artist);
     expect(v.balances?.artist).toBe(1);
   });
 
-  it('reset перед повтором истории не дублирует кадры и CB', () => {
+  it('reset before a history replay does not duplicate frames or CB', () => {
     const once = run([...happy, ev.circuit_breaker]);
     const twice = run([...happy, ev.circuit_breaker, { type: 'reset' }, ...happy, ev.circuit_breaker]);
     expect(twice).toEqual(once);
     expect(twice.frames[3]).toHaveLength(1);
   });
 
-  it('неизвестный type не ломает состояние', () => {
+  it('an unknown type does not break the state', () => {
     const before = run(happy);
     expect(jobReducer(before, { type: 'future', ts: 1 } as unknown as SourceEvent)).toBe(before);
   });
 
-  it('не мутирует предыдущее состояние', () => {
+  it('does not mutate the previous state', () => {
     const before = run([ev.frame_assigned]);
     const snap = structuredClone(before);
     jobReducer(before, ev.frame_encrypted);

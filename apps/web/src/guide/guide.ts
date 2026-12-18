@@ -1,4 +1,4 @@
-// Чистая логика /guide: разбор metrics.jsonl и отметки шагов. Без DOM; единственный запрос — metrics.jsonl (со сроком).
+// Pure logic for /guide: metrics.jsonl parsing and step checkmarks. No DOM; the only request is metrics.jsonl (with a timeout).
 import type { FrameMetrics, MetricsSummary } from '@framemesh/protocol';
 import { formatMs } from '../format.ts';
 import { replayBase, resolveRun } from '../session-logic.ts';
@@ -7,7 +7,7 @@ import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 
-/** 2-minute judge test (SPEC §9.2): отметки ставит судья руками (R-13). */
+/** 2-minute judge test (SPEC §9.2): the judge ticks steps by hand (R-13). */
 export const JUDGE_STEPS: { title: string; text: string; href: string; link: string }[] = [
   { title: 'Render and watch frames unlock', text: 'Pick a scene and press Render over Fiber. Each frame arrives encrypted and opens when its payment settles and returns the key.', href: '/studio', link: 'Go to Studio' },
   { title: 'Inspect one frame', text: 'Click any frame in the grid. The Inspector shows its checks and the receipt of its payment.', href: '/studio', link: 'Go to the grid' },
@@ -18,8 +18,8 @@ export const JUDGE_STEPS: { title: string; text: string; href: string; link: str
 export const STEP_COUNT = JUDGE_STEPS.length;
 
 /**
- * Строки jsonl → FrameMetrics; пустые строки пропускаются. null — записи нет: пустой текст или html
- * (vite preview на отсутствующий файл отдаёт index.html с кодом 200). Битая строка — исключение.
+ * jsonl lines → FrameMetrics; blank lines are skipped. null means there is no recording: empty text or html
+ * (vite preview serves index.html with 200 for a missing file). A malformed line throws.
  */
 export function parseMetricsJsonl(text: string): FrameMetrics[] | null {
   if (text.trimStart().startsWith('<')) return null;
@@ -27,7 +27,7 @@ export function parseMetricsJsonl(text: string): FrameMetrics[] | null {
   return rows.length ? rows : null;
 }
 
-/** Отметки шагов из localStorage: мусор → все сняты. */
+/** Step checkmarks from localStorage: garbage → all unchecked. */
 export function parseSteps(raw: string | null): boolean[] {
   try {
     const v: unknown = JSON.parse(raw ?? '[]');
@@ -41,18 +41,18 @@ export function toggleStep(steps: boolean[], i: number): boolean[] {
   return steps.map((s, j) => (j === i ? !s : s));
 }
 
-/** Ячейки p50/p95 этапа: p95 = 0 — замера не было (coordinator пишет 0 = unknown), показываем «—». */
+/** p50/p95 cells for a stage: p95 = 0 means no measurement (the coordinator writes 0 = unknown), shown as "—". */
 export function stageCells(stage: MetricsSummary['render_ms']): [string, string] {
   return stage.p95 === 0 ? ['—', '—'] : [formatMs(stage.p50), formatMs(stage.p95)];
 }
 
-/** Запись по умолчанию: /replay/index.json → metrics.jsonl; null — записи нет. */
+/** Default recording: /replay/index.json → metrics.jsonl; null means there is no recording. */
 export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise<{ run: string; rows: FrameMetrics[] } | null> {
   const loaded = await fetchReplayIndex(fetchFn);
   if (loaded && 'error' in loaded) throw new Error(loaded.error);
   const run = resolveRun(null, indexOf(loaded));
   if (!run) return null;
-  // срок на запрос и чтение тела; по сроку — ошибка, /guide показывает «Metrics unavailable: …» как при сбое индекса
+  // the timeout covers the request and reading the body; on timeout it throws and /guide shows "Metrics unavailable: …" as on an index failure
   const rows = await withTimeout(SOURCE_TIMEOUT_MS, async (signal) => {
     const res = await fetchFn(`${replayBase(run)}/metrics.jsonl`, { signal });
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
@@ -61,7 +61,7 @@ export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise
   return rows && { run, rows };
 }
 
-/** Шаги установки add-on (адрес стенда — отдельной строкой в AddonInstall). */
+/** Add-on install steps (the stand address is a separate line in AddonInstall). */
 export const ADDON_STEPS = [
   'Download the add-on.',
   'In Blender, open Edit → Preferences → Add-ons, choose Install from Disk, pick framemesh_addon.py and enable it.',

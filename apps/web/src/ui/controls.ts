@@ -12,29 +12,29 @@ const BY_STATUS: Partial<Record<JobStatus, JobAction[]>> = {
   paused: ['resume', 'cancel'],
 };
 
-/** Какие действия доступны в статусе; null (статус неизвестен) и финальные — никаких. */
+/** Actions available in a status; none for null (unknown status) and final statuses. */
 export function availableActions(status: JobStatus | null): JobAction[] {
   return (status && BY_STATUS[status]) || [];
 }
 
-/** Джоб завершён (done, cancelled, failed): статус известен и действий нет. */
+/** Job is finished (done, cancelled, failed): the status is known and no actions remain. */
 export const isFinished = (status: JobStatus | null): boolean => status !== null && availableActions(status).length === 0;
 
-/** POST /api/jobs/:id/<action>; ошибка API — исключение с её текстом. */
+/** POST /api/jobs/:id/<action>; an API error throws with its text. */
 export async function postJobAction(jobId: string, action: JobAction): Promise<void> {
   await postJson(`/api/jobs/${encodeURIComponent(jobId)}/${action}`);
 }
 
-/** Скорости Replay в шапке (`?speed=`). */
+/** Replay speeds in the header (`?speed=`). */
 export const REPLAY_SPEEDS = [1, 5, 20] as const;
 
-/** Читаемое имя рендера: сцена из истории браузера («Neon Fiber Crystal», «Custom .blend»); записи нет — «Render»; запись — «Recording». Хеш — вторичным текстом рядом. */
+/** Readable render name: the scene from browser history ("Neon Fiber Crystal", "Custom .blend"); "Render" with no history entry; "Recording" for a recording. The hash goes next to it as secondary text. */
 export function jobTitle(mode: 'live' | 'replay', scene: string | null | undefined): string {
   if (mode === 'replay') return 'Recording';
   return scene ? sceneTitle(scene) : 'Render';
 }
 
-/** Строка рендера: оплачено (цена + комиссия по оплаченным попыткам; оплат или цены нет — null) и потеряно на попытках, отсечённых Circuit Breaker. */
+/** Render row: paid (price + fee over paid attempts; null without payments or price) and lost on attempts cut off by the Circuit Breaker. */
 export function jobMoney(frames: Record<number, Attempt[]>, price: Shannons | null): { spent: Shannons | null; lost: Shannons } {
   const attempts = Object.values(frames).flat();
   const t = paymentTotals(attempts.filter((a) => a.preimage && a.payment_hash), price);
@@ -42,8 +42,8 @@ export function jobMoney(frames: Record<number, Attempt[]>, price: Shannons | nu
 }
 
 /**
- * Когда джоб запущен и сколько шёл: Started «4 min ago» (точное время — в `title`) и, у завершённого, Took «2 min 53 s»
- * (от первого `running` до последней смены статуса, паузы входят). Запуска в событиях нет — пусто.
+ * When the job started and how long it ran: Started "4 min ago" (exact time in `title`) and, once finished, Took "2 min 53 s"
+ * (from the first `running` to the last status change, pauses included). Empty when the events have no start.
  */
 export function jobTiming(view: Pick<JobView, 'status' | 'started_ts' | 'status_ts'>, now = Date.now()): { label: string; value: string; title?: string }[] {
   if (view.started_ts === null) return [];
@@ -52,13 +52,13 @@ export function jobTiming(view: Pick<JobView, 'status' | 'started_ts' | 'status_
   return parts;
 }
 
-/** Сколько строк лога платежей видно, пока он свёрнут; короткий «хвост» (до пяти строк) не прячем. */
+/** How many payment log rows are visible while it is collapsed; a short tail (up to five rows) is not hidden. */
 export const PAYMENTS_SHOWN = 10;
 const PAYMENTS_TAIL = 5;
 
 /**
- * С какой строки лог платежей сворачивается; null — не сворачивается. Только завершённый джоб: пока он идёт,
- * новые оплаты встают в конец списка и должны быть на виду.
+ * Row from which the payment log collapses; null means it does not. Finished jobs only: while a job runs,
+ * new payments land at the end of the list and must stay visible.
  */
 export function paymentsFold(count: number, status: JobStatus | null): number | null {
   return isFinished(status) && count > PAYMENTS_SHOWN + PAYMENTS_TAIL ? PAYMENTS_SHOWN : null;
@@ -67,12 +67,12 @@ export function paymentsFold(count: number, status: JobStatus | null): number | 
 export type PageState = 'job' | 'queued' | 'error' | 'offline';
 
 /**
- * Одно состояние страницы вместо выключенных панелей. Пока событий джоба нет: ошибка (джоб не найден, негодный id,
- * сбой Replay) — `error`, но Live при недоступном стенде — `offline`; очередь — `queued` (шапка остаётся).
- * Live без годного id — всегда `error`. Есть события — `job`, ошибка при этом показывается строкой над областями.
+ * One page state instead of disabled panels. Before any job events: an error (job not found, invalid id,
+ * Replay failure) gives `error`, but Live with the stand down gives `offline`; a queue gives `queued` (the header stays).
+ * Live without a valid id is always `error`. With events it is `job`, and an error shows as a line above the areas.
  */
 export function pageState(p: { mode: 'live' | 'replay'; status: JobStatus | null; error: string | null; jobNotFound: boolean; networkDown: boolean; jobId: string | null }): PageState {
-  if (p.mode === 'live' && !p.jobId) return 'error'; // негодный id: запрос не уходит при любом стенде
+  if (p.mode === 'live' && !p.jobId) return 'error'; // invalid id: no request is sent, whatever the stand state
   if (p.status === null) {
     const offline = p.mode === 'live' && p.networkDown && !p.jobNotFound;
     if (p.error && !offline) return 'error';

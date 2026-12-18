@@ -19,8 +19,8 @@ const png = Uint8Array.from({ length: 300 }, (_, i) => (i * 7) & 255);
 const aad = encodeAad("job_1", 3, "0xabc");
 const z = (n: number): Hex => `0x${"00".repeat(n)}`;
 
-describe("форматы", () => {
-  it("aad и description", () => {
+describe("formats", () => {
+  it("aad and description", () => {
     expect(aad).toBe("job_1:3:0xabc");
     expect(invoiceDescription("job_1", 3)).toBe("job_1:3");
   });
@@ -31,7 +31,7 @@ describe("форматы", () => {
     for (const bad of ["0xabc", "0xzz", "00ab", "ab"])
       expect(() => hexToBytes(bad)).toThrow();
   });
-  it("base64 туда-обратно", () => {
+  it("base64 round trip", () => {
     const big = new Uint8Array(100_000).map((_, i) => i & 255);
     expect(fromBase64(toBase64(big))).toEqual(big);
     expect(toBase64(new TextEncoder().encode("abc"))).toBe("YWJj");
@@ -44,21 +44,21 @@ describe("форматы", () => {
 });
 
 describe("AES-GCM", () => {
-  it("encrypt → decrypt побайтно, размеры", async () => {
+  it("encrypt → decrypt byte for byte, sizes", async () => {
     const { key, nonce, ct } = await encryptFrame(png, aad);
     expect(hexToBytes(key).length).toBe(32);
     expect(hexToBytes(nonce).length).toBe(12);
     expect(ct.length).toBe(png.length + 16);
     expect(await decryptFrame(ct, key, nonce, aad)).toEqual(png);
   });
-  it("opts.key/nonce уважаются", async () => {
+  it("opts.key/nonce are honored", async () => {
     const o = {
       key: `0x${"11".repeat(32)}` as Hex,
       nonce: `0x${"22".repeat(12)}` as Hex,
     };
     expect(await encryptFrame(png, aad, o)).toMatchObject(o);
   });
-  it("чужой ключ, aad с другим k или node_id → null", async () => {
+  it("wrong key, aad with another k or node_id → null", async () => {
     const { key, nonce, ct } = await encryptFrame(png, aad);
     expect(
       await decryptFrame(ct, `0x${"11".repeat(32)}`, nonce, aad),
@@ -78,11 +78,11 @@ describe("merkleRoot", () => {
   const c = `0x${"cc".repeat(32)}` as Hex;
   const pair = (l: Hex, r: Hex) =>
     sha256(Uint8Array.from([...hexToBytes(l), ...hexToBytes(r)]));
-  it("лист не 32 байта → throw", async () => {
+  it("leaf not 32 bytes → throw", async () => {
     await expect(merkleRoot([a, "0xaabb"])).rejects.toThrow();
     await expect(merkleRoot([`0x${"aa".repeat(33)}`])).rejects.toThrow();
   });
-  it("0, 1, 2, 3 листа", async () => {
+  it("0, 1, 2, 3 leaves", async () => {
     expect(await merkleRoot([])).toBe(z(32));
     expect(await merkleRoot([a])).toBe(a);
     expect(await merkleRoot([a, b])).toBe(await pair(a, b));
@@ -108,7 +108,7 @@ describe("verifyFrame", () => {
     };
     return base;
   }
-  it("расшифрованный не-PNG возвращается в png при SSIM_FAIL", async () => {
+  it("decrypted non-PNG is returned in png on SSIM_FAIL", async () => {
     const r = await verifyFrame(await make());
     expect(r.verdict).toBe("SSIM_FAIL");
     expect(r.png).toEqual(png);
@@ -123,7 +123,7 @@ describe("verifyFrame", () => {
     });
     expect(r.png).toBeUndefined();
   });
-  it("GCM_AUTH_FAIL (чужой aad и битый ct)", async () => {
+  it("GCM_AUTH_FAIL (wrong aad and corrupt ct)", async () => {
     const m = await make();
     expect(
       (await verifyFrame({ ...m, aad: encodeAad("job_1", 9, "0xabc") }))
@@ -145,7 +145,7 @@ describe("verifyFrame", () => {
       expect(r.png).toBeUndefined();
     }
   });
-  it("decryptFrame: ключ 20 байт и битый nonce → null", async () => {
+  it("decryptFrame: 20-byte key and corrupt nonce → null", async () => {
     const { key, nonce, ct } = await encryptFrame(png, aad);
     expect(
       await decryptFrame(ct, `0x${"11".repeat(20)}`, nonce, aad),
@@ -155,7 +155,7 @@ describe("verifyFrame", () => {
 });
 
 describe("known-answer AES-256-GCM", () => {
-  // NIST/McGrew-Viega Test Case 15 (256-битный ключ, IV 96 бит, без AAD); с AAD — тег сверен node:crypto
+  // NIST/McGrew-Viega Test Case 15 (256-bit key, 96-bit IV, no AAD); with AAD the tag was checked against node:crypto
   const key = `0x${"feffe9928665731c6d6a8f9467308308".repeat(2)}` as Hex;
   const nonce: Hex = "0xcafebabefacedbaddecaf888";
   const pt = hexToBytes(
@@ -163,11 +163,11 @@ describe("known-answer AES-256-GCM", () => {
   );
   const body =
     "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662898015ad";
-  it("пустой aad: ct‖tag = опубликованный вектор", async () => {
+  it("empty aad: ct‖tag = published vector", async () => {
     const { ct } = await encryptFrame(pt, "", { key, nonce });
     expect(bytesToHex(ct)).toBe(`0x${body}b094dac5d93471bdec1a502270e3cc6c`);
   });
-  it("непустой aad: ct‖tag побайтно, порча tag/aad → null", async () => {
+  it("non-empty aad: ct‖tag byte for byte, corrupted tag/aad → null", async () => {
     const { ct } = await encryptFrame(pt, aad, { key, nonce });
     expect(bytesToHex(ct)).toBe(`0x${body}59729f75be663949df95dd5cb2fb6766`);
     expect(await decryptFrame(ct, key, nonce, aad)).toEqual(pt);
@@ -178,7 +178,7 @@ describe("known-answer AES-256-GCM", () => {
   });
 });
 
-describe("AC-1: настоящая оплаченная пара Pudge", () => {
+describe("AC-1: real paid Pudge pair", () => {
   const pair = JSON.parse(
     readFileSync(
       new URL("../../fnn/fixtures/live/paid-pair.json", import.meta.url),
@@ -191,7 +191,7 @@ describe("AC-1: настоящая оплаченная пара Pudge", () => {
       pair.payment_hash,
     );
   });
-  it("кадр шифруется настоящим preimage; чужой preimage → null", async () => {
+  it("frame encrypts with the real preimage; wrong preimage → null", async () => {
     const key = pair.payment_preimage;
     const { nonce, ct } = await encryptFrame(png, aad, { key });
     expect(await decryptFrame(ct, key, nonce, aad)).toEqual(png);

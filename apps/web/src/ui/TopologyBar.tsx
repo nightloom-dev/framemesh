@@ -13,10 +13,10 @@ function Id({ id }: { id: string | undefined }) {
 }
 
 /**
- * Схема каналов (SPEC §9): три узла — You, Hub, Workers — и линии между ними.
- * Линия: сплошная — канал готов, пунктир — не готов, точки — канала нет. Ёмкость канала You→Hub и funding tx — над
- * и под линией; суммы воркеров — в таблице над схемой (каждое значение один раз на экране).
- * ponytail: точки оплаты по линии нет — на этой странице нет событий оплаты; статичная схема.
+ * Channel diagram (SPEC §9): three nodes (You, Hub, Workers) and the lines between them.
+ * Line: solid means the channel is ready, dashed not ready, dotted no channel. The You→Hub channel capacity and
+ * funding tx go above and below the line; worker amounts are in the table above the diagram (each value once on screen).
+ * ponytail: no payment dot moving along the line, since this page has no payment events; static diagram.
  */
 export function TopologyBar({ network }: { network: NetworkInfo }) {
   const ah = network.channels.find((c) => c.from === 'artist' && c.to === 'hub');

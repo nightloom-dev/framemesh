@@ -51,7 +51,7 @@ describe('loadDefaultMetrics', () => {
     const f = (async (u: string) => (u === '/replay/index.json' ? resp('{"default":"r1","error":5}', 'application/json') : resp(row, 'text/plain'))) as typeof fetch;
     expect((await loadDefaultMetrics(f))?.run).toBe('r1');
   });
-  it('metrics.jsonl без ответа: ошибка через 30 с, не раньше, запрос прерван', async () => {
+  it('metrics.jsonl with no reply: error after 30 s, not earlier, request aborted', async () => {
     vi.useFakeTimers();
     try {
       let signal: AbortSignal | undefined;
@@ -85,7 +85,7 @@ describe('stageCells', () => {
 });
 
 describe('ADDON_STEPS', () => {
-  it('три шага: скачать, установить с диска, вставить адрес', () => {
+  it('three steps: download, install from disk, paste the address', () => {
     expect(ADDON_STEPS).toHaveLength(3);
     expect(ADDON_STEPS[1]).toContain('Install from Disk');
     expect(ADDON_LIMITS).toMatch(/48 frames.*256/);
@@ -93,7 +93,7 @@ describe('ADDON_STEPS', () => {
 });
 
 describe('JUDGE_STEPS', () => {
-  it('5 шагов, ссылки на /studio, в тексте нет сумм в USD', () => {
+  it('5 steps, links to /studio, no USD amounts in the text', () => {
     expect(JUDGE_STEPS.map((s) => s.href)).toEqual(Array(5).fill('/studio'));
     expect(STEP_COUNT).toBe(5);
     expect(JSON.stringify(JUDGE_STEPS)).not.toContain('$');

@@ -11,8 +11,8 @@ const frameAt = (e: PointerEvent | MouseEvent): number | null => {
 };
 
 /**
- * Столбик кадра k из n: узкая вертикальная полоска самого кадра на месте k/n его ширины (вместе столбики
- * складываются в «срез времени»). Рисуется, когда кадр проверен и расшифрован; до того — пустая ниша.
+ * Bar for frame k of n: a narrow vertical strip of the frame itself, taken at k/n of its width (together the bars
+ * form a "time slice"). Drawn once the frame is verified and decrypted; until then, an empty niche.
  */
 function Slice({ slot, n, on }: { slot: Slot; n: number; on: boolean }) {
   const { attempt } = slot;
@@ -47,8 +47,8 @@ function Slice({ slot, n, on }: { slot: Slot; n: number; on: boolean }) {
 }
 
 /**
- * Штрихкод рендера вместо полосы прогресса: столбик на кадр — полоска самого кадра, отклонённый — штриховка,
- * остальные пусты. Курсор ведёт плейхед, клик выбирает кадр; с клавиатуры кадры выбираются в сетке.
+ * Render barcode instead of a progress bar: one bar per frame (a strip of the frame itself), hatching if rejected,
+ * empty otherwise. The pointer drives the playhead, a click selects the frame; keyboard selection happens in the grid.
  */
 export function Barcode({ all, shownK, label, onPick }: { all: Slot[]; shownK: number | null; label: string; onPick: (k: number) => void }) {
   return (
@@ -73,7 +73,7 @@ export function Barcode({ all, shownK, label, onPick }: { all: Slot[]; shownK: n
   );
 }
 
-/** Пять цветов показанного кадра тонкой линией под вьюпортом. */
+/** The shown frame's five colors as a thin line under the viewport. */
 export function Palette({ frameId }: { frameId: number | null }) {
   useLightVersion();
   const fc = frameId === null ? undefined : light.get(frameId);

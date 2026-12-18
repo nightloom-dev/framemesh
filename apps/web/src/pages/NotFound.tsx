@@ -1,6 +1,6 @@
 import './not-found.css';
 
-/** Пусто (SPEC §10): одна фраза и одно действие. */
+/** Empty (SPEC §10): one sentence and one action. */
 export function NotFound() {
   return (
     <main className="page page-not-found" data-testid="page-not-found">

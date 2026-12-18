@@ -1,19 +1,19 @@
-// AC-27: страница /guide (SPEC §9.2, §11) — на собранной Studio, без backend.
+// AC-27: the /guide page (SPEC §9.2, §11), on the built Studio, without backend.
 import { test, expect } from '@playwright/test';
 
-test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метрики, Why only Fiber', async ({ page }) => {
+test('/guide: 5 steps with checkboxes, Real vs Simulated, metrics, Why only Fiber', async ({ page }) => {
   await page.goto('/guide');
   for (let i = 1; i <= 5; i++) await expect(page.getByTestId(`guide-step-${i}`).getByRole('checkbox')).toBeVisible();
-  // отметка переживает перезагрузку
+  // a checkmark survives a reload
   await page.getByTestId('guide-step-2').getByRole('checkbox').check();
   await page.reload();
   await expect(page.getByTestId('guide-step-2').getByRole('checkbox')).toBeChecked();
   await expect(page.getByTestId('guide-step-1').getByRole('checkbox')).not.toBeChecked();
 
-  // все строки таблицы SPEC §11 (11 компонентов)
+  // every row of the SPEC §11 table (11 components)
   await expect(page.getByTestId('real-vs-simulated').locator('tbody tr')).toHaveCount(11);
 
-  // метрики записи по умолчанию: четыре этапа с числами или прочерком, не пустая таблица
+  // default recording metrics: four stages with numbers or a dash, not an empty table
   const rows = page.getByTestId('metrics-table').locator('tbody tr');
   await expect(page.getByTestId('metrics-run')).toContainText(/\S/);
   for (const stage of ['Render', 'Encrypt', 'Payment', 'Verify']) {
@@ -21,11 +21,11 @@ test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метр�
   }
   await expect(rows.filter({ hasText: 'Success rate' })).toContainText(/\d+(\.\d+)?%/);
 
-  // Why only Fiber: 4 рельса, суммы в USD только здесь
+  // Why only Fiber: 4 rails, USD amounts only here
   await expect(page.getByTestId('why-fiber').locator('tbody tr')).toHaveCount(4);
 });
 
-test('/addon: шаги, адрес стенда, превью панели, ссылка на файл', async ({ page, request }) => {
+test('/addon: steps, stand address, panel preview, file link', async ({ page, request }) => {
   await page.goto('/addon');
   await expect(page.getByTestId('addon-steps')).toContainText('Install from Disk');
   await expect(page.getByTestId('addon-origin')).toHaveText(new URL(page.url()).origin);

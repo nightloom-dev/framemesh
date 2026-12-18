@@ -2,7 +2,7 @@ import { AddonInstall } from '../guide/AddonInstall.tsx';
 import { PanelPreview } from '../guide/PanelPreview.tsx';
 import './addon.css';
 
-/** Add-on (SPEC §6): главное — кнопка скачивания; текст в одну колонку и превью панели. */
+/** Add-on (SPEC §6): the download button is the main element; single-column text and a panel preview. */
 export function Addon() {
   return (
     <main className="page page-addon" data-testid="page-addon">

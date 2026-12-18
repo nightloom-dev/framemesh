@@ -1,7 +1,7 @@
-# Владение модулями. Заполняется в M0, меняется только людьми.
-# Формат: <модуль> <машина> <путь> [<путь>...]   (каталог — с / на конце)
-# Ветка воркера <модуль>/<id> может менять только пути своей машины и общие (не указанные здесь).
-# Деление работы и оценки — docs/spec/PHASE0.md §1–2. Пути не вкладываются (verify считает вложенный путь чужим).
+# Module ownership. Filled in during M0, changed only by humans.
+# Format: <module> <machine> <path> [<path>...]   (directories end with /)
+# A worker branch <module>/<id> may change only its own machine's paths and shared ones (not listed here).
+# Work split and estimates: docs/spec/PHASE0.md §1–2. Paths do not nest (verify treats a nested path as foreign).
 root         naezo  package.json tsconfig.base.json eslint.config.js .github/ .longhaul/verify.toml
 protocol     naezo  packages/protocol/
 web          naezo  apps/web/

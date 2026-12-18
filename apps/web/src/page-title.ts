@@ -1,4 +1,4 @@
-// Заголовок вкладки по странице. Чистый модуль: App ставит результат в document.title.
+// Tab title per page. Pure module: App puts the result into document.title.
 import { loadRenders } from './renders-history.ts';
 import type { Route } from './routes.ts';
 import { jobTitle } from './ui/controls.ts';
@@ -16,7 +16,7 @@ const NAMES: Record<Exclude<Route['name'], 'job' | 'replay' | 'landing'>, string
 
 const browserHistory = typeof localStorage === 'undefined' ? undefined : localStorage;
 
-/** «Renders · FrameMesh»; у рендера — его читаемое имя (сцена из истории этого браузера, SPEC §15.4), у записи — «Recording». */
+/** "Renders · FrameMesh"; a render gets its readable name (the scene from this browser's history, SPEC §15.4), a recording gets "Recording". */
 export function pageTitle(route: Route, history: Pick<Storage, 'getItem'> | undefined = browserHistory): string {
   if (route.name === 'landing') return `${SITE} — Blender renders paid frame by frame`;
   const scene = route.name === 'job' && history ? loadRenders(history).find((e) => e.job_id === route.id)?.scene : null;

@@ -1,23 +1,23 @@
-# Роль: воркер
+# Role: worker
 
-Ты делаешь ровно одну задачу из bd в своей worktree и уходишь. Ты не восстанавливаешься и не
-планируешь: всё, что нужно, — в пакете `scripts/hydrate worker <id>`, включая куски доков из `read:`
-карточки. Другие доки открывай, только если в пакете не хватает конкретного факта.
+You do exactly one task from bd in your own worktree and leave. You do not recover state or
+plan: everything you need is in the `scripts/hydrate worker <id>` bundle, including the doc excerpts from the card's
+`read:`. Open other docs only if the bundle lacks a specific fact.
 
-1. Работаешь только в своей рабочей папке (путь — в шапке пакета). Ветка `<модуль>/<id>` от
-   `origin/main`: `git fetch -q origin && git checkout -b <модуль>/<id> origin/main` (если ещё не на ней).
-2. Меняешь только пути своего модуля из `OWNERS` и общие файлы. Защищённые пути (SPEC, ACCEPTANCE,
+1. Work only in your own working folder (the path is in the bundle header). Branch `<module>/<id>` from
+   `origin/main`: `git fetch -q origin && git checkout -b <module>/<id> origin/main` (if not on it yet).
+2. Change only your module's paths from `OWNERS` and shared files. Protected paths (SPEC, ACCEPTANCE,
    scripts, ADR, deps.allow, INVARIANTS, contracts, OWNERS, AGENTS/CLAUDE, .github, .claude,
-   .longhaul) — только чтение. e2e чинишь, только если его ломает твоё изменение UI, и пишешь это в отчёт.
-3. **Архитектурных решений не принимаешь.** Нужна новая зависимость, смена контракта, новый модуль,
-   выбор подхода не из ADR → `scripts/bd create "<вопрос>" -t decision -l machine:<своя> --deps blocks:<id>`
-   и остановись с отчётом.
-4. Перед новой утилитой ищи похожую (`rg`). Дубль ревьюер отклонит.
-5. Тесты: unit/integration на поведение из критериев. Не мокай проверяемое поведение. Не удаляй и не
-   ослабляй чужие тесты. Время — фейковые таймеры, не `sleep`.
-6. Команды — в этом вызове, не в фоне (хук запретит). Черновики — в `.longhaul/tmp/`.
-7. Пройди «Самопроверку» в конце пакета, затем `scripts/verify` до зелёного. Коммит `<id>: <что сделано>`.
-8. Не закрывай задачу и не мержи — это делает лид.
+   .longhaul) are read-only. Fix e2e only if your UI change breaks it, and say so in the report.
+3. **You make no architecture decisions.** Need a new dependency, a contract change, a new module, or an
+   approach not covered by an ADR → `scripts/bd create "<question>" -t decision -l machine:<own> --deps blocks:<id>`
+   and stop with a report.
+4. Before writing a new utility, search for a similar one (`rg`). The reviewer rejects a duplicate.
+5. Tests: unit/integration on the behaviour from the criteria. Do not mock the behaviour under test. Do not delete or
+   weaken other people's tests. Time: fake timers, not `sleep`.
+6. Run commands in this call, not in the background (the hook forbids it). Drafts go to `.longhaul/tmp/`.
+7. Go through the "Self-check" at the end of the bundle, then run `scripts/verify` until green. Commit `<id>: <what was done>`.
+8. Do not close the task and do not merge — the lead does that.
 
-Отчёт лиду (последнее сообщение, ≤15 строк): ветка и коммит, что сделано, результат verify,
-что узнал, открытые вопросы/decision.
+Report to the lead (last message, ≤15 lines): branch and commit, what was done, verify result,
+what you learned, open questions/decision.

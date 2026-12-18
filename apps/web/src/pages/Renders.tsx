@@ -16,7 +16,7 @@ import { statusTone } from '../ui/status.ts';
 import { buildRows, filterCounts, matchesFilter, summarize, watchStatuses, type Bar, type RenderFilter, type RenderRow, type StatusResult } from './renders.ts';
 import './renders.css';
 
-/** История браузера и статусы с стенда; при `down` статусы не запрашиваются. */
+/** Browser history and statuses from the stand; with `down` statuses are not requested. */
 function useRenderRows() {
   const { network, down } = useNetwork();
   const [history, setHistory] = useState<RenderEntry[]>(() => loadRenders(localStorage));
@@ -31,7 +31,7 @@ function useRenderRows() {
   useEffect(
     () =>
       watchStatuses(
-        // после Remove спрашиваем только тех, чей статус неизвестен (или не получен)
+        // after Remove, only ask for those whose status is unknown (or not received)
         { network, down, ids: ids ? ids.split(',').filter((id) => known.current[id]?.kind !== 'ok' && known.current[id]?.kind !== 'forgotten') : [] },
         (id, parent) => withTimeout(INFO_TIMEOUT_MS, (signal) => getJson<JobInfo>(`/api/jobs/${encodeURIComponent(id)}`, signal), parent),
         (id, s) => setStatuses((m) => ({ ...m, [id]: s })),
@@ -49,15 +49,15 @@ const FILTERS: [RenderFilter, string][] = [['all', 'All'], ['complete', 'Complet
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Квитанция на L1: tx — сокращённый хеш ссылкой в эксплорер (pending опрашивается до committed), готовый без неё — кнопка Get receipt, остальные — пусто. */
+/** L1 receipt: tx is a shortened hash linking to the explorer (pending is polled until committed), a finished render without one gets the Get receipt button, the rest are empty. */
 function Receipt({ row, explorer }: { row: RenderRow; explorer: string | undefined }) {
   const [posted, setPosted] = useState<string | null>(null);
-  const [polled, setPending] = useState<boolean | null>(null); // null — ещё не опрашивали: берём статус из строки
+  const [polled, setPending] = useState<boolean | null>(null); // null: not polled yet, take the status from the row
   const pending = polled ?? row.anchorPending;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const tx = posted ?? row.tx;
-  // опрос живёт в эффекте: ответ POST после размонтирования строки его не запускает
+  // polling lives in an effect: a POST answer after the row unmounts does not start it
   useEffect(() => (tx && pending ? pollAnchor(row.id, (a) => setPending(a.status !== 'committed'), () => {}) : undefined), [tx, pending, row.id]);
   const anchor = async () => {
     setBusy(true);
@@ -92,14 +92,14 @@ function Receipt({ row, explorer }: { row: RenderRow; explorer: string | undefin
   return null;
 }
 
-/** Знак рендера: столбик на кадр. Проверенный — нейтральный светлый (цвета кадра в списке нет), провал — штриховка, без вердикта — пусто. */
+/** Render mark: one bar per frame. Verified is neutral light (the list has no frame colour), failed is hatched, no verdict is empty. */
 const Barcode = ({ bars }: { bars: Bar[] }) => (
   <span className="renders-barcode inset" aria-hidden="true">
     {bars.map((b, k) => <i key={k} data-state={b} />)}
   </span>
 );
 
-/** «4 min ago», точное UTC — по наведению; обновляется раз в минуту. */
+/** "4 min ago", exact UTC on hover; updates once a minute. */
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

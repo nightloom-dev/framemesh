@@ -1,17 +1,17 @@
-// Подменный coordinator для Playwright: /api и /ws/jobs отвечают синтетической записью Replay
-// (apps/web/public/replay/synthetic). Live-код web проверяется без стенда; сценарии против настоящего
-// стенда идут с E2E_BASE_URL.
+// Fake coordinator for Playwright: /api and /ws/jobs answer from the synthetic Replay recording
+// (apps/web/public/replay/synthetic). The web live code is tested without a stand; scenarios against a real
+// stand run with E2E_BASE_URL.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { Hex, JobEvent, JobInfo, ReplayManifest } from '@framemesh/protocol';
 
 const REPLAY_DIR = join(import.meta.dirname, '../apps/web/public/replay');
-/** Синтетическая запись: детерминированный источник подменного coordinator (12 кадров, чужой ключ W2 на кадре 5). */
+/** Synthetic recording: deterministic source for the fake coordinator (12 frames, W2 foreign key on frame 5). */
 export const RUN_DIR = join(REPLAY_DIR, 'synthetic');
 export const HAS_RECORDING = existsSync(join(RUN_DIR, 'manifest.json'));
 export const FAKE_JOB = 'job-fake-1';
-/** Запись, которую Replay играет по умолчанию (`default` в /replay/index.json): настоящий прогон со стенда. */
+/** The recording Replay plays by default (`default` in /replay/index.json): a real run from the stand. */
 export const DEFAULT_RUN_DIR = existsSync(join(REPLAY_DIR, 'index.json'))
   ? join(REPLAY_DIR, (JSON.parse(readFileSync(join(REPLAY_DIR, 'index.json'), 'utf8')) as { default: string }).default)
   : RUN_DIR;
@@ -26,17 +26,17 @@ export function recording(dir = RUN_DIR): { manifest: ReplayManifest; events: Jo
 }
 
 export interface FakeOptions {
-  /** подмена события перед отправкой в WS (AC-25) */
+  /** rewrites an event before it is sent to WS (AC-25) */
   mapEvent?: (e: JobEvent) => JobEvent;
-  /** пауза между событиями, мс */
+  /** pause between events, ms */
   gapMs?: number;
 }
 
 export interface FakeCoordinator {
   manifest: ReplayManifest;
-  /** события, уже отправленные в WS */
+  /** events already sent to WS */
   sent: JobEvent[];
-  /** запросы refs: был ли кадр оплачен на момент запроса */
+  /** refs requests: whether the frame was paid at request time */
   refsRequests: { payment_hash: string; paid: boolean }[];
 }
 
@@ -44,7 +44,7 @@ export async function fakeCoordinator(page: Page, opts: FakeOptions = {}): Promi
   const { manifest, events } = recording();
   const sent: JobEvent[] = [];
   const refsRequests: FakeCoordinator['refsRequests'] = [];
-  const current = new Map<number, Hex>(); // k → payment_hash текущей попытки
+  const current = new Map<number, Hex>(); // k → payment_hash of the current attempt
   const paid = new Set<string>();
   const hashOf = (url: string) => new URL(url).searchParams.get('h') ?? '';
 
@@ -52,7 +52,7 @@ export async function fakeCoordinator(page: Page, opts: FakeOptions = {}): Promi
   await page.route('**/api/jobs', (r) =>
     r.request().method() === 'POST' ? r.fulfill({ json: { job_id: FAKE_JOB, status: 'running' } }) : r.fallback(),
   );
-  // GET /api/jobs/:id — размер и цена джоба для сессии Studio (JobInfo)
+  // GET /api/jobs/:id: job size and price for the Studio session (JobInfo)
   await page.route(/\/api\/jobs\/[^/]+$/, (r) => {
     const info: JobInfo = { job_id: FAKE_JOB, scene: manifest.scene, status: 'running', frames: manifest.frames, price: manifest.price, verified: 0, verdicts: [] };
     return r.request().method() === 'GET' ? r.fulfill({ json: info }) : r.fallback();
@@ -88,7 +88,7 @@ export async function fakeCoordinator(page: Page, opts: FakeOptions = {}): Promi
   return { manifest, sent, refsRequests };
 }
 
-/** Ждёт конца джоба (job_state done) и того, что все кадры проверены. */
+/** Waits for the job to end (job_state done) and for every frame to be verified. */
 export async function waitJobDone(page: Page, timeout = 90_000) {
   await expect(page.getByTestId('job-status')).toHaveText('complete', { timeout });
   const progress = page.getByTestId('job-progress');

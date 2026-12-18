@@ -3,7 +3,7 @@ import { workerLabel } from '../format.ts';
 import { channelBalance } from './channel.ts';
 import { maxFeePpm } from './estimate.ts';
 
-/** Симулирована ли нода на нашем VPS (SPEC §11: Artist и воркеры). */
+/** Whether the node is simulated on our VPS (SPEC §11: Artist and workers). */
 export const ROLE_INFO: Record<NodeRole, { simulated: boolean }> = {
   artist: { simulated: true },
   hub: { simulated: false },
@@ -12,10 +12,10 @@ export const ROLE_INFO: Record<NodeRole, { simulated: boolean }> = {
   w3: { simulated: true },
 };
 
-/** fee_ppm (миллионные доли) → проценты: 50000 → "5%", 1000 → "0.1%". */
+/** fee_ppm (parts per million) → percent: 50000 → "5%", 1000 → "0.1%". */
 export const feePercent = (ppm: number): string => `${Number((ppm / 10_000).toFixed(4))}%`;
 
-/** Комиссия Hub — только у каналов Hub→Wi; fee_ppm канала Artist→Hub — комиссия ноды Artist, не Hub. */
+/** The Hub fee applies only to Hub→Wi channels; fee_ppm of the Artist→Hub channel is the Artist node's fee, not Hub's. */
 export const hubFeePercent = (c: Pick<NetworkChannel, 'from' | 'fee_ppm'>): string | null => (c.from === 'hub' ? feePercent(c.fee_ppm) : null);
 
 export interface WorkerRow {
@@ -23,13 +23,13 @@ export interface WorkerRow {
   label: string;
   nodeId: string | null;
   ready: boolean;
-  /** канал Hub→W; воркера без канала нет в сети */
+  /** Hub→W channel; null when the network has no channel for the worker */
   channel: NetworkChannel | null;
-  /** баланс воркера в канале (его сторона) */
+  /** worker's balance in the channel (its side) */
   balance: Shannons | null;
 }
 
-/** Строки W1…W3 по сети: нода, канал Hub→Wi, баланс воркера. */
+/** Rows W1…W3 from the network: node, Hub→Wi channel, worker balance. */
 export function workerRows(network: Pick<NetworkInfo, 'nodes' | 'channels'>): WorkerRow[] {
   return WORKER_IDS.map((id) => {
     const channel = network.channels.find((c) => c.from === 'hub' && c.to === id) ?? null;
@@ -44,7 +44,7 @@ export function workerRows(network: Pick<NetworkInfo, 'nodes' | 'channels'>): Wo
   });
 }
 
-/** Комиссия Hub (проценты) сверх цены кадра — по наибольшему fee_ppm каналов Hub→W; нет каналов — null. */
+/** Hub fee (percent) on top of the frame price, from the largest fee_ppm over Hub→W channels; null without channels. */
 export function hubFee(network: Pick<NetworkInfo, 'channels'>): string | null {
   const ppm = maxFeePpm(network);
   return ppm === null ? null : feePercent(ppm);

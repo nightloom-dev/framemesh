@@ -1,17 +1,17 @@
-// Декодированные кадры: один createImageBitmap на попытку — для клетки сетки, вьюпорта и анализа цвета.
+// Decoded frames: one createImageBitmap per attempt, shared by the grid cell, the viewport and color analysis.
 import { lumaHistogram } from '../light/analyze.ts';
 import { CFG } from '../light/config.ts';
 
-/** Сколько пикселей держит кэш (~96 МБ RGBA): 384×216 — весь джоб, 1920×1080 — около десяти кадров. */
+/** Pixel budget of the cache (~96 MB RGBA): the whole job at 384×216, about ten frames at 1920×1080. */
 const BUDGET_PX = 24_000_000;
 const cache = new Map<string, { bitmap: Promise<ImageBitmap>; px: number }>();
 let total = 0;
 
-/** PNG попытки `key` (payment_hash) → ImageBitmap; повторный вызов декодирования не запускает. */
+/** PNG of attempt `key` (payment_hash) → ImageBitmap; a repeat call does not decode again. */
 export function frameBitmap(key: string, png: Uint8Array): Promise<ImageBitmap> {
   const hit = cache.get(key);
   if (hit) {
-    cache.delete(key); // свежий — в конец очереди на вытеснение
+    cache.delete(key); // most recently used goes to the end of the eviction queue
     cache.set(key, hit);
     return hit.bitmap;
   }
@@ -24,7 +24,7 @@ export function frameBitmap(key: string, png: Uint8Array): Promise<ImageBitmap> 
       for (const [k, e] of cache) {
         if (total <= BUDGET_PX) break;
         if (k === key || !e.px) continue;
-        // ponytail: вытесненный кадр не закрываем (close) — его могут рисовать прямо сейчас; память вернёт сборщик
+        // ponytail: an evicted frame is not close()d, since it may be drawing right now; GC reclaims the memory
         cache.delete(k);
         total -= e.px;
       }
@@ -34,7 +34,7 @@ export function frameBitmap(key: string, png: Uint8Array): Promise<ImageBitmap> 
   return entry.bitmap;
 }
 
-/** Гистограмма яркости картинки (32 столбца, максимум 255): тот же расчёт, что у FrameColor. */
+/** Luminance histogram of the image (32 bins, max 255): same computation as FrameColor. */
 export function bitmapHistogram(bmp: ImageBitmap): Uint8Array | null {
   const { w, h } = CFG.analysis;
   const c = document.createElement('canvas');

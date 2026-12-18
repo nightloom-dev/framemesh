@@ -1,5 +1,5 @@
-// Подача кадров рендера в анализ цвета: проверенный кадр → ingest и `verified`, конец рендера → `complete`.
-// Анализ об интерфейсе ничего не знает; интерфейс от анализа не зависит — эта связка только сообщает ему о кадрах.
+// Feeds render frames into color analysis: verified frame → ingest and `verified`, render end → `complete`.
+// The analysis knows nothing about the UI and the UI does not depend on it; this glue only tells it about frames.
 import { useEffect, useRef } from 'react';
 import type { Hex } from '@framemesh/protocol';
 import { light } from '../light/index.ts';
@@ -11,17 +11,17 @@ import type { Slot } from './frames.ts';
 
 interface Feed {
   source: JobSource;
-  /** кадр → попытка, отданная анализу */
+  /** frame → attempt handed to the analysis */
   verified: Map<number, Hex>;
   completed: boolean;
 }
 
-/** Вызывается один раз (Timeline). */
+/** Called once (Timeline). */
 export function useLightFeed(all: Slot[]): void {
   const { view, source, selectedK } = useJobSession();
   const feed = useRef<Feed | null>(null);
 
-  // новая сессия (рендер, запись, Play again) — цвет с нуля; уход со страницы — тоже
+  // a new session (render, recording, Play again) resets color; so does leaving the page
   useEffect(() => {
     if (!source) return;
     light.reset();
@@ -50,7 +50,7 @@ export function useLightFeed(all: Slot[]): void {
         .then(() => {
           if (feed.current === f) light.event('verified', s.k);
         })
-        .catch(() => {}); // кадр не декодировался: цвета от него нет, интерфейс работает
+        .catch(() => {}); // frame failed to decode: no color from it, the UI keeps working
     }
     if (view.done && !f.completed) {
       f.completed = true;

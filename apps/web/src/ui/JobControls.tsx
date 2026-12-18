@@ -12,7 +12,7 @@ import './job-controls.css';
 
 const LABEL: Record<JobAction, string> = { pause: 'Pause', resume: 'Resume', cancel: 'Cancel' };
 
-/** Заголовок рендера: читаемое имя, короткий хеш с копированием, состояние; ниже — цена кадра, оплачено, потеряно, время. Счёт кадров — у вьюпорта. */
+/** Render header: readable name, short hash with copy, state; below it frame price, paid, lost, time. The frame count lives in the viewport. */
 export function JobTitle() {
   const { view, mode, jobId, run, price } = useJobSession();
   const status = view.status;
@@ -41,7 +41,7 @@ export function JobTitle() {
   );
 }
 
-/** Управление открытым рендером: Pause / Resume / Cancel (Live) или Play again и скорость (запись), New render. Главной кнопки здесь нет. */
+/** Controls for the open render: Pause / Resume / Cancel (Live) or Play again and speed (recording), New render. No primary button here. */
 export function JobControls() {
   const { view, mode, jobId, startReplay, run } = useJobSession();
   const speed = parseSpeed(useRoute().search);

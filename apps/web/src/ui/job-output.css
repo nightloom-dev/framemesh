@@ -1,4 +1,4 @@
-/* Полоса результата под сеткой кадров — панель */
+/* Output strip under the frame grid, as a panel */
 .job-output { padding: 24px; }
 .job-output video { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; margin: 0 0 16px; border-radius: var(--radius); background: var(--niche); }
 .job-output .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

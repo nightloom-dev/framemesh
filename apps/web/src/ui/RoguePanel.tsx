@@ -6,7 +6,7 @@ import { isFinished } from './controls.ts';
 import { activeMode, arm, chaosNote, postRogue, ROGUE_OPTIONS, ROGUE_UNAVAILABLE, type Armed } from './rogue.ts';
 import './rogue-panel.css';
 
-/** Chaos test (только Live, монтирует Workers): выбрать режим W2 и включить его на следующий кадр. */
+/** Chaos test (Live only, mounted by Workers): pick a W2 mode and arm it for the next frame. */
 export function RoguePanel() {
   const { view, networkDown } = useJobSession();
   const [armed, setArmed] = useState<Armed | null>(null);
@@ -16,13 +16,13 @@ export function RoguePanel() {
   const active = activeMode(armed, view.breakers);
   const finished = isFinished(view.status);
 
-  // CB на W2 сбросил режим на сервере — забываем его и здесь, чтобы он не «ожил» в следующем джобе.
+  // A CB on W2 reset the mode on the server; forget it here too so it doesn't come back in the next job.
   useEffect(() => {
     if (armed && !active) setArmed(null);
   }, [armed, active]);
 
-  // Включает выбранный режим: повторный запрос безвреден, а «выключение» по догадке о состоянии
-  // сервера однажды уже отправляло mode: null вместо атаки.
+  // Arms the selected mode: a repeated request is harmless, whereas "disarming" based on a guess about the server
+  // state once sent mode: null instead of the attack.
   async function inject() {
     try {
       await postRogue(picked);

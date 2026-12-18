@@ -19,7 +19,7 @@ describe('channelBalance', () => {
 });
 
 describe('networkBadge', () => {
-  it('simulated true / false / нет поля; сеть не загружена — «Live»; запись — «Recording»', () => {
+  it('simulated true / false / missing field; network not loaded gives "Live"; recording gives "Recording"', () => {
     expect(networkBadge('live', { simulated: true })).toEqual({ text: 'Simulated network', simulated: true, muted: true });
     expect(networkBadge('live', { simulated: false })).toEqual({ text: 'Pudge testnet', simulated: false, muted: false });
     expect(networkBadge('live', {})).toEqual({ text: 'Pudge testnet', simulated: false, muted: false });
@@ -32,7 +32,7 @@ describe('networkBadge', () => {
 });
 
 describe('artistChannel', () => {
-  it('канал artist→hub и баланс Artist; нет сети или канала — null', () => {
+  it('artist→hub channel and Artist balance; no network or channel gives null', () => {
     const net = { channels: [ch('hub', 'w1'), { ...ch('artist', 'hub'), local_balance: 77 }] };
     expect(artistChannel(net)).toEqual({ channel: net.channels[1], balance: 77 });
     expect(artistChannel({ channels: [ch('hub', 'w1')] })).toEqual({ channel: null, balance: null });
@@ -47,10 +47,10 @@ describe('channelPopover', () => {
     hub_peers: [],
     explorer_tx_url: 'https://x/{tx}',
   };
-  it('стороны, ёмкость, комиссия, node id и funding tx', () => {
+  it('sides, capacity, fee, node id and funding tx', () => {
     expect(channelPopover(net)).toEqual({ yours: 75, hub: 25, capacity: 100, share: 75, nodeId: '0xaa', fundingTx: '0xf1' });
   });
-  it('нет комиссии или node id — null; нет сети или канала — null', () => {
+  it('no fee or node id gives null; no network or channel gives null', () => {
     const bare = { ...net, nodes: [], channels: [net.channels[0]!] };
     expect(channelPopover(bare)).toMatchObject({ nodeId: null });
     expect(channelPopover({ ...net, channels: [] })).toBeNull();

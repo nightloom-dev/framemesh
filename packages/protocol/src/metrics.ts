@@ -1,6 +1,6 @@
 import type { FrameMetrics, MetricsSummary } from './types.ts';
 
-/** nearest-rank: значение с индексом ceil(p·n) − 1 в отсортированном массиве. */
+/** nearest-rank: the value at index ceil(p·n) − 1 of the sorted array. */
 function pct(sorted: number[], p: number): number {
   return sorted.length ? sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)]! : 0;
 }

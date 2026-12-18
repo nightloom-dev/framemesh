@@ -21,10 +21,10 @@ describe('replay', () => {
   const jsonl = (es: object[]) => es.map((e) => JSON.stringify(e)).join('\n') + '\n';
   const base = '/replay/r1';
 
-  it('выдаёт reset и события по порядку с паузами по ts, потолок 1,5 с, множитель скорости', async () => {
+  it('emits reset and events in order with ts-based pauses, 1.5 s cap, speed multiplier', async () => {
     const e1 = { ...ev.job_state, ts: 1000 };
-    const e2 = { ...ev.frame_assigned, ts: 1600 }; // пауза 600
-    const e3 = { ...ev.frame_paid, ts: 11_600 }; // пауза 10 с -> потолок
+    const e2 = { ...ev.frame_assigned, ts: 1600 }; // pause 600
+    const e3 = { ...ev.frame_paid, ts: 11_600 }; // pause 10 s -> cap
     const fetch = fakeFetch({ [`${base}/events.jsonl`]: () => new Response(jsonl([e1, e2, e3])) });
     const got: SourceEvent[] = [];
     const unsub = createReplaySource({ base, fetch }).subscribe((e) => got.push(e));
@@ -41,7 +41,7 @@ describe('replay', () => {
     unsub();
   });
 
-  it('скорость делит паузу, отписка останавливает проигрывание', async () => {
+  it('speed divides the pause, unsubscribe stops playback', async () => {
     const e1 = { ...ev.job_state, ts: 0 };
     const e2 = { ...ev.frame_assigned, ts: 1000 };
     const e3 = { ...ev.frame_paid, ts: 2000 };
@@ -55,14 +55,14 @@ describe('replay', () => {
     expect(got).toHaveLength(3);
   });
 
-  it('сбой загрузки events.jsonl уходит в onError', async () => {
+  it('events.jsonl load failure goes to onError', async () => {
     const onError = vi.fn();
     createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
     await vi.advanceTimersByTimeAsync(0);
     expect(onError).toHaveBeenCalledOnce();
   });
 
-  it('ответ text/html (Vite отдаёт index.html с 200) -> «Replay recording not found»', async () => {
+  it('text/html response (Vite serves index.html with 200) -> "Replay recording not found"', async () => {
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     const fetch = fakeFetch({ [`${base}/events.jsonl`]: html, [`${base}/manifest.json`]: html });
     const onError = vi.fn();
@@ -72,7 +72,7 @@ describe('replay', () => {
     await expect(createReplaySource({ base, fetch }).manifest()).rejects.toThrow('Replay recording not found');
   });
 
-  it('refs с text/html и 404 на manifest/events -> «Replay recording not found»', async () => {
+  it('refs with text/html and 404 on manifest/events -> "Replay recording not found"', async () => {
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     const nf = () => new Response('', { status: 404 });
     const fetch = fakeFetch({ [`${base}/refs/${hash}.json`]: html, [`${base}/manifest.json`]: nf });
@@ -81,13 +81,13 @@ describe('replay', () => {
     await expect(s.manifest()).rejects.toThrow('Replay recording not found');
   });
 
-  it('blob с text/html (SPA-фолбэк) -> «Replay recording not found», не шифротекст', async () => {
+  it('blob with text/html (SPA fallback) -> "Replay recording not found", not ciphertext', async () => {
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     const s = createReplaySource({ base, fetch: fakeFetch({ [`${base}/blobs/${hash}.bin`]: html }) });
     await expect(s.blob(3, hash)).rejects.toThrow('Replay recording not found');
   });
 
-  it('manifest(): 404, html и битый JSON -> «Replay recording not found»; успех — один запрос на источник', async () => {
+  it('manifest(): 404, html and broken JSON -> "Replay recording not found"; success: one request per source', async () => {
     const url = `${base}/manifest.json`;
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     for (const r of [() => new Response('', { status: 404 }), html, () => new Response('{oops')]) {
@@ -100,7 +100,7 @@ describe('replay', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
-  it('onError не вызывается после отписки', async () => {
+  it('onError is not called after unsubscribe', async () => {
     const onError = vi.fn();
     const unsub = createReplaySource({ base, fetch: fakeFetch({}) }).subscribe(() => {}, onError);
     unsub();
@@ -108,7 +108,7 @@ describe('replay', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('outputs(): файлы записи из index.json; без поля / без записи / 404 / html / не JSON -> []; один запрос, output.* не запрашивается', async () => {
+  it('outputs(): recording files from index.json; no field / no recording / 404 / html / not JSON -> []; one request, output.* is not requested', async () => {
     const idx = '/replay/index.json';
     const json = (o: unknown) => () => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
     const cases: [Record<string, () => Response>, string[]][] = [
@@ -130,55 +130,55 @@ describe('replay', () => {
     }
   });
 
-  it('default не строка -> resolveRun даёт null', async () => {
+  it('non-string default -> resolveRun gives null', async () => {
     const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ default: 7 })) });
     expect(resolveRun(null, indexOf(await fetchReplayIndex(fetch)))).toBeNull();
   });
 
-  it('outputs(): при явном ?run= index.json читается тем же источником, а имя записи декодируется', async () => {
+  it('outputs(): with an explicit ?run= index.json is read by the same source and the recording name is decoded', async () => {
     const fetch = fakeFetch({ '/replay/index.json': () => new Response(JSON.stringify({ outputs: { 'a b': ['mp4'] } })) });
     expect(await createReplaySource({ base: '/replay/a%20b', fetch }).outputs()).toEqual(['mp4']);
   });
 
-  it('outputs(): переданный index (его уже загрузила сессия) — второго запроса index.json нет', async () => {
+  it('outputs(): a passed-in index (already loaded by the session): no second index.json request', async () => {
     const fetch = fakeFetch({});
     const index = Promise.resolve<ReplayIndexResult>({ index: { default: 'r1', outputs: { r1: ['zip'] } } });
     expect(await createReplaySource({ base, fetch, index }).outputs()).toEqual(['zip']);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('fetchReplayIndex: объект при успехе, null при 404, html, не JSON и сбое сети', async () => {
+  it('fetchReplayIndex: object on success, null on 404, html, non-JSON and network failure', async () => {
     const html = () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}') }))).toEqual({ index: { default: 'r1' } });
     const routes: Record<string, () => Response>[] = [{}, { '/replay/index.json': html }];
     for (const r of routes) expect(await fetchReplayIndex(fakeFetch(r))).toBeNull();
-    // 404 с JSON-телом — тоже «индекса нет»
+    // 404 with a JSON body also means "no index"
     expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1"}', { status: 404 }) }))).toBeNull();
   });
 
-  it('fetchReplayIndex: сбой загрузки (сеть, 5xx, не JSON) — error, а не null', async () => {
+  it('fetchReplayIndex: load failure (network, 5xx, not JSON) is error, not null', async () => {
     expect(await fetchReplayIndex(() => Promise.reject(new Error('net')))).toEqual({ error: 'net' });
     expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{}', { status: 503 }) }))).toEqual({ error: '/replay/index.json: HTTP 503' });
     expect(await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('x') }))).toHaveProperty('error');
   });
 
-  it('fetchReplayIndex: 502 со страницей ошибки прокси (text/html) — ошибка загрузки, а не «индекса нет»', async () => {
+  it('fetchReplayIndex: 502 with a proxy error page (text/html) is a load error, not "no index"', async () => {
     const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('<h1>Bad Gateway</h1>', { status: 502, headers: { 'content-type': 'text/html' } }) }));
     expect(r).toEqual({ error: '/replay/index.json: HTTP 502' });
   });
 
-  it('fetchReplayIndex: ключ "error" в файле индекса — обычный индекс', async () => {
+  it('fetchReplayIndex: an "error" key in the index file is a normal index', async () => {
     const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":"r1","error":5}') }));
     expect(r).toEqual({ index: { default: 'r1', error: 5 } });
     expect(indexOf(r)?.default).toBe('r1');
   });
 
-  it('fetchReplayIndex: default не строка -> пустая строка (приведение отдельно от resolveRun)', async () => {
+  it('fetchReplayIndex: non-string default -> empty string (coerced separately from resolveRun)', async () => {
     const r = await fetchReplayIndex(fakeFetch({ '/replay/index.json': () => new Response('{"default":7}') }));
     expect(r).toEqual({ index: { default: '' } });
   });
 
-  it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
+  it('payment_hash not hex32 -> error, no request sent (blob and refs)', async () => {
     const fetch = fakeFetch({});
     const s = createReplaySource({ base, fetch });
     for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}/..`, `../${hash}`, hash.slice(0, -2), '']) {
@@ -188,7 +188,7 @@ describe('replay', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('blob, refs (404 → null) и network из manifest', async () => {
+  it('blob, refs (404 → null) and network from manifest', async () => {
     const fetch = fakeFetch({
       [`${base}/blobs/${hash}.bin`]: () => new Response(new Uint8Array([1, 2, 3])),
       [`${base}/refs/${hash}.json`]: () => new Response(JSON.stringify(fixtures.frameRefs)),
@@ -213,7 +213,7 @@ describe('live', () => {
     return { src, socks };
   }
 
-  it('reset при открытии, события парсятся, reconnect снова шлёт reset', () => {
+  it('reset on open, events are parsed, reconnect sends reset again', () => {
     const { src, socks } = setup();
     const got: SourceEvent[] = [];
     const unsub = src.subscribe((e) => got.push(e));
@@ -246,10 +246,10 @@ describe('live', () => {
       for (let n = 0; n < 5; n++) { socks.at(-1)!.onclose?.(); await vi.advanceTimersByTimeAsync(1000); }
     };
 
-    it('404 на JobInfo: отписка, новых сокетов нет, onNotFound один раз', async () => {
+    it('404 on JobInfo: unsubscribe, no new sockets, onNotFound once', async () => {
       let reject!: (e: unknown) => void;
       const { socks, onNotFound } = watch(() => new Promise((_, r) => (reject = r)));
-      socks[0]!.onclose!(); // сокет закрылся до ответа: стоит таймер переподключения
+      socks[0]!.onclose!(); // socket closed before the answer: a reconnect timer is pending
       reject(new HttpError('job not found', 404));
       await vi.advanceTimersByTimeAsync(0);
       expect(onNotFound).toHaveBeenCalledOnce();
@@ -260,7 +260,7 @@ describe('live', () => {
       expect(onNotFound).toHaveBeenCalledOnce();
     });
 
-    it('502 или обрыв сети: переподключения идут, onNotFound не вызван', async () => {
+    it('502 or network drop: reconnects continue, onNotFound not called', async () => {
       for (const err of [new HttpError('Request failed (HTTP 502).', 502), new Error('Cannot reach the coordinator.')]) {
         const { socks, onNotFound, unsub } = watch(() => Promise.reject(err));
         await vi.advanceTimersByTimeAsync(0);
@@ -271,7 +271,7 @@ describe('live', () => {
       }
     });
 
-    it('отписка раньше ответа 404: onNotFound не вызван, сокетов больше нет', async () => {
+    it('unsubscribe before the 404 answer: onNotFound not called, no more sockets', async () => {
       let reject!: (e: unknown) => void;
       const { socks, onNotFound, unsub } = watch(() => new Promise((_, r) => (reject = r)));
       unsub();
@@ -281,7 +281,7 @@ describe('live', () => {
       expect(socks).toHaveLength(1);
     });
 
-    it('отписка раньше ответа JobInfo: onInfo не вызван', async () => {
+    it('unsubscribe before the JobInfo answer: onInfo not called', async () => {
       let resolve!: (i: JobInfo) => void;
       const { onInfo, unsub } = watch(() => new Promise<JobInfo>((r) => (resolve = r)));
       unsub();
@@ -290,7 +290,7 @@ describe('live', () => {
       expect(onInfo).not.toHaveBeenCalled();
     });
 
-    it('JobInfo без ответа 8 с: запрос прерван, onInfo и onNotFound не вызваны, WS живёт', async () => {
+    it('JobInfo with no answer for 8 s: request aborted, onInfo and onNotFound not called, WS stays up', async () => {
       let signal!: AbortSignal;
       const { socks, onInfo, onNotFound } = watch((s) => ((signal = s), new Promise<JobInfo>((_, r) => s.addEventListener('abort', () => r(new Error('aborted'))))));
       await vi.advanceTimersByTimeAsync(7999);
@@ -302,20 +302,20 @@ describe('live', () => {
       expect(socks[0]!.closed).toBe(false);
     });
 
-    it('JobInfo, ответивший до срока, не затронут', async () => {
+    it('JobInfo answered before the timeout is unaffected', async () => {
       const { onInfo } = watch(() => new Promise<JobInfo>((r) => setTimeout(() => r(fixtures.jobInfo), 7000)));
       await vi.advanceTimersByTimeAsync(60_000);
       expect(onInfo).toHaveBeenCalledWith(fixtures.jobInfo);
     });
 
-    it('JobInfo приходит в onInfo', async () => {
+    it('JobInfo arrives in onInfo', async () => {
       const { onInfo } = watch(() => Promise.resolve(fixtures.jobInfo));
       await vi.advanceTimersByTimeAsync(0);
       expect(onInfo).toHaveBeenCalledWith(fixtures.jobInfo);
     });
   });
 
-  it('битое сообщение — в onError, не роняет поток', () => {
+  it('broken message goes to onError and does not break the stream', () => {
     const { src, socks } = setup();
     const onError = vi.fn();
     const got: SourceEvent[] = [];
@@ -325,7 +325,7 @@ describe('live', () => {
     expect(got).toEqual([]);
   });
 
-  it('исключение потребителя не считается ошибкой разбора', () => {
+  it('a consumer exception is not treated as a parse error', () => {
     const { src, socks } = setup();
     const onError = vi.fn();
     src.subscribe(() => { throw new Error('consumer'); }, onError);
@@ -333,7 +333,7 @@ describe('live', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('payment_hash не hex32 -> ошибка, запрос не уходит (blob и refs)', async () => {
+  it('payment_hash not hex32 -> error, no request sent (blob and refs)', async () => {
     const fetch = fakeFetch({});
     const src = createLiveSource({ jobId: 'j1', createSocket: () => { throw new Error('no socket'); }, fetch });
     for (const bad of ['../../x', '0xdead', hash.toUpperCase(), `${hash}&x=1`, `../${hash}`, hash.slice(0, -2)]) {
@@ -343,7 +343,7 @@ describe('live', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('jobId в путях кодируется (в сокете и HTTP)', async () => {
+  it('jobId is encoded in paths (socket and HTTP)', async () => {
     const urls: string[] = [];
     const fetch = vi.fn(async (u: string) => (urls.push(u), new Response('{}')));
     const paths: string[] = [];
@@ -368,18 +368,18 @@ describe('live', () => {
 });
 
 describe('eventLines', () => {
-  it('пропускает только обрезанную последнюю строку', () => {
+  it('skips only a truncated last line', () => {
     expect(eventLines('{"a":1}\n{"b":2}\n')).toEqual(['{"a":1}', '{"b":2}']);
     expect(eventLines('{"a":1}\n{"b":')).toEqual(['{"a":1}']);
-    expect(eventLines('{"a":1}\n{"b":2}')).toEqual(['{"a":1}', '{"b":2}']); // целая строка без \n в конце остаётся
-    expect(eventLines('{"a":\n{"b":2}\n')).toEqual(['{"a":', '{"b":2}']); // битая строка в середине — не хвост: запись негодна
+    expect(eventLines('{"a":1}\n{"b":2}')).toEqual(['{"a":1}', '{"b":2}']); // a complete line without a trailing \n is kept
+    expect(eventLines('{"a":\n{"b":2}\n')).toEqual(['{"a":', '{"b":2}']); // a broken line in the middle is not a tail: the recording is invalid
     expect(eventLines('')).toEqual([]);
   });
 });
 
-describe('срок запросов источника (blob, refs)', () => {
+describe('source request timeout (blob, refs)', () => {
   const hash2 = '0x' + 'cd'.repeat(32);
-  /** fetch: hash — висит до abort (как настоящий), остальное отвечает сразу */
+  /** fetch: hash hangs until abort (like the real one), everything else answers at once */
   const hanging = (hang: string) => {
     const signals: AbortSignal[] = [];
     const fetch = vi.fn((url: string, init?: { signal?: AbortSignal }) => {
@@ -395,19 +395,19 @@ describe('срок запросов источника (blob, refs)', () => {
 
   for (const [name, make] of [['live', live], ['replay', replay]] as const) {
     for (const op of ['blob', 'refs'] as const) {
-      it(`${name}.${op}: без ответа 30 с — ошибка «request timed out», запрос прерван, другой кадр проверен`, async () => {
+      it(`${name}.${op}: no answer for 30 s: error "request timed out", request aborted, another frame checked`, async () => {
         const { fetch, signals } = hanging(hash);
         const src = make(fetch);
         const stuck = src[op](1, hash);
         const caught = stuck.catch((e: Error) => e);
-        await expect(src[op](2, hash2)).resolves.not.toBeNull(); // другой кадр не затронут
+        await expect(src[op](2, hash2)).resolves.not.toBeNull(); // another frame is unaffected
         await vi.advanceTimersByTimeAsync(29_999);
         expect(signals[0]!.aborted).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
         expect(signals[0]!.aborted).toBe(true);
         expect(await caught).toEqual(new Error('request timed out'));
       });
-      it(`${name}.${op}: ответ до срока не затронут таймером`, async () => {
+      it(`${name}.${op}: an answer before the timeout is unaffected by the timer`, async () => {
         const fetch = vi.fn(async (url: string) => {
           await new Promise((r) => setTimeout(r, 29_000));
           return new Response(url.includes('refs') ? '{"x":1}' : 'ct');
@@ -436,7 +436,7 @@ describe('срок запросов источника (blob, refs)', () => {
   const hashes = Array.from({ length: 12 }, (_, i) => '0x' + i.toString(16).padStart(2, '0').repeat(32));
 
   for (const [name, make] of [['live', live], ['replay', replay]] as const) {
-    it(`${name}: 12 blob разом по 20 с — не больше 4 в полёте, срок от старта, все успешны`, async () => {
+    it(`${name}: 12 blobs at once, 20 s each: at most 4 in flight, timeout from start, all succeed`, async () => {
       const { fetch, peak } = slow(20_000);
       const src = make(fetch);
       const all = Promise.all(hashes.map((h, k) => src.blob(k, h)));
@@ -445,7 +445,7 @@ describe('срок запросов источника (blob, refs)', () => {
       expect(peak()).toBe(4);
     });
 
-    it(`${name}: зависшие запросы (все 4 слота) освобождают слоты по таймауту, очередь идёт дальше`, async () => {
+    it(`${name}: hung requests (all 4 slots) free their slots on timeout, the queue moves on`, async () => {
       const { fetch } = slow(1000, 4);
       const src = make(fetch);
       const results = hashes.slice(0, 8).map((h, k) => src.blob(k, h).then(() => 'ok', (e: Error) => e.message));
@@ -454,7 +454,7 @@ describe('срок запросов источника (blob, refs)', () => {
     });
   }
 
-  it('withTimeout: run, игнорирующий signal и не завершающийся, отклоняется по сроку', async () => {
+  it('withTimeout: a run that ignores the signal and never settles is rejected on timeout', async () => {
     const caught = withTimeout(1000, () => new Promise<never>(() => {})).catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(1000);
     expect(await caught).toEqual(new Error('request timed out'));
@@ -462,7 +462,7 @@ describe('срок запросов источника (blob, refs)', () => {
   });
 });
 
-it('ok: текст ошибки — путь без хоста и параметров (он попадает в ячейку кадра)', async () => {
+it('ok: error text is the path without host and query (it ends up in the frame cell)', async () => {
   const res = Object.defineProperty(new Response('', { status: 500 }), 'url', { value: 'https://stand.example/api/frames/j1/3?h=0xab' });
   await expect(ok(res)).rejects.toThrow(/^\/api\/frames\/j1\/3: HTTP 500$/);
   await expect(ok(new Response('', { status: 404 }))).rejects.toThrow('request: HTTP 404');

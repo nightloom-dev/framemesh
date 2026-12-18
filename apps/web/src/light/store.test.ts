@@ -4,11 +4,11 @@ import { createStore } from './store.ts';
 
 const fc = (frameId: number) => ({ frameId }) as FrameColor;
 
-it('источник акцента: плейхед, иначе выбранный, иначе последний подтверждённый; без подтверждённых — нет', () => {
+it('accent source: playhead, else selected, else last verified; none without verified frames', () => {
   const s = createStore();
   expect(s.source()).toBeNull();
   [3, 1, 2].forEach((k) => (s.put(fc(k)), s.verify(k)));
-  expect(s.source()).toBe(2); // последний по времени подтверждения, не по номеру
+  expect(s.source()).toBe(2); // last by verification time, not by number
   s.select(1);
   expect(s.source()).toBe(1);
   s.setPlayhead(3);
@@ -17,27 +17,27 @@ it('источник акцента: плейхед, иначе выбранны
   expect(s.source()).toBe(1);
 });
 
-it('цвет дают только подтверждённые кадры: выбранный кадр без подтверждения источником не становится', () => {
+it('only verified frames give color: a selected unverified frame does not become the source', () => {
   const s = createStore();
   s.put(fc(1));
   s.verify(1);
-  s.put(fc(5)); // анализ есть, подтверждения нет
-  s.verify(7); // подтверждение без анализа не считается
+  s.put(fc(5)); // analyzed, not verified
+  s.verify(7); // verification without analysis does not count
   s.select(5);
   s.setPlayhead(7);
   expect(s.source()).toBe(1);
 });
 
-it('подписчики узнают об изменениях; reset забывает рендер', () => {
+it('subscribers are notified of changes; reset forgets the render', () => {
   const s = createStore();
   let calls = 0;
   const off = s.subscribe(() => calls++);
   s.put(fc(1));
   s.verify(1);
-  s.verify(1); // повтор — не изменение
+  s.verify(1); // a repeat is not a change
   s.select(1);
   s.setPlayhead(1);
-  s.setPlayhead(1); // повтор — не изменение
+  s.setPlayhead(1); // a repeat is not a change
   s.setFinale('done');
   expect(calls).toBe(5);
   s.reset();

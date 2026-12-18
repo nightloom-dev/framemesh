@@ -1,4 +1,4 @@
-// Значки 16×16 контуром: свои, без библиотеки (ADR-0007). Цвет — currentColor, для чтения с экрана скрыты.
+// 16×16 outline icons: in-house, no library (ADR-0007). Color is currentColor; hidden from screen readers.
 import type { ReactNode } from 'react';
 
 function Icon({ children }: { children: ReactNode }) {

@@ -1,11 +1,11 @@
 import type { CbReason, CircuitBreakerEvent, Hex, JobStatus, Shannons, Verdict, WorkerId } from '@framemesh/protocol';
 import type { SourceEvent } from '../source/types.ts';
 
-/** Одна попытка рендера кадра; после circuit_breaker кадр уходит другому воркеру — новая попытка. */
+/** One render attempt of a frame; after circuit_breaker the frame goes to another worker as a new attempt. */
 export interface Attempt {
   worker: WorkerId;
   assigned_ts: number;
-  /** ключ попытки (после frame_encrypted) */
+  /** attempt key (after frame_encrypted) */
   payment_hash?: Hex;
   invoice?: string;
   nonce?: Hex;
@@ -19,7 +19,7 @@ export interface Attempt {
   laplace_ratio?: number | null;
   verify_ms?: number;
   cb?: { reason: CbReason; loss: Shannons };
-  /** ts событий frame_paid / frame_verified / circuit_breaker (мс с эпохи): время строк Log */
+  /** ts of frame_paid / frame_verified / circuit_breaker events (ms since epoch): Log row times */
   paid_ts?: number;
   verified_ts?: number;
   cb_ts?: number;
@@ -35,16 +35,16 @@ export interface JobView {
   status: JobStatus | null;
   position?: number;
   eta_s?: number;
-  /** k → попытки по порядку; актуальная — последняя */
+  /** k → attempts in order; the last one is current */
   frames: Record<number, Attempt[]>;
-  /** первое и последнее событие balances */
+  /** first and last balances event */
   initialBalances: Balances | null;
   balances: Balances | null;
   breakers: CircuitBreakerEvent[];
   done: boolean;
-  /** ts первого `job_state running` в полученной истории (обрезана — это может быть возобновление после паузы); null — такого события не было */
+  /** ts of the first `job_state running` in the received history (if truncated, this may be a resume after pause); null if there was no such event */
   started_ts: number | null;
-  /** ts последнего `job_state`: у завершённого джоба — момент завершения */
+  /** ts of the last `job_state`: for a finished job, the moment it finished */
   status_ts: number | null;
 }
 
@@ -63,7 +63,7 @@ function patchLast(view: JobView, k: number, patch: (a: Attempt) => Attempt, wor
   const list = view.frames[k] ?? [];
   let i = list.length - 1;
   if (worker) while (i >= 0 && list[i]!.worker !== worker) i--;
-  if (i < 0) return view; // событие без попытки (обрезанная история) — игнорируем
+  if (i < 0) return view; // event without an attempt (truncated history): ignored
   const next = list.slice();
   next[i] = patch(list[i]!);
   return { ...view, frames: { ...view.frames, [k]: next } };
@@ -73,7 +73,7 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
   switch (e.type) {
     case 'reset':
       return initialJobView;
-    case 'job_info': // состояние из JobInfo действует, пока событий джоба не было: событие WS главнее
+    case 'job_info': // JobInfo state applies until the job has events: a WS event wins
       return view.status === null ? { ...view, status: e.status, position: e.position, eta_s: e.eta_s } : view;
     case 'job_state':
       return {
@@ -87,8 +87,8 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
     case 'frame_assigned': {
       const list = view.frames[e.k] ?? [];
       const last = list[list.length - 1];
-      // Попытка со следом (шифротекст, вердикт, CB) остаётся; сбой до frame_encrypted в JobEvent не виден,
-      // такая попытка (кадр вернулся в очередь) заменяется новой.
+      // An attempt with a trace (ciphertext, verdict, CB) stays; a failure before frame_encrypted is not visible in JobEvent,
+      // so such an attempt (frame returned to the queue) is replaced by the new one.
       const bare = last && !last.payment_hash && !last.cb && !last.verdict;
       const next = [...(bare ? list.slice(0, -1) : list), { worker: e.worker, assigned_ts: e.ts }];
       return { ...view, frames: { ...view.frames, [e.k]: next } };
@@ -124,6 +124,6 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
     case 'job_done':
       return { ...view, done: true };
     default:
-      return view; // неизвестный type от новой версии сервера
+      return view; // unknown type from a newer server version
   }
 }

@@ -1,4 +1,4 @@
-// Фикстуры всех DTO, событий и сообщений (ADR-0005). Значения согласованы: один job_id, k, worker, payment_hash.
+// Fixtures for every DTO, event and message (ADR-0005). Values are consistent: one job_id, k, worker, payment_hash.
 import { WORKER_IDS } from './constants.ts';
 import type {
   AnchorResponse,
@@ -20,7 +20,7 @@ import type {
 
 const job_id = 'job-demo-1';
 const k = 3;
-const node_id = `0x02${'ab'.repeat(32)}` as const; // w1, 33 байта
+const node_id = `0x02${'ab'.repeat(32)}` as const; // w1, 33 bytes
 const payment_hash = '0x9f72ea0cf49536e3c66c787f705186df9a4378083753ae9536d65b3ad7fcddc4'; // SHA-256(preimage)
 const preimage = `0x${'22'.repeat(32)}` as const;
 const nonce = `0x${'33'.repeat(12)}` as const;
@@ -43,7 +43,7 @@ const network = {
       to: 'hub',
       funding_tx: tx_hash,
       capacity: 100_000_000_000,
-      local_balance: 99_984_985_000, // минус цена кадра и комиссия
+      local_balance: 99_984_985_000, // minus frame price and fee
       remote_balance: 15_015_000,
       fee_ppm: 1000,
       ready: true,
@@ -88,7 +88,7 @@ export const fixtures = {
   } satisfies HealthResponse,
   apiError: { error: 'job not found' } satisfies ApiError,
 
-  /** по одному событию на каждый type; пропуск = ошибка tsc */
+  /** one event per type; a missing one is a tsc error */
   events: {
     job_state: { type: 'job_state', ts: 1_765_000_000_000, status: 'running', position: 0, eta_s: 30 },
     frame_assigned: { type: 'frame_assigned', ts: 1_765_000_000_100, k, worker: 'w1' },
@@ -125,7 +125,7 @@ export const fixtures = {
       type: 'balances',
       ts: 1_765_000_003_100,
       artist: 99_984_985_000,
-      hub: 30_000_015_000, // 15_015_000 в канале Artist→Hub + 3 канала Hub→Wi
+      hub: 30_000_015_000, // 15_015_000 in the Artist→Hub channel + 3 Hub→Wi channels
       workers: { w1: 15_000_000, w2: 0, w3: 0 },
     },
     job_done: { type: 'job_done', ts: 1_765_000_009_000 },

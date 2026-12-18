@@ -1,4 +1,4 @@
-// Навигация без роутера (ADR-0021): pushState + подписка, один перехватчик кликов по своим ссылкам.
+// Router-less navigation (ADR-0021): pushState + subscription, one click interceptor for our own links.
 import { useMemo, useSyncExternalStore } from 'react';
 import { matchRoute, type Route } from './routes.ts';
 
@@ -20,7 +20,7 @@ const subscribe = (cb: () => void) => {
 };
 const snapshot = () => location.pathname + location.search;
 
-/** Текущая страница и query-строка (`?speed=` Replay). */
+/** Current page and query string (`?speed=` for Replay). */
 export function useRoute(): { route: Route; search: string } {
   const loc = useSyncExternalStore(subscribe, snapshot);
   return useMemo(() => {
@@ -45,10 +45,10 @@ export interface AnchorLike {
 
 export type Here = Pick<Location, 'pathname' | 'search' | 'hash'>;
 
-/** Адрес совпадает с текущим: клик по такой ссылке не добавляет шаг в историю. */
+/** The URL matches the current one: clicking such a link adds no history entry. */
 export const isCurrent = (href: string, here: Here): boolean => href === here.pathname + here.search + here.hash;
 
-/** Куда вести клик: путь своей ссылки на известную страницу; иначе null (браузер делает своё, в том числе прокрутку к якорю `#how` на этой же странице). */
+/** Where a click should go: the path of our own link to a known page; otherwise null (the browser handles it, including scrolling to the `#how` anchor on the same page). */
 export function internalHref(ev: ClickLike, a: AnchorLike, origin: string, here: Here): string | null {
   if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return null;
   if ((a.target && a.target !== '_self') || a.hasAttribute('download')) return null;
@@ -59,11 +59,11 @@ export function internalHref(ev: ClickLike, a: AnchorLike, origin: string, here:
     return null;
   }
   if (url.origin !== origin || matchRoute(url.pathname).name === 'not-found') return null;
-  if (url.hash && url.pathname + url.search === here.pathname + here.search) return null; // отличается только якорем
+  if (url.hash && url.pathname + url.search === here.pathname + here.search) return null; // differs only by anchor
   return url.pathname + url.search + url.hash;
 }
 
-/** Один обработчик на document; возвращает отписку. */
+/** One handler on document; returns the unsubscribe function. */
 export function interceptLinks(): () => void {
   const onClick = (ev: MouseEvent) => {
     const a = (ev.target as Element | null)?.closest?.('a');

@@ -1,20 +1,20 @@
-/** Числа анализа цвета кадра (дизайн-система, раздел 4). Подбор — только здесь. */
+/** Frame color analysis constants (design system, section 4). Tune them only here. */
 export const CFG = {
   analysis: {
     w: 64,
     h: 36,
-    /** защита от светлячков в гистограмме: обрезка яркости по перцентилю */
+    /** histogram firefly guard: luma is clipped at this percentile */
     firefly: 0.99,
     paletteSize: 5,
-    /** кадр серый, если наибольшая хрома палитры ниже */
+    /** the frame is gray if the palette's max chroma is below this */
     grayChroma: 0.03,
-    /** тон ошибки и полоса вокруг него, куда акцент не попадает */
+    /** error hue and the band around it that the accent avoids */
     errorHue: 28,
     errorHueRange: 30,
     kmeansIters: 8,
     histogramBins: 32,
   },
-  /** цвет роли: L фиксирована, хрома кадра × mul в границах min..max */
+  /** role color: fixed L, frame chroma × mul clamped to min..max */
   roles: {
     accent: { l: 0.8, mul: 1, min: 0.1, max: 0.18 },
     bar: { l: 0.72, mul: 1, min: 0.05, max: 0.18 },

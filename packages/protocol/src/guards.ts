@@ -13,7 +13,7 @@ const isMs = (v: unknown): boolean =>
 const isWorker = (v: unknown): boolean =>
   v === "w1" || v === "w2" || v === "w3";
 
-// Поле → проверка; набор ключей точный (лишнее поле = не сообщение воркера); необязательные — в `optional`.
+// Field → check; the key set is exact (an extra field means not a worker message); optional fields go in `optional`.
 const optional: Partial<
   Record<WorkerMessage["type"], Record<string, (v: unknown) => boolean>>
 > = {
@@ -35,7 +35,7 @@ const shapes: Record<
   frame_error: { job_id: isJobId, k: isInt, error: isStr },
 };
 
-/** Проверка формы входящего от воркера (WS /ws/worker). */
+/** Shape check for incoming worker messages (WS /ws/worker). */
 export function isWorkerMessage(x: unknown): x is WorkerMessage {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
   const o = x as Record<string, unknown>;

@@ -30,12 +30,13 @@ def deny(msg):
 if data.get("tool_name") == "Bash":
     cmd = inp.get("command") or ""
     if role in ("worker", "reviewer") and inp.get("run_in_background"):
-        deny("воркеру и ревьюеру фоновые команды запрещены: запусти в этом вызове и дождись (timeout до 10 мин).")
+        deny("background commands are forbidden for workers and reviewers: run it in this call and wait "
+             "(timeout up to 10 min).")
     if re.search(r"\bdocker\s+(system|volume|image|container|network|builder)\s+prune\b", cmd) or (
             re.search(r"\bdocker\s+(rm|rmi|kill|stop|volume\s+rm|network\s+rm)\b", cmd)
             and ROOT.name.lower() not in cmd.lower()):
-        deny(f"Docker общий с другими проектами: удалять и останавливать можно только ресурсы `{ROOT.name}` "
-             "(`docker compose ...` из папки проекта или имя с префиксом проекта).")
+        deny(f"Docker is shared with other projects: you may remove and stop only `{ROOT.name}` resources "
+             "(`docker compose ...` from the project folder or a name with the project prefix).")
     sys.exit(0)
 
 target = inp.get("file_path") or inp.get("notebook_path")
@@ -52,12 +53,12 @@ if role == "worker" and data.get("cwd"):
     cwd = Path(data["cwd"]).resolve()
     own = next((d for d in [cwd, *cwd.parents] if (d / ".git").exists()), None)
     if own and own.resolve() != repo.resolve():
-        deny(f"{p} — вне твоей рабочей папки {own}. Воркер читает и пишет только в своей worktree.")
+        deny(f"{p} is outside your working folder {own}. A worker reads and writes only in its own worktree.")
 if under(rel, HUMAN_ONLY):
-    print(f"Longhaul: {rel} меняет только человек. Зафиксируй дыру в docs/spec/ASSUMPTIONS.md.", file=sys.stderr)
+    print(f"Longhaul: only a human changes {rel}. Record the gap in docs/spec/ASSUMPTIONS.md.", file=sys.stderr)
     sys.exit(2)
 if role in ("worker", "reviewer") and worker_may_not_write(rel):
-    print(f"Longhaul: {rel} — защищённый путь, воркеру только чтение. Нужна правка — задача decision для лида.",
+    print(f"Longhaul: {rel} is a protected path, read-only for workers. Need a change: a decision task for the lead.",
           file=sys.stderr)
     sys.exit(2)
 sys.exit(0)

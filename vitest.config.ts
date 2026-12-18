@@ -1,15 +1,15 @@
 import { defineConfig } from 'vitest/config';
 
-// Unit-тесты workspace (ADR-0003): рядом с кодом или в test/ пакета. e2e/ гоняет Playwright,
-// worktree воркеров (.claude/, .longhaul/tmp/) — свои.
+// Workspace unit tests (ADR-0003): next to the code or in the package's test/. e2e/ runs under Playwright;
+// worker worktrees (.claude/, .longhaul/tmp/) run their own.
 export default defineConfig({
   test: {
     include: [
       '{packages,apps}/*/{src,test}/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
     ],
-    // Запас под загруженную машину (несколько агентов гоняют verify разом): при 5 с по умолчанию тесты с
-    // декодированием кадров и дочерними процессами краснели по таймауту без дефекта. Свои сроки у тестов остаются.
+    // Headroom for a loaded machine (several agents run verify at once): with the 5 s default, tests that
+    // decode frames or spawn child processes timed out without a defect. Per-test timeouts still apply.
     testTimeout: 20_000,
   },
 });

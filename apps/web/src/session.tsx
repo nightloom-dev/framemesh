@@ -14,21 +14,21 @@ export interface JobSession {
   source: JobSource | null;
   network: NetworkInfo | null;
   jobId: string | null;
-  /** имя записи Replay; null в Live и пока не выбрана */
+  /** Replay recording name; null in Live and until one is picked */
   run: string | null;
-  /** кадров в джобе: Replay — manifest.frames, Live — JobInfo.frames; null — не известно */
+  /** frames in the job: Replay from manifest.frames, Live from JobInfo.frames; null if unknown */
   totalFrames: number | null;
-  /** цена кадра (Replay — manifest.price, Live — JobInfo.price); null — не известна */
+  /** frame price (Replay: manifest.price, Live: JobInfo.price); null if unknown */
   price: Shannons | null;
-  /** anchor из JobInfo (Live), восстановление после перезагрузки; null — нет или JobInfo недоступен */
+  /** anchor from JobInfo (Live), restored after a reload; null if absent or JobInfo is unavailable */
   anchor: AnchorInfo | null;
-  /** Replay: файлы результата записи (`mp4`, `zip`) из /replay/index.json; пусто — нет или не известно */
+  /** Replay: the recording's output files (`mp4`, `zip`) from /replay/index.json; empty if none or unknown */
   outputs: readonly string[];
   selectedK: number | null;
   error: string | null;
-  /** Live: /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит); в Replay всегда false */
+  /** Live: /api/network is unavailable (retried with a growing interval of 5…30 s until it answers); always false in Replay */
   networkDown: boolean;
-  /** Live: coordinator не знает джоб из адреса (404) */
+  /** Live: the coordinator does not know the job from the URL (404) */
   jobNotFound: boolean;
   startReplay(): void;
   select(k: number | null): void;
@@ -41,28 +41,28 @@ const createSocket = (path: string) =>
   new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`) as unknown as SocketLike;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Что играет сессия: страница джоба берёт это из адреса (ADR-0021). Смена параметров — новый `key` у провайдера. */
+/** What the session plays: the job page takes it from the URL (ADR-0021). Changing parameters means a new provider `key`. */
 export type SessionParams = { mode: 'live'; jobId: string } | { mode: 'replay'; run: string | null; speed: number };
 
 export function JobSessionProvider(p: SessionParams & { children: ReactNode }) {
   const { mode, children } = p;
   const queryRun = p.mode === 'replay' ? p.run : null;
   const speed = p.mode === 'replay' ? p.speed : 1;
-  // негодный id не уходит в запросы: `..` увёл бы их из /api/jobs/; ошибка — текстом
+  // an invalid id never reaches requests: `..` would take them out of /api/jobs/; the error is shown as text
   const jobId = p.mode === 'live' && JOB_ID_RE.test(p.jobId) ? p.jobId : null;
   const badJob = p.mode === 'live' && !jobId ? p.jobId : null;
   const live = useNetwork();
   const [view, dispatch] = useReducer(jobReducer, initialJobView);
   const [source, setSource] = useState<JobSource | null>(null);
   const [replayNetwork, setNetwork] = useState<NetworkInfo | null>(null);
-  const [replayRun, setReplayRun] = useState(0); // растёт на каждом startReplay
+  const [replayRun, setReplayRun] = useState(0); // increments on every startReplay
   const [run, setRun] = useState<string | null>(null);
   const [meta, setMeta] = useState<{ jobId: string | null; totalFrames: number; price: Shannons; anchor: AnchorInfo | null; outputs: string[] } | null>(null);
   const [selectedK, select] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [jobNotFound, setJobNotFound] = useState(false);
 
-  // источник и подписка: пересоздаются при смене job / перезапуске Replay, отписка в cleanup
+  // source and subscription: recreated on job change / Replay restart, unsubscribed in cleanup
   useEffect(() => {
     let unsub = () => {};
     let cancelled = false;
@@ -93,7 +93,7 @@ export function JobSessionProvider(p: SessionParams & { children: ReactNode }) {
       }
     } else {
       (async () => {
-        const index = fetchReplayIndex(realFetch); // один запрос на загрузку: из него и default, и outputs
+        const index = fetchReplayIndex(realFetch); // one request per load: both default and outputs come from it
         const loaded = queryRun ? null : await index;
         if (loaded && 'error' in loaded) throw new Error(`Replay index failed to load: ${loaded.error}`);
         const name = resolveRun(queryRun, indexOf(loaded));
@@ -102,7 +102,7 @@ export function JobSessionProvider(p: SessionParams & { children: ReactNode }) {
         setRun(name);
         const src = createReplaySource({ base: replayBase(name), fetch: realFetch, speed, index });
         attach(src);
-        // один manifest.json на старт: из него и счётчики, и сеть
+        // one manifest.json per start: both counters and network come from it
         const [m, outputs] = await Promise.all([src.manifest(), src.outputs()]);
         if (cancelled) return;
         setMeta({ jobId: null, totalFrames: m.frames, price: m.price, anchor: null, outputs });

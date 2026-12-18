@@ -1,12 +1,12 @@
-// LightStore: кэш FrameColor по кадру, выбранный кадр, плейхед и финал. Без DOM.
+// LightStore: FrameColor cache per frame, selected frame, playhead and finale. No DOM.
 import type { FrameColor } from './analyze.ts';
 
-/** Финал рендера: none — не объявлен, done — рендер завершён (кнопка скачивания главная). `running` — в типе для совместимости. */
+/** Render finale: none means not announced, done means the render finished (the download button is primary). `running` stays in the type for compatibility. */
 export type Finale = 'none' | 'running' | 'done';
 
 export function createStore() {
   const frames = new Map<number, FrameColor>();
-  /** подтверждённые кадры в порядке подтверждения */
+  /** verified frames in verification order */
   let order: number[] = [];
   let selected: number | null = null;
   let playhead: number | null = null;
@@ -24,7 +24,7 @@ export function createStore() {
       touch();
     },
     get: (frameId: number): FrameColor | undefined => frames.get(frameId),
-    /** Кадр подтверждён: с этого момента он может дать акцент. Без анализа — не может. */
+    /** Frame verified: from now on it can provide the accent. Without analysis it cannot. */
     verify(frameId: number) {
       if (!frames.has(frameId) || order.includes(frameId)) return;
       order.push(frameId);
@@ -42,7 +42,7 @@ export function createStore() {
       touch();
     },
     playhead: (): number | null => playhead,
-    /** Кадр акцента: под плейхедом, иначе выбранный, иначе последний подтверждённый; null — акцент белый. */
+    /** Accent frame: under the playhead, else selected, else last verified; null means a white accent. */
     source(): number | null {
       for (const k of [playhead, selected]) if (k !== null && order.includes(k)) return k;
       return order.at(-1) ?? null;

@@ -32,7 +32,7 @@ def find_branch(task_id, meta):
              if b.endswith(f"/{task_id}")]
     if len(local) == 1:
         return local[0]
-    die(f"не нашёл ветку задачи ({local or 'нет */' + task_id}); укажи --branch")
+    die(f"task branch not found ({local or 'no */' + task_id}); pass --branch")
 
 
 def checks_state(pr):
@@ -59,27 +59,27 @@ def main(argv):
     p = load_profile()
     data, err = bd_json(p, "show", task_id)
     if err or not data:
-        die(f"задача {task_id}: {err}")
+        die(f"task {task_id}: {err}")
     t = data[0] if isinstance(data, list) else data
     meta = t.get("metadata") if isinstance(t.get("metadata"), dict) else {}
     branch = argv[argv.index("--branch") + 1] if "--branch" in argv else find_branch(task_id, meta)
     head = git("rev-parse", branch)
     if not head:
-        die(f"ветки {branch} нет локально")
+        die(f"branch {branch} does not exist locally")
     needs_review = not branch.startswith(("lead/", "human/"))
     sha = meta.get("review_sha") or ""
     if needs_review and not (meta.get("review") == "approved" and len(sha) >= 7 and head.startswith(sha)):
-        die(f"ревью не на этот коммит: review={meta.get('review')}, review_sha={sha[:10] or '—'}, HEAD {head[:10]}. "
-            "Нужен VERDICT: approve на текущий HEAD (scripts/hydrate review).")
+        die(f"review is not for this commit: review={meta.get('review')}, review_sha={sha[:10] or '—'}, HEAD {head[:10]}. "
+            "Need VERDICT: approve on the current HEAD (scripts/hydrate review).")
     evidence = common_dir() / "longhaul" / "verify" / head
     if not trust_ci and not evidence.is_file():
-        die(f"нет зелёного scripts/verify на {head[:10]} (полный прогон, чистое дерево). Прогони в worktree ветки "
-            "или --trust-ci.")
+        die(f"no green scripts/verify on {head[:10]} (full run, clean tree). Run it in the branch worktree "
+            "or pass --trust-ci.")
     title = f"{task_id}: {t.get('title', '')}"[:120]
-    print(f"land {task_id}: ветка {branch} @ {head[:10]}; ревью {'ok' if needs_review else 'не нужно'}; "
-          f"verify {'ok' if evidence.is_file() else 'доверяем CI'}")
+    print(f"land {task_id}: branch {branch} @ {head[:10]}; review {'ok' if needs_review else 'not needed'}; "
+          f"verify {'ok' if evidence.is_file() else 'trusting CI'}")
     if dry:
-        print("(dry-run) дальше: push, PR, ждать CI, squash, bd close, уборка")
+        print("(dry-run) next: push, PR, wait for CI, squash, bd close, cleanup")
         return 0
 
     (common_dir() / "longhaul").mkdir(parents=True, exist_ok=True)
@@ -87,7 +87,7 @@ def main(argv):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        print("land: другой land идёт — жду своей очереди…")
+        print("land: another land is running — waiting my turn…")
         fcntl.flock(lock, fcntl.LOCK_EX)
 
     rc, out = run(["git", "push", "-q", "-u", "origin", f"{branch}:{branch}"], timeout=180)
@@ -106,7 +106,7 @@ def main(argv):
         num, url = int(m.group(1)), out.strip().splitlines()[-1]
     bd_run(p, ["update", task_id, "--set-metadata", f"pr={url}"], tries=1)
     bd_run(p, ["update", task_id, "--status", "merging"], tries=1)  # custom status; absent in old databases
-    print(f"PR #{num}: {url} — жду CI")
+    print(f"PR #{num}: {url} — waiting for CI")
 
     started, state = time.time(), "pending"
     while time.time() - started < 3600:
@@ -118,26 +118,26 @@ def main(argv):
         time.sleep(20)
     if state.startswith("fail") or state == "pending":
         bd_run(p, ["update", task_id, "--status", "in_progress"], tries=1)
-        die(f"CI: {state} — PR #{num} не смержен")
+        die(f"CI: {state} — PR #{num} not merged")
     rc, out = run(["gh", "pr", "view", str(num), "--json", "mergeable"], timeout=60)
     if '"CONFLICTING"' in out:
         bd_run(p, ["update", task_id, "--status", "in_progress"], tries=1)
-        die(f"PR #{num} конфликтует с main: rebase ветки на origin/main, verify, новое ревью диффа")
+        die(f"PR #{num} conflicts with main: rebase the branch on origin/main, verify, re-review the diff")
     rc, out = run(["gh", "pr", "merge", str(num), "--squash", "--match-head-commit", head], timeout=180)
     if rc != 0:
         die(f"gh pr merge: {out.strip()[-300:]}")
-    rc, out = bd_run(p, ["close", task_id, "--reason", f"PR #{num} смержен: {t.get('title', '')[:200]}"])
-    print(f"✓ PR #{num} смержен; bd {task_id}: {'закрыта' if rc == 0 else 'не закрылась — ' + out.strip()[-120:]}")
+    rc, out = bd_run(p, ["close", task_id, "--reason", f"PR #{num} merged: {t.get('title', '')[:200]}"])
+    print(f"✓ PR #{num} merged; bd {task_id}: {'closed' if rc == 0 else 'failed to close — ' + out.strip()[-120:]}")
 
     run(["git", "fetch", "-q", "--prune", "origin"], timeout=120)
     for block in git("worktree", "list", "--porcelain").split("\n\n"):
         if f"branch refs/heads/{branch}" in block:
             path = block.splitlines()[0][len("worktree "):]
             if git("-C", path, "status", "--porcelain"):
-                print(f"  worktree {path} оставлена: есть незакоммиченное")
+                print(f"  worktree {path} kept: has uncommitted changes")
             else:
                 run(["git", "worktree", "remove", "--force", path])
-                print(f"  убрана worktree {path}")
+                print(f"  removed worktree {path}")
     run(["git", "branch", "-D", branch])
     run(["git", "push", "-q", "origin", "--delete", branch], timeout=60)
     lock.close()

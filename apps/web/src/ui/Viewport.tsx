@@ -12,9 +12,9 @@ const FADE_MS = 150;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Крупный кадр: ниша, кадр во всю её ширину, приводные метки по углам. Вьюпорт держит последний готовый кадр,
- * пока запрошенный не расшифрован; новый проявляется поверх старого за 150 мс. Зерно — только пока готового кадра
- * не было вовсе. Под нишей — палитра показанного кадра, ниже `children` (штрихкод).
+ * Large frame: a niche, the frame at its full width, registration marks in the corners. The viewport keeps the last
+ * ready frame until the requested one is decrypted; the new one fades in over the old in 150 ms. Grain shows only
+ * while no frame has been ready yet. Under the niche: the shown frame's palette, then `children` (the barcode).
  */
 export function Viewport({ slot, children }: { slot: Slot | undefined; children?: ReactNode }) {
   const attempt = slot?.attempt;
@@ -26,12 +26,12 @@ export function Viewport({ slot, children }: { slot: Slot | undefined; children?
   const front = useRef<HTMLCanvasElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
   const aspect = useRef(16 / 9);
-  // кадр, который сейчас на экране: может отличаться от запрошенного, пока тот не готов
+  // frame currently on screen: may differ from the requested one until that one is ready
   const [shown, setShown] = useState<{ k: number; failed: boolean } | null>(null);
   const size = png ? pngSize(png) : null;
   if (size) aspect.current = size.width / size.height;
 
-  // новый рендер: кадров ещё нет — вьюпорт пуст
+  // new render: no frames yet, the viewport is empty
   useEffect(() => {
     if (slot) return;
     for (const c of [front.current, back.current]) {
@@ -42,7 +42,7 @@ export function Viewport({ slot, children }: { slot: Slot | undefined; children?
   }, [slot]);
 
   useEffect(() => {
-    if (!png || !hash) return; // кадр не готов — на экране остаётся прежний
+    if (!png || !hash) return; // frame not ready: the previous one stays on screen
     let live = true;
     frameBitmap(hash, png).then((bmp) => {
       const f = front.current;
@@ -50,7 +50,7 @@ export function Viewport({ slot, children }: { slot: Slot | undefined; children?
       if (!live || !f || !b) return;
       const had = f.dataset.drawn === 'true';
       if (had) {
-        // прежний кадр уходит вниз и держится, пока новый проявляется
+        // the previous frame moves to the bottom and stays while the new one fades in
         b.width = f.width;
         b.height = f.height;
         b.getContext('2d')?.drawImage(f, 0, 0);

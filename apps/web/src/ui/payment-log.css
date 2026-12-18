@@ -1,16 +1,16 @@
-/* Log: строки, разделённые канавками (.table); строка кликается и выбирает кадр */
+/* Log: rows separated by grooves (.table); clicking a row selects the frame */
 .payment-log .table td { white-space: normal; }
 .payment-log tbody tr { cursor: pointer; transition: background-color var(--t-hover) var(--ease); }
 .payment-log tbody tr:hover { background: var(--surface-2); }
-/* кадр, открытый в Inspector */
+/* frame open in Inspector */
 .payment-log tbody tr[aria-current='true'] { background: var(--niche); }
-/* разрыв перед строкой, показанной вне первых строк свёрнутого списка */
+/* gap before a row shown beyond the first rows of the collapsed list */
 .payment-log tbody tr.gap { cursor: default; }
 .payment-log tbody tr.gap:hover { background: none; }
 .payment-log tbody tr.gap td { padding-top: 0; padding-bottom: 4px; line-height: 16px; color: var(--ink-2); }
 .payment-log td.time { width: 1%; white-space: nowrap; color: var(--ink-2); }
 .payment-log .ev-main, .payment-log .ev-main:hover { display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .payment-log .ev-sub { display: block; color: var(--ink-2); font-size: 13px; }
-/* у отказа красный только знак */
+/* on rejection only the mark is red */
 .payment-log .mark { color: var(--error); }
 .payment-log .show-all { min-height: 40px; margin-top: 16px; padding: 0 16px; }

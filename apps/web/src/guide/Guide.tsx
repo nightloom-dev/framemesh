@@ -4,7 +4,7 @@ import './guide.css';
 import { JUDGE_STEPS, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
 import { metricsNote, useDefaultMetrics } from './metrics.ts';
 
-// SPEC §11, дословно по смыслу; AC-27 проверяет все строки.
+// SPEC §11, faithful in meaning; AC-27 checks every line.
 const REAL_VS_SIMULATED: [string, string, string][] = [
   ['5 fnn v0.10.1 nodes, channels, multihop, 5% Hub fee', 'Real · Pudge testnet', 'Funding transactions in Explorer; Hub peers with a public node'],
   ['Blender Cycles render', 'Real', 'Rendered during the demo: 3 blender -b processes on the server, CPU'],
@@ -34,7 +34,7 @@ const READ_SCREENS: [string, string][] = [
   ['Blender add-on', 'It adds a FrameMesh panel to Render Properties and sends the scene to the stand. In this hosted stand your node and the worker nodes run on our server, and the server decrypts and checks the frames for the add-on.'],
 ];
 
-// Без USD (R-12: в UI только CKB): цены чужих рельсов — в долях платежа за кадр.
+// No USD (R-12: CKB only in the UI): other rails' prices are given as fractions of the per-frame payment.
 const FIBER: [string, string, string, string][] = [
   ['Cards, Stripe', 'fiat rails', 'Fee ≈ 1000%', 'The fixed minimum card fee is ten times the payment. Stripe is not available in about 145 countries.'],
   ['Public L1 or L2', 'Base, Solana and similar', 'Key leaks', 'Revealing the preimage on a public chain publishes the AES key: anyone could decrypt the frames. Hundreds of transactions per clip also expose volumes and counterparties.'],
@@ -42,7 +42,7 @@ const FIBER: [string, string, string, string][] = [
   ['Fiber on CKB', 'fnn v0.10.1', 'Works', 'A channel opens for a small fraction of one frame payment and has no trimmed-HTLC dust problem. The preimage stays inside the channel. The hub fee is native routing, and stake and reputation live in CKB L1 cells.'],
 ];
 
-/** 2-minute judge test: чеклист, отметки — в localStorage (STEPS_KEY). */
+/** 2-minute judge test: checklist; checkmarks are kept in localStorage (STEPS_KEY). */
 export function JudgeSteps() {
   const [steps, setSteps] = useState(() => parseSteps(localStorage.getItem(STEPS_KEY)));
   const save = (next: boolean[]) => {

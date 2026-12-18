@@ -1,4 +1,4 @@
-// Серый, даунскейл, кроп для verifyFrame. Только Float64Array и + − × ÷: результат одинаков в Node и Chromium.
+// Gray, downscale, crop for verifyFrame. Float64Array and + − × ÷ only: identical results in Node and Chromium.
 import type { RgbaImage } from './types.ts';
 
 export interface Gray {
@@ -7,7 +7,7 @@ export interface Gray {
   data: Float64Array;
 }
 
-/** Строка y в яркости (BT.601, 0…255 без округления): из RGBA на лету; Gray отдаётся как есть. */
+/** Row y as luma (BT.601, 0…255, unrounded): computed on the fly from RGBA; Gray is returned as is. */
 function lumaRow(img: RgbaImage | Gray, y: number): Float64Array {
   const { width, data } = img;
   if (data instanceof Float64Array) return data.subarray(y * width, (y + 1) * width);
@@ -16,7 +16,7 @@ function lumaRow(img: RgbaImage | Gray, y: number): Float64Array {
   return out;
 }
 
-/** BT.601 luma, 0…255 без округления. */
+/** BT.601 luma, 0…255, unrounded. */
 export function toGray(img: RgbaImage): Gray {
   const { width, height } = img;
   const out = new Float64Array(width * height);
@@ -24,7 +24,7 @@ export function toGray(img: RgbaImage): Gray {
   return { width, height, data: out };
 }
 
-/** Веса пикселей источника для каждого пикселя приёмника: полуинтервал [d·s, (d+1)·s), дробные границы. */
+/** Source pixel weights for each destination pixel: half-open interval [d·s, (d+1)·s), fractional bounds. */
 function axisWeights(src: number, dst: number): { from: number; w: number[] }[] {
   const s = src / dst;
   return Array.from({ length: dst }, (_, d) => {
@@ -36,7 +36,7 @@ function axisWeights(src: number, dst: number): { from: number; w: number[] }[] 
   });
 }
 
-/** Уменьшение усреднением по площади (dst ≤ src по обеим осям); RGBA — яркость считается на лету, без серой копии кадра. */
+/** Area-average downscale (dst ≤ src on both axes); for RGBA, luma is computed on the fly without a gray copy of the frame. */
 export function downscale(g: RgbaImage | Gray, width: number, height: number): Gray {
   const wx = axisWeights(g.width, width), wy = axisWeights(g.height, height);
   const tmp = new Float64Array(width * g.height);
@@ -61,7 +61,7 @@ export function downscale(g: RgbaImage | Gray, width: number, height: number): G
   return { width, height, data: out };
 }
 
-/** Квадрат size×size с углом (x, y); вызывающий проверил границы. */
+/** size×size square with its corner at (x, y); the caller has checked the bounds. */
 export function crop(g: RgbaImage | Gray, x: number, y: number, size: number): Gray {
   const out = new Float64Array(size * size);
   for (let r = 0; r < size; r++) out.set(lumaRow(g, y + r).subarray(x, x + size), r * size);

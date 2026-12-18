@@ -8,8 +8,8 @@ import { CopyButton } from '../ui/CopyButton.tsx';
 import { ExternalIcon } from '../ui/icons.tsx';
 
 /**
- * Чип Channel: ваша сторона канала — одно число, на экране один раз (SPEC §15.7); поповер его не повторяет —
- * в нём доли сторон, ёмкость, комиссия Hub, node id и funding tx. Закрывается кликом вне и Esc. Без Top up и Close channel.
+ * Channel chip: your side of the channel as one number, shown once on screen (SPEC §15.7); the popover does not repeat it;
+ * it shows both sides' shares, capacity, Hub fee, node id and funding tx. Closes on outside click and Esc. No Top up or Close channel.
  */
 export function ChannelChip() {
   const { network } = useNetwork();

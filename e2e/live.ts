@@ -1,12 +1,12 @@
-// Общее для живых UI-сценариев (AC-23, AC-24): они идут только против стенда (E2E_BASE_URL — адрес Studio).
+// Shared by the live UI scenarios (AC-23, AC-24): they run only against a stand (E2E_BASE_URL is the Studio address).
 import { expect, type Page } from '@playwright/test';
 
 export const LIVE = !!process.env.E2E_BASE_URL;
-export const NEEDS_STAND = 'нужен стенд: E2E_BASE_URL — адрес Studio';
-/** A-7: атака upscale стабильно доходит до тайла только на этой сцене. */
+export const NEEDS_STAND = 'needs a stand: E2E_BASE_URL is the Studio address';
+/** A-7: the upscale attack reliably reaches the tile check only on this scene. */
 export const SCENE = 'neon-fiber-crystal';
 
-/** Ошибки Console и страницы за сценарий (AC-28). */
+/** Console and page errors during a scenario (AC-28). */
 export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -14,7 +14,7 @@ export function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** Записывает смены data-state ячеек таймлайна в window.__states[testid]: быстрые переходы иначе не поймать. */
+/** Records data-state changes of timeline cells into window.__states[testid]: fast transitions cannot be caught otherwise. */
 export async function recordFrameStates(page: Page) {
   await page.addInitScript(() => {
     const states: Record<string, string[]> = ((window as unknown as { __states: Record<string, string[]> }).__states = {});
@@ -38,9 +38,9 @@ export const frameStates = (page: Page, k: number) =>
   page.evaluate((id) => (window as unknown as { __states: Record<string, string[]> }).__states[id] ?? [], `frame-${k}`);
 
 /**
- * Запускает джоб демо-сцены кликом и ждёт первого назначенного кадра. На общем стенде перед нашим джобом может
- * идти чужой (24 кадра на Pudge — около 3 минут), поэтому в очереди ждём долго. Возвращает, сколько миллисекунд
- * прошло от статуса running до первого кадра: 5 с из AC-23 проверяет его сценарий.
+ * Starts a demo-scene job by click and waits for the first assigned frame. On the shared stand someone else's job may
+ * run before ours (24 frames on Pudge, about 3 minutes), so the queue wait is long. Returns the milliseconds from the
+ * running status to the first frame: the AC-23 scenario checks the 5 s limit.
  */
 export async function startJob(page: Page): Promise<number> {
   await page.getByTestId(`scene-${SCENE}`).click();
@@ -51,14 +51,14 @@ export async function startJob(page: Page): Promise<number> {
   return Date.now() - running;
 }
 
-/** Джоб дошёл до конца, все кадры проверены браузером. */
+/** The job reached the end and the browser verified every frame. */
 export async function waitDone(page: Page, timeout = 6 * 60_000) {
   await expect(page.getByTestId('job-status')).toHaveText('complete', { timeout });
   const progress = page.getByTestId('job-progress');
   await expect(progress).toHaveAttribute('data-done', (await progress.getAttribute('data-total'))!, { timeout: 30_000 });
 }
 
-/** canvas нарисован: есть хотя бы один ненулевой цветовой байт. */
+/** The canvas is painted: at least one non-zero color byte. */
 export const painted = (page: Page, testid: string) =>
   page.getByTestId(testid).evaluate((c: HTMLCanvasElement) => {
     const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
@@ -66,14 +66,14 @@ export const painted = (page: Page, testid: string) =>
   });
 
 /**
- * После сценария: упавший сценарий оставляет джоб на стенде — следующий встал бы за ним в очередь, а его атака
- * досталась бы чужому джобу. Отменяем кнопкой Studio.
+ * After a scenario: a failed scenario leaves its job on the stand; the next one would queue behind it, and its attack
+ * would hit someone else's job. Cancel it with the Studio button.
  */
 export async function cancelLeftover(page: Page) {
   const cancel = page.getByTestId('job-cancel');
-  // count() не ждёт: у пропущенного сценария страница пустая
+  // count() does not wait: a skipped scenario has an empty page
   if (!(await cancel.count()) || !(await cancel.isEnabled())) return;
   await cancel.click();
-  // стенд подтвердил: без этого следующий сценарий стартует, пока прежний джоб ещё занимает воркеров
+  // the stand confirmed: otherwise the next scenario starts while the previous job still holds the workers
   await expect(page.getByTestId('job-status')).toHaveText(/stopped|complete|failed/, { timeout: 30_000 });
 }

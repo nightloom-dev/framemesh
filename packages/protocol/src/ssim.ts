@@ -1,17 +1,17 @@
-// SSIM (Wang et al.) и дисперсия лапласиана. Только + − × ÷, sqrt/exp — для ядра, посчитанного один раз.
+// SSIM (Wang et al.) and variance of the Laplacian. Only + − × ÷; sqrt/exp only for the kernel, computed once.
 import type { Gray } from './image.ts';
 
 const WIN = 11, SIGMA = 1.5, K1 = 0.01, K2 = 0.03, L = 255;
 const C1 = (K1 * L) * (K1 * L), C2 = (K2 * L) * (K2 * L);
 
-/** Нормированное 1D-ядро Гаусса; 2D-окно 11×11 = внешнее произведение. */
+/** Normalized 1D Gaussian kernel; the 11×11 2D window is its outer product. */
 export const KERNEL: Float64Array = (() => {
   const k = Float64Array.from({ length: WIN }, (_, i) => Math.exp(-((i - 5) * (i - 5)) / (2 * SIGMA * SIGMA)));
   const sum = k.reduce((s, v) => s + v, 0);
   return k.map((v) => v / sum);
 })();
 
-/** Гауссов фильтр «valid»: результат (w−10)×(h−10). */
+/** "valid" Gaussian filter: the result is (w−10)×(h−10). */
 function filter(src: Float64Array, w: number, h: number): Float64Array {
   const ow = w - WIN + 1, oh = h - WIN + 1;
   const tmp = new Float64Array(ow * h);
@@ -31,7 +31,7 @@ function filter(src: Float64Array, w: number, h: number): Float64Array {
   return out;
 }
 
-/** Средний SSIM по окнам; изображения разного размера или меньше окна → 0. */
+/** Mean SSIM over windows; images of different sizes or smaller than the window → 0. */
 export function ssim(a: Gray, b: Gray): number {
   const { width: w, height: h } = a;
   if (b.width !== w || b.height !== h || w < WIN || h < WIN) return 0;
@@ -47,7 +47,7 @@ export function ssim(a: Gray, b: Gray): number {
   return total / ma.length;
 }
 
-/** Дисперсия лапласиана 3×3 ([0 1 0; 1 −4 1; 0 1 0]) по внутренним пикселям; меньше 3×3 → 0. */
+/** Variance of the 3×3 Laplacian ([0 1 0; 1 −4 1; 0 1 0]) over interior pixels; smaller than 3×3 → 0. */
 export function laplacianVariance(g: Gray): number {
   const { width: w, height: h, data: d } = g;
   if (w < 3 || h < 3) return 0;
@@ -56,7 +56,7 @@ export function laplacianVariance(g: Gray): number {
   let sum = 0;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) sum += lap(y * w + x);
   const mean = sum / n;
-  let sq = 0; // двухпроходно: без катастрофической потери точности E[v²] − E[v]²
+  let sq = 0; // two-pass: avoids the catastrophic cancellation of E[v²] − E[v]²
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) sq += (lap(y * w + x) - mean) ** 2;
   return sq / n;

@@ -1,9 +1,9 @@
-// Ссылка Studio на джоб (`/studio/<id>`): джоб, которого coordinator не знает, и негодный id — понятный текст
-// вместо пустого экрана (framemesh-ykp.25, framemesh-ykp.26). DOM-тестов в web нет (ADR-0007) — держим здесь.
+// Studio job link (`/studio/<id>`): a job the coordinator does not know and an invalid id show clear text
+// instead of an empty screen (framemesh-ykp.25, framemesh-ykp.26). web has no DOM tests (ADR-0007), so they live here.
 import { test, expect } from '@playwright/test';
 import { recording } from './fake-coordinator.ts';
 
-test('джоб, которого coordinator не знает: текст, один запрос, WS не переподключается, кнопка сброса', async ({ page }) => {
+test('job unknown to the coordinator: text, one request, WS does not reconnect, reset button', async ({ page }) => {
   const gets: string[] = [];
   let sockets = 0;
   await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
@@ -18,7 +18,7 @@ test('джоб, которого coordinator не знает: текст, оди
   await page.clock.install();
   await page.goto('/studio/nosuchjob123');
   await expect(page.getByTestId('session-error')).toHaveText('Job not found: it may have been forgotten after a stand restart.');
-  // минута спустя: без 404-остановки сокет переподключался бы раз в секунду
+  // a minute later: without the stop on 404 the socket would reconnect every second
   await page.clock.fastForward(60_000);
   expect(gets).toHaveLength(1);
   expect(sockets).toBeLessThanOrEqual(1);
@@ -30,7 +30,7 @@ test('джоб, которого coordinator не знает: текст, оди
   await expect(page.getByTestId('scene-picker')).toBeVisible();
 });
 
-test('негодный id в ссылке: текст об ошибке, запросов к джобу нет, кнопки сброса нет', async ({ page }) => {
+test('invalid id in the link: error text, no job requests, no reset button', async ({ page }) => {
   const hits: string[] = [];
   await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
   await page.route(/\/(api|ws)\/jobs\//, (r) => {

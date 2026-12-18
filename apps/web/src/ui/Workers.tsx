@@ -10,7 +10,7 @@ import { RoguePanel } from './RoguePanel.tsx';
 import { workerRows } from './workers.ts';
 import './workers.css';
 
-/** Точки воркера, кадр на точку: проверенный — цветом кадра, отказ — цветом ошибки, в работе — серым; у отсечённого цвет гаснет. */
+/** Worker dots, one per frame: verified in the frame's color, rejected in the error color, in progress in gray; a cut-off worker's colors fade. */
 function Dots({ w, all, cut }: { w: WorkerId; all: Slot[]; cut: boolean }) {
   return (
     <span className="dots" aria-hidden="true">
@@ -23,7 +23,7 @@ function Dots({ w, all, cut }: { w: WorkerId; all: Slot[]; cut: boolean }) {
   );
 }
 
-/** Вкладка Workers: строка на воркера — имя, что делает, его кадры точками, сколько кадров и сколько заработал. */
+/** Workers tab: one row per worker with name, current activity, its frames as dots, frame count and earnings. */
 export function Workers() {
   const { view, mode, totalFrames } = useJobSession();
   useCheckVersion();

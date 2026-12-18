@@ -1,5 +1,5 @@
-# Разрешённые зависимости: <пакет> <ADR-NNNN>
-# verify сверяет манифесты (package.json, Cargo.toml) с этим списком; ADR-файл должен существовать.
+# Allowed dependencies: <package> <ADR-NNNN>
+# verify checks manifests (package.json, Cargo.toml) against this list; the ADR file must exist.
 typescript ADR-0002
 @types/node ADR-0002
 eslint ADR-0002

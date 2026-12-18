@@ -1,10 +1,10 @@
-// Контракт protocol v0 (ADR-0005, docs/architecture/contracts/protocol.md).
-// Изменение экспортов — ADR naezo + approve unwinned (PHASE0 §3).
-// Поля snake_case — как в SPEC и на проводе.
+// protocol v0 contract (ADR-0005, docs/architecture/contracts/protocol.md).
+// Changing exports takes an ADR by naezo + approval by unwinned (PHASE0 §3).
+// Fields are snake_case, as in SPEC and on the wire.
 
-/** hex с префиксом 0x, нижний регистр (SPEC §4.7). */
+/** Lowercase hex with a 0x prefix (SPEC §4.7). */
 export type Hex = `0x${string}`;
-/** Целые shannon, JSON-число (≤ 2^53). 1 CKB = 1e8 shannon. */
+/** Integer shannons as a JSON number (≤ 2^53). 1 CKB = 1e8 shannons. */
 export type Shannons = number;
 
 export type WorkerId = 'w1' | 'w2' | 'w3';
@@ -13,13 +13,13 @@ export type DemoSceneId = 'neon-fiber-crystal' | 'architectural-loft' | 'low-pol
 export type RogueMode = 'garbage' | 'upscale' | 'wrong_key';
 export type JobStatus = 'queued' | 'running' | 'paused' | 'cancelled' | 'done' | 'failed';
 
-/** Причины срабатывания Circuit Breaker (SPEC §5.3). */
+/** Circuit Breaker trip reasons (SPEC §5.3). */
 export type CbReason = 'GCM_AUTH_FAIL' | 'SSIM_FAIL' | 'TILE_FAIL' | 'INVOICE_FAIL';
-/** Провал проверки кадра. HASH_MISMATCH: SHA-256(preimage) ≠ payment_hash (A-1). */
+/** Frame verification failure. HASH_MISMATCH: SHA-256(preimage) ≠ payment_hash (A-1). */
 export type VerifyFail = 'HASH_MISMATCH' | 'GCM_AUTH_FAIL' | 'SSIM_FAIL' | 'TILE_FAIL';
 export type Verdict = 'PASS' | VerifyFail;
 
-/** Декодированный PNG: RGBA 8 бит, 4 байта на пиксель, построчно. */
+/** Decoded PNG: 8-bit RGBA, 4 bytes per pixel, row by row. */
 export interface RgbaImage {
   width: number;
   height: number;
@@ -33,7 +33,7 @@ export interface Resolution {
 
 // ---------- HTTP (SPEC §6.1) ----------
 
-/** POST /api/jobs: JSON или multipart — поле blend (файл), frames, price и необязательные width, height, spp (только multipart). */
+/** POST /api/jobs: JSON, or multipart with a blend field (file), frames, price and optional width, height, spp (multipart only). */
 export interface CreateJobRequest {
   scene_id: DemoSceneId;
   frames?: number;
@@ -61,16 +61,16 @@ export interface AnchorInfo {
 /** GET /api/jobs/:id */
 export interface JobInfo {
   job_id: string;
-  /** id демо-сцены или 'upload' для загруженного .blend */
+  /** demo scene id, or 'upload' for an uploaded .blend */
   scene: DemoSceneId | 'upload';
   status: JobStatus;
   frames: number;
   price: Shannons;
   position?: number;
   eta_s?: number;
-  /** кадров с PASS */
+  /** frames with PASS */
   verified: number;
-  /** последний вердикт по каждому проверенному кадру, по возрастанию k */
+  /** latest verdict for each verified frame, ascending by k */
   verdicts: FrameVerdict[];
   anchor?: AnchorInfo;
 }
@@ -86,15 +86,15 @@ export interface AnchorResponse {
   tx_hash: Hex;
 }
 
-/** GET /api/jobs/:id/refs/:k — 404 до frame_paid(k). PNG в base64. */
+/** GET /api/jobs/:id/refs/:k — 404 until frame_paid(k). PNGs in base64. */
 export interface FrameRefs {
   k: number;
-  /** левый верхний угол тайла в пикселях полного кадра */
+  /** top-left corner of the tile, in full-frame pixels */
   x: number;
   y: number;
-  /** эталон: ширина REF_WIDTH, та же пропорция, что у кадра, REF_SPP */
+  /** reference render: REF_WIDTH wide, same aspect ratio as the frame, REF_SPP */
   ref_png: string;
-  /** тайл TILE_SIZE×TILE_SIZE в полном качестве */
+  /** TILE_SIZE×TILE_SIZE tile at full quality */
   tile_png: string;
 }
 
@@ -105,12 +105,12 @@ export interface NetworkNode {
 
 export interface NetworkChannel {
   channel_id: Hex;
-  /** кто открыл канал */
+  /** who opened the channel */
   from: NodeRole;
   to: NodeRole;
   funding_tx: Hex;
   capacity: Shannons;
-  /** local_balance стороны `from` */
+  /** local_balance of the `from` side */
   local_balance: Shannons;
   remote_balance: Shannons;
   fee_ppm: number;
@@ -122,13 +122,13 @@ export interface NetworkInfo {
   nodes: NetworkNode[];
   channels: NetworkChannel[];
   hub_peers: Hex[];
-  /** шаблон ссылки на tx в Explorer, `{tx}` заменяется на хеш */
+  /** Explorer tx link template; `{tx}` is replaced with the hash */
   explorer_tx_url: string;
-  /** true — сеть Fiber подменена локальным стендом; нет поля или false — настоящий Pudge Testnet */
+  /** true: the Fiber network is replaced by a local stand; absent or false: the real Pudge Testnet */
   simulated?: boolean;
 }
 
-/** POST /api/demo/rogue; ответ — то же тело */
+/** POST /api/demo/rogue; the response echoes the body */
 export interface RogueRequest {
   worker: WorkerId;
   mode: RogueMode | null;
@@ -139,7 +139,7 @@ export interface HealthCheck {
   detail?: string;
 }
 
-/** GET /api/health — 200 при ok, иначе 503 */
+/** GET /api/health — 200 when ok, otherwise 503 */
 export interface HealthResponse {
   ok: boolean;
   checks: Record<string, HealthCheck>;
@@ -150,7 +150,7 @@ export interface ApiError {
 }
 
 // ---------- WS /ws/jobs/:id (SPEC §6.2) ----------
-// Каждое событие несёт `ts` — мс с эпохи. При подключении сервер шлёт историю джоба.
+// Every event carries `ts` (ms since epoch). On connect the server sends the job history.
 
 interface EventBase {
   ts: number;
@@ -190,7 +190,7 @@ export interface FramePaidEvent extends EventBase {
 export interface FrameVerifiedEvent extends EventBase {
   type: 'frame_verified';
   k: number;
-  /** null — уровень не дошёл до расчёта (провал раньше) */
+  /** null: this level was not reached (an earlier check failed) */
   ssim: number | null;
   tile_score: number | null;
   laplace_ratio: number | null;
@@ -203,11 +203,11 @@ export interface CircuitBreakerEvent extends EventBase {
   k: number;
   worker: WorkerId;
   reason: CbReason;
-  /** цена кадра + комиссия; для INVOICE_FAIL — 0 */
+  /** frame price + fee; 0 for INVOICE_FAIL */
   loss: Shannons;
 }
 
-/** local_balance: artist — Artist в канале Artist→Hub; hub — сумма по всем каналам Hub; workers — Wi в Hub→Wi. */
+/** local_balance: artist is Artist's side of Artist→Hub; hub is the sum over all Hub channels; workers is Wi's side of Hub→Wi. */
 export interface BalancesEvent extends EventBase {
   type: 'balances';
   artist: Shannons;
@@ -238,7 +238,7 @@ export interface HelloMessage {
   token: string;
 }
 
-/** после успешного PUT /api/frames/:job/:k */
+/** sent after a successful PUT /api/frames/:job/:k */
 export interface FrameReadyMessage {
   type: 'frame_ready';
   job_id: string;
@@ -246,7 +246,7 @@ export interface FrameReadyMessage {
   nonce: Hex;
   aad: string;
   invoice: string;
-  /** время рендера и шифрования на воркере, мс (для FrameMetrics) */
+  /** render and encryption time on the worker, ms (for FrameMetrics) */
   render_ms?: number;
   encrypt_ms?: number;
 }
@@ -263,14 +263,14 @@ export type WorkerMessage = HelloMessage | FrameReadyMessage | FrameErrorMessage
 export interface AssignMessage {
   type: 'assign';
   job_id: string;
-  /** индекс кадра в джобе с 0; кадр Blender = frame_start сцены + k */
+  /** 0-based frame index within the job; Blender frame = scene frame_start + k */
   k: number;
   seed_k: number;
   spp: number;
   res: Resolution;
-  /** демо-сцена из образа воркера или 'upload' — GET /api/jobs/:id/scene с токеном */
+  /** demo scene from the worker image, or 'upload': fetched via GET /api/jobs/:id/scene with the token */
   scene: DemoSceneId | 'upload';
-  /** сумма инвойса кадра: воркер зовёт new_invoice({amount}) */
+  /** frame invoice amount: the worker calls new_invoice({amount}) */
   price?: Shannons;
 }
 
@@ -286,7 +286,7 @@ export interface RogueMessage {
 
 export type CoordinatorMessage = AssignMessage | CancelMessage | RogueMessage;
 
-// ---------- Верификатор (SPEC §4.5, §5.1) ----------
+// ---------- Verifier (SPEC §4.5, §5.1) ----------
 
 export interface Thresholds {
   ssim_min: number;
@@ -314,13 +314,13 @@ export interface VerifyResult {
   tile_score: number | null;
   laplace_ratio: number | null;
   verify_ms: number;
-  /** расшифрованный PNG, если GCM прошёл */
+  /** decrypted PNG, if GCM passed */
   png?: Uint8Array;
 }
 
-// ---------- Метрики и Replay (SPEC §9.4, §10.3) ----------
+// ---------- Metrics and Replay (SPEC §9.4, §10.3) ----------
 
-/** строка replays/<run>/metrics.jsonl */
+/** one line of replays/<run>/metrics.jsonl */
 export interface FrameMetrics {
   k: number;
   worker: WorkerId;
@@ -333,7 +333,7 @@ export interface FrameMetrics {
   verdict: Verdict;
 }
 
-/** Сводка по FrameMetrics (SPEC §10.3); перцентили — nearest-rank. */
+/** FrameMetrics summary (SPEC §10.3); percentiles are nearest-rank. */
 export interface MetricsSummary {
   frames: number;
   passed: number;
@@ -347,7 +347,7 @@ export interface MetricsSummary {
 }
 
 /**
- * replays/<run>/manifest.json. Рядом: events.jsonl (JobEvent по строке), metrics.jsonl,
+ * replays/<run>/manifest.json. Alongside: events.jsonl (one JobEvent per line), metrics.jsonl,
  * blobs/<payment_hash>.bin (ct‖tag), refs/<payment_hash>.json (FrameRefs).
  */
 export interface ReplayManifest {
@@ -361,7 +361,7 @@ export interface ReplayManifest {
   network: NetworkInfo;
 }
 
-/** Файл /replay/index.json (ADR-0009 п. 7): запись по умолчанию и какие файлы результата есть у каждой записи. */
+/** /replay/index.json (ADR-0009 item 7): the default recording and which output files each recording has. */
 export interface ReplayIndex {
   default: string;
   outputs?: Record<string, ('mp4' | 'zip')[]>;
