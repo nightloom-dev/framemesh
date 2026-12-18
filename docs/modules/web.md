@@ -11,7 +11,7 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
 
 ## Public API
 
-- `src/session.tsx` — `JobSessionProvider` (mounted by the job page only, see web-site.md) with `{ mode: 'live', jobId }` or `{ mode: 'replay', run, speed }` props, and `useJobSession()`:
+- `src/session.tsx` — `JobSessionProvider` (mounted by the Studio page for a render or recording only, see web-site.md) with `{ mode: 'live', jobId }` or `{ mode: 'replay', run, speed }` props, and `useJobSession()`:
   `{ mode: 'live'|'replay'; view: JobView; source: JobSource|null; network: NetworkInfo|null; jobId: string|null;
   run: string|null; totalFrames: number|null; price: Shannons|null; anchor: AnchorInfo|null; outputs: readonly string[]; selectedK: number|null; error: string|null; networkDown: boolean; jobNotFound: boolean; startReplay(); select(k|null) }`.
   Live: `network`/`networkDown` come from `useNetwork()` (`GET /api/network`, retry 5, 10, 20, 30 s, request timeout 8 s); `GET /api/jobs/:id` -> 404 (`isNotFound`, api.ts) — `watchLive` (source/live.ts: WS subscription + JobInfo) closes the subscription (the WS does not reconnect), the session sets `jobNotFound` and `error` = `jobNotFoundMessage`; an id not matching `JOB_ID_RE` sends no request, `error` = `badIdMessage`. Replay: run = the prop or `default` from
@@ -35,19 +35,18 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
   earlier source's error. Pure functions for cells, progress and the payment log are in `verify/logic.ts`.
 - `src/guide/` — the `/guide` page (including the `addon-steps` block: add-on steps with `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`, 30 s, then "Metrics unavailable"), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
 - Areas (`src/ui/<Name>.tsx` + `<testid>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
-  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `estimate`, `inspector`, `network-strip`, `rogue`, `topology`), requests only through `api.ts`:
+  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `estimate`, `inspector`, `rogue`, `topology`), requests only through `api.ts`:
 
 | Component | data-testid | Note |
 | --- | --- | --- |
-| NetworkStrip | network-strip | job page: five nodes, balances |
-| TopologyBar | topology-bar | `/app/network` |
+| TopologyBar | topology-bar | `/network` |
 | Timeline | timeline | |
 | PaymentLog | payment-log | |
 | Inspector | inspector | |
 | RoguePanel | rogue-panel | |
-| JobControls | job-controls | top of the job page |
+| JobControls | job-controls | left column of an open render; `JobTitle` is the render line over the frame |
 | JobOutput | job-output | final: video/ZIP/anchor |
-| CbBanner | cb-banner | under JobControls |
+| CbBanner | cb-banner | under the render line |
 
 ## Docker image
 

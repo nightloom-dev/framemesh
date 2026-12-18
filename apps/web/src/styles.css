@@ -94,12 +94,11 @@ code { font-family: var(--mono); font-size: 13px; }
 .nav a:not(.button) { color: var(--muted); text-decoration: none; }
 .nav a:not(.button):hover, .nav a[aria-current='page']:not(.button) { color: var(--text); }
 .page { padding: 16px 16px 48px; max-width: 800px; }
-/* лендинг верстается отдельно: ритм страниц приложения и /guide его не трогает */
-:where(.page:not(.page-landing)) > h1, .page-head { margin: 8px 0 16px; }
+:where(.page) > h1, .page-head { margin: 8px 0 16px; }
 .page-head h1 { margin: 0; }
-:where(.page:not(.page-landing)) section { margin-top: 32px; }
-:where(.page:not(.page-landing)) > :where(h1, .page-head) + section { margin-top: 0; }
-:where(.page:not(.page-landing)) section > h2 { margin: 0 0 8px; }
+:where(.page) section { margin-top: 32px; }
+:where(.page) > :where(h1, .page-head) + section { margin-top: 0; }
+:where(.page) section > h2 { margin: 0 0 8px; }
 /* заголовок секции и то, что стоит у правого края: счётчик или ссылка «все» */
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
 .section-head h2 { margin: 0; }

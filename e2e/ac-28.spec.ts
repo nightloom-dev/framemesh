@@ -1,6 +1,6 @@
 // AC-28: ноль ошибок в Console (SPEC §9.3). Часть Replay; живой флоу AC-23 проверяется против стенда.
 import { test, expect } from '@playwright/test';
-import { HAS_RECORDING, waitJobDone } from './fake-coordinator.ts';
+import { HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
 test('Replay, Inspector и /guide — без ошибок в Console', async ({ page, request }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
@@ -18,7 +18,7 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
     const stub = path.startsWith('/replay/') && (r.headers()['content-type'] ?? '').includes('text/html');
     if (r.status() >= 400 || stub) errors.push(`${r.status()} ${path}`);
   });
-  await page.goto('/app/replay?speed=20');
+  await page.goto('/recording?speed=20');
   await waitJobDone(page);
   await page.getByTestId('frame-0').click();
   await expect(page.getByTestId('inspector-sha-match')).toBeVisible();
@@ -30,6 +30,8 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
   const files = index.outputs?.[index.default] ?? [];
   for (const f of ['mp4', 'zip']) await expect(page.getByTestId(`download-${f}`)).toHaveCount(files.includes(f) ? 1 : 0);
   await expect(page.getByTestId('output-video')).toHaveCount(files.includes('mp4') ? 1 : 0);
+  // шапка (чип Channel) на /guide просит сеть стенда: подменяем, как в AC-29
+  await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
   await page.goto('/guide');
   await expect(page.getByTestId('guide')).toBeVisible();
   expect(errors).toEqual([]);

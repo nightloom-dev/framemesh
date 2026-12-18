@@ -44,6 +44,7 @@ export const frameStates = (page: Page, k: number) =>
  */
 export async function startJob(page: Page): Promise<number> {
   await page.getByTestId(`scene-${SCENE}`).click();
+  await page.getByTestId('render-start').click();
   await expect(page.getByTestId('job-status')).toHaveText('running', { timeout: 5 * 60_000 });
   const running = Date.now();
   await expect(page.getByTestId('frame-0')).toBeVisible({ timeout: 60_000 });

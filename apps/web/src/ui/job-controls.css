@@ -1,18 +1,12 @@
-/* Job: стили области; общие переменные темы — в ../styles.css */
-.job-crumbs { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 0 0 4px; font-size: 13px; color: var(--muted); }
-.job-crumbs a { color: inherit; text-decoration: none; }
-.job-crumbs a:hover { color: var(--text); }
-.job-crumbs span { min-width: 0; overflow-wrap: anywhere; }
-.job-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+/* Строка рендера над кадром и «This render» в левой колонке; общие переменные темы — в ../styles.css */
 .job-title { min-width: 0; }
-.job-title h1 { margin: 0; overflow-wrap: anywhere; }
+.job-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+.job-line + .job-line { margin-top: 2px; font-size: 13px; }
+.job-title h1 { margin: 0; font-size: 20px; line-height: 28px; overflow-wrap: anywhere; }
+.job-line .lost { color: var(--danger); }
 .job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-/* итоги через точку; состояние — обычным цветом, остальное приглушено */
-.job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin: 8px 0 0; overflow: hidden; color: var(--muted); }
-.job-meta .status { color: var(--text); }
-/* точка стоит в зазоре слева от слова; у первого слова в строке она уходит за край и обрезается */
-.job-meta > * { position: relative; }
-.job-meta > * + *::after { content: '·'; position: absolute; left: -12px; top: 0; }
-.job-controls-note { margin: 4px 0 0; color: var(--muted); }
-.job-controls-paused { margin: 4px 0 0; color: var(--muted); }
+.job-actions > button, .job-actions > a.button { flex: 1 1 auto; text-align: center; }
+.job-meta { display: flex; flex-direction: column; gap: 2px; margin: 0 0 12px; color: var(--muted); }
+.job-controls-note { margin: 8px 0 0; color: var(--muted); }
+.job-controls-paused { margin: 8px 0 0; color: var(--muted); }
 .job-controls-error { margin: 8px 0 0; color: var(--danger); }

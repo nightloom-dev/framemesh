@@ -19,8 +19,8 @@ async function blockBackend(page: Page): Promise<string[]> {
 test('запись проигрывается целиком без backend: CB, Inspector, SHA-256 match', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
   const hits = await blockBackend(page);
-  await page.goto('/app/replay?speed=20');
-  await expect(page.getByTestId('mode-badge')).toHaveText('Replay');
+  await page.goto('/recording?speed=20');
+  await expect(page.getByTestId('mode-badge')).toHaveText('Recording');
   await expect(page.getByTestId('cb-banner')).toHaveAttribute('data-reason', 'GCM_AUTH_FAIL', { timeout: 90_000 });
   await waitJobDone(page);
   await page.getByTestId('frame-0').click();
@@ -39,7 +39,7 @@ test('подменённый байт в blob записи → GCM_AUTH_FAIL', a
     body[Math.floor(body.length / 2)]! ^= 1;
     await r.fulfill({ contentType: 'application/octet-stream', body });
   });
-  await page.goto('/app/replay?speed=20');
+  await page.goto('/recording?speed=20');
   await expect(page.getByTestId('frame-0')).toHaveAttribute('data-verdict', 'GCM_AUTH_FAIL', { timeout: 60_000 });
   // остальные кадры не задеты
   await expect(page.getByTestId('frame-1')).toHaveAttribute('data-verdict', 'PASS', { timeout: 60_000 });

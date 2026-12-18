@@ -1,8 +1,0 @@
-.page-landing .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-.page-landing { max-width: 800px; }
-.page-landing section { margin-bottom: 24px; }
-.page-landing h2 { font-size: 16px; }
-.page-landing table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.page-landing th, .page-landing td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; overflow-wrap: anywhere; }
-.page-landing .muted { color: var(--muted); }
-.landing-footer { display: flex; flex-wrap: wrap; gap: 8px 20px; }

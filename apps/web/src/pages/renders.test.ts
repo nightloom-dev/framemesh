@@ -56,9 +56,9 @@ describe('записи Replay в таблице', () => {
   const rows = buildRows([entry('a')], {}, true, { default: 'r2', outputs: { r2: ['mp4', 'zip'], r1: ['mp4'] } });
   it('строки с меткой, «—» вместо чисел, ZIP только если он в outputs', () => {
     expect(rows.map((r) => [r.recording, r.id, r.href, r.download])).toEqual([
-      [false, 'a', '/app/renders/a', null],
-      [true, 'r2', '/app/replay/r2', '/replay/r2/output.zip'],
-      [true, 'r1', '/app/replay/r1', null],
+      [false, 'a', '/studio/a', null],
+      [true, 'r2', '/recording/r2', '/replay/r2/output.zip'],
+      [true, 'r1', '/recording/r1', null],
     ]);
     expect(rows[1]).toMatchObject({ frames: '—', paid: '—', lost: null, started: '—', tx: null });
   });

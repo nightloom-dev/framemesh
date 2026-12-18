@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobStatus } from '@framemesh/protocol';
-import { availableActions, isFinished, jobSummary, jobTiming, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
+import { availableActions, isFinished, jobMoney, jobSummary, jobTiming, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
 
 describe('availableActions', () => {
   const cases: [JobStatus | null, string[]][] = [
@@ -78,6 +78,18 @@ describe('jobSummary', () => {
     expect(jobSummary({ 0: [paid('w1')] }, 2, null)).toEqual(['2 frames', '1 worker']);
     expect(jobSummary({}, null, null)).toEqual([]);
     expect(jobSummary({}, 24, 15_000_000)).toEqual(['24 frames']);
+  });
+});
+
+describe('jobMoney', () => {
+  const paid = { worker: 'w1' as const, assigned_ts: 0, payment_hash: '0x01' as const, preimage: '0x02' as const, fee: 5 };
+  it('оплачено = цена × оплаты + комиссии; потеряно — loss попыток с отказом', () => {
+    const frames = { 0: [{ worker: 'w2' as const, assigned_ts: 0, cb: { reason: 'SSIM_FAIL' as const, loss: 15 } }, paid], 1: [paid] };
+    expect(jobMoney(frames, 100)).toEqual({ spent: 210, lost: 15 });
+  });
+  it('нет оплат или цены — оплачено null', () => {
+    expect(jobMoney({}, 100)).toEqual({ spent: null, lost: 0 });
+    expect(jobMoney({ 0: [paid] }, null)).toEqual({ spent: null, lost: 0 });
   });
 });
 
