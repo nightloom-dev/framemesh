@@ -1,5 +1,4 @@
 // Цвет кадра: вся работа в OKLab / OKLCH (Björn Ottosson, 2020). Без DOM.
-import type { FrameColor } from './analyze.ts';
 import { CFG } from './config.ts';
 
 export type Oklab = [L: number, a: number, b: number];
@@ -97,4 +96,18 @@ export function accentColor(fc: FrameColor): string {
   if (h === null) return ACCENT_WHITE;
   // палитра из анализа содержит цвет ровно этого тона; собранный вручную FrameColor — средняя хрома роли
   return css(normalize(fc.palette.find((c) => hue(c) === h) ?? fromLch(0.8, 0.14, h), CFG.roles.accent));
+}
+
+export interface FrameColor {
+  frameId: number;
+  /** кадр без цвета: наибольшая хрома палитры ниже 0.03 */
+  gray: boolean;
+  /** пять цветов: самый насыщенный, самый большой по площади, самый тёмный, самый светлый, оставшийся */
+  palette: Oklab[];
+  /** самый большой по площади кластер с хромой выше 0.03 (у серого кадра — просто самый большой); цвет столбика штрихкода */
+  dominant: Oklab;
+  /** тон акцента в градусах; null — акцент белый */
+  accentHue: number | null;
+  /** 32 корзины яркости, наибольшая — 255 */
+  histogram: Uint8Array;
 }

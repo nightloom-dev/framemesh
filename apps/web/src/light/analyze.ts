@@ -1,20 +1,9 @@
 // Анализ цвета кадра: пиксели 64×36 → FrameColor. Чистая функция без DOM: один и тот же кадр даёт один и тот же цвет.
 import { CFG } from './config.ts';
-import { chroma, hue, hueDistance, linearToOklab, linearToSrgb, srgbToLinear, type Oklab } from './color.ts';
+import { chroma, hue, hueDistance, linearToOklab, linearToSrgb, srgbToLinear, type FrameColor, type Oklab } from './color.ts';
 
-export interface FrameColor {
-  frameId: number;
-  /** кадр без цвета: наибольшая хрома палитры ниже 0.03 */
-  gray: boolean;
-  /** пять цветов: самый насыщенный, самый большой по площади, самый тёмный, самый светлый, оставшийся */
-  palette: Oklab[];
-  /** самый большой по площади кластер с хромой выше 0.03 (у серого кадра — просто самый большой); цвет столбика штрихкода */
-  dominant: Oklab;
-  /** тон акцента в градусах; null — акцент белый */
-  accentHue: number | null;
-  /** 32 корзины яркости, наибольшая — 255 */
-  histogram: Uint8Array;
-}
+export type { FrameColor } from './color.ts';
+
 
 const A = CFG.analysis;
 
