@@ -1,7 +1,7 @@
 // AC-27: страница /guide (SPEC §9.2, §11) — на собранной Studio, без backend.
 import { test, expect } from '@playwright/test';
 
-test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метрики, add-on', async ({ page, request }) => {
+test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метрики, Why only Fiber', async ({ page }) => {
   await page.goto('/guide');
   for (let i = 1; i <= 5; i++) await expect(page.getByTestId(`guide-step-${i}`).getByRole('checkbox')).toBeVisible();
   // отметка переживает перезагрузку
