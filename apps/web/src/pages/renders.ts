@@ -1,46 +1,117 @@
 // Чистая сборка строк списка рендеров: история браузера + ответы GET /api/jobs/<id> (ADR-0021). Без DOM.
 import { DEMO_SCENES, type JobInfo, type ReplayIndex } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { formatCkb, formatUtcMinute } from '../format.ts';
+import { formatCkb, formatUtcMinute, workerLabel } from '../format.ts';
 import type { RenderEntry } from '../renders-history.ts';
+import { renderHref, replayHref } from '../routes.ts';
+import { replayBase } from '../session-logic.ts';
 import { createLimiter } from '../source/types.ts';
 
 /** Ответ стенда по одному джобу: известен, забыт (404: джобы живут в памяти coordinator) или не получен. */
 export type StatusResult = { kind: 'ok'; info: JobInfo } | { kind: 'forgotten' } | { kind: 'unavailable' };
 
 export interface RenderRow {
+  /** запись Replay или рендер этого браузера */
+  recording: boolean;
   id: string;
   title: string;
-  /** статус для показа; null — статус ещё грузится или стенд недоступен (не запрашивали) */
+  href: string;
+  /** превью демо-сцены; null — своя .blend или запись */
+  preview: string | null;
+  /** статус как пришёл (`done`, `running`…) или текст состояния; null — не запрашивали (стенд недоступен) */
   status: string | null;
+  /** слово в таблице: Complete, Rendering… */
+  label: string | null;
   forgotten: boolean;
-  verified: string;
-  price: string;
+  /** «7 / 24» */
+  frames: string;
+  /** оплаченные кадры × цена; shannons для итога и «—» в строке */
+  paid: string;
+  paidShannons: number;
+  /** провалы CB × цена; null — провалов нет */
+  lost: string | null;
+  lostShannons: number;
+  /** «W2 cut off» */
+  lostNote: string;
+  /** tx квитанции на L1 */
+  tx: string | null;
+  /** готовый джоб без квитанции — кнопка Anchor */
+  canAnchor: boolean;
+  /** не готовый — «after 24 / 24» */
+  anchorAfter: string | null;
   started: string;
+  /** ссылка на ZIP; null — нечего скачать */
+  download: string | null;
 }
+
+export type RenderFilter = 'all' | 'complete' | 'paused' | 'breaker';
+
+const LABELS: Record<JobInfo['status'], string> = {
+  done: 'Complete', running: 'Rendering', paused: 'Paused', queued: 'Queued', cancelled: 'Cancelled', failed: 'Failed',
+};
 
 /** Превью демо-сцены: кадр, отрендеренный Cycles из `scenes/<id>.blend` размером джоба; лежит в `public/scenes/`. */
 export const scenePreview = (scene: string): string => `/scenes/${scene}.jpg`;
 
 export const sceneTitle = (scene: string): string => DEMO_SCENES.find((s) => s.scene_id === scene)?.title ?? 'Custom .blend';
 
-/** История + известные статусы (по id) → строки таблицы. Нет записи в `statuses` — статус грузится. */
-export function buildRows(history: RenderEntry[], statuses: Record<string, StatusResult>, standDown = false): RenderRow[] {
-  return history.map((e) => {
+/** История + известные статусы (по id) + записи Replay → строки таблицы. Нет записи в `statuses` — статус грузится. */
+export function buildRows(history: RenderEntry[], statuses: Record<string, StatusResult>, standDown = false, index: ReplayIndex | null = null): RenderRow[] {
+  const renders = history.map((e): RenderRow => {
     const st = statuses[e.job_id];
     const ok = st?.kind === 'ok' ? st.info : null;
     let status: string | null = null;
     if (!standDown) status = !st ? 'Loading…' : ok ? ok.status : st.kind === 'forgotten' ? 'Forgotten by the stand' : 'Status unavailable';
+    const bad = ok ? ok.verdicts.filter((v) => v.verdict !== 'PASS') : [];
+    const workers = [...new Set(bad.map((v) => workerLabel(v.worker)))];
+    const paidShannons = ok ? ok.verdicts.length * ok.price : 0;
+    const lostShannons = ok ? bad.length * ok.price : 0;
     return {
+      recording: false,
       id: e.job_id,
       title: sceneTitle(e.scene),
+      href: renderHref(e.job_id),
+      preview: e.scene === 'upload' ? null : scenePreview(e.scene),
       status,
+      label: ok ? LABELS[ok.status] : status,
       forgotten: st?.kind === 'forgotten',
-      verified: ok ? `${ok.verified} / ${ok.frames}` : '—',
-      price: ok ? formatCkb(ok.price) : '—',
+      frames: ok ? `${ok.verified} / ${ok.frames}` : '—',
+      paid: ok ? `${formatCkb(paidShannons)} CKB` : '—',
+      paidShannons,
+      lost: bad.length ? `${formatCkb(lostShannons)} CKB` : null,
+      lostShannons,
+      lostNote: workers.length ? `${workers.join(', ')} cut off` : '',
+      tx: ok?.anchor?.tx_hash ?? null,
+      canAnchor: ok?.status === 'done' && !ok.anchor,
+      anchorAfter: ok && ok.status !== 'done' ? `after ${ok.frames} / ${ok.frames}` : null,
       started: formatUtcMinute(e.created_at),
+      download: ok?.status === 'done' ? `/api/jobs/${encodeURIComponent(e.job_id)}/output.zip` : null,
     };
   });
+  const recordings = replayRuns(index).map((r): RenderRow => ({
+    recording: true, id: r.run, title: 'Recording', href: replayHref(r.run), preview: null, status: null, label: null, forgotten: false,
+    frames: '—', paid: '—', paidShannons: 0, lost: null, lostShannons: 0, lostNote: '', tx: null, canAnchor: false, anchorAfter: null, started: '—',
+    download: index?.outputs?.[r.run]?.includes('zip') ? `${replayBase(r.run)}/output.zip` : null,
+  }));
+  return [...renders, ...recordings];
+}
+
+export const matchesFilter = (r: RenderRow, f: RenderFilter): boolean =>
+  f === 'all' || (f === 'complete' ? r.status === 'done' : f === 'paused' ? r.status === 'paused' : r.lostShannons > 0);
+
+export const filterCounts = (rows: RenderRow[]): Record<RenderFilter, number> => ({
+  all: rows.length,
+  complete: rows.filter((r) => matchesFilter(r, 'complete')).length,
+  paused: rows.filter((r) => matchesFilter(r, 'paused')).length,
+  breaker: rows.filter((r) => matchesFilter(r, 'breaker')).length,
+});
+
+/** Строка-итог: «3 renders · 0.45 CKB paid» (+ потеряно). Записи не считаются: платежей в них нет в index.json. */
+export function summarize(rows: RenderRow[]): { line: string; lost: string | null } {
+  const mine = rows.filter((r) => !r.recording);
+  const lost = mine.reduce((a, r) => a + r.lostShannons, 0);
+  const n = mine.length;
+  return { line: `${n} render${n === 1 ? '' : 's'} · ${formatCkb(mine.reduce((a, r) => a + r.paidShannons, 0))} CKB paid`, lost: lost ? `${formatCkb(lost)} CKB lost` : null };
 }
 
 /** Статусы джобов, не больше 4 запросов разом; `onStatus` зовётся по мере ответов, после `signal.abort()` — нет. */
