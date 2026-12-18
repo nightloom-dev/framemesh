@@ -35,7 +35,7 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
   earlier source's error. Pure functions for cells, progress and the payment log are in `verify/logic.ts`.
 - `src/guide/` — the `/guide` page (including the `addon-steps` block: add-on steps with `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`, 30 s, then "Metrics unavailable"), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
 - Areas (`src/ui/<Name>.tsx` + `<testid>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
-  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `estimate`, `frames`, `inspector`, `rogue`, `topology`), requests only through `api.ts`:
+  `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `estimate`, `frames`, `inspector`, `payment-log`, `rogue`, `topology`, `workers`), requests only through `api.ts`:
 
 | Component | data-testid | Note |
 | --- | --- | --- |
@@ -43,7 +43,8 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
 | Timeline | timeline | large frame (`viewport`, `follow-latest`), state chips `filter-<group>` + `filter-worker`, grid `frame-<k>` (not yet assigned: `slot-<k>`) |
 | PaymentLog | payment-log | |
 | Inspector | inspector | |
-| RoguePanel | rogue-panel | |
+| Workers | workers | W1…W3 rows; in Live holds RoguePanel |
+| RoguePanel | rogue-panel | Chaos test: W2 attack radios |
 | JobControls | job-controls | left column of an open render; `JobTitle` is the render line over the frame |
 | JobOutput | job-output | result strip: `download-zip`, `play-button`, `anchor-button`, `receipt` |
 | CbBanner | cb-banner | under the render line; `cb-show-frame`, `cb-dismiss` |

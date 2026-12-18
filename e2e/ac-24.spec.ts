@@ -20,12 +20,15 @@ for (const { mode, reason } of ATTACKS) {
     // угодно джоба, и включённый заранее достался бы чужому джобу, если наш ещё в очереди.
     await startJob(page);
     await page.getByTestId('tab-workers').click();
-    await page.getByTestId(`rogue-${mode}`).click();
+    await page.getByTestId(`rogue-${mode}`).check();
+    await page.getByTestId('rogue-inject').click();
 
     const banner = page.getByTestId('cb-banner');
     await expect(banner).toHaveAttribute('data-reason', reason, { timeout: 4 * 60_000 });
     await expect(page.getByTestId('cb-worker')).toContainText('W2');
     await expect(page.getByTestId('cb-loss')).toHaveText(/^\d+\.\d+$/);
+    // W2 отрезан: строка воркера во вкладке Workers
+    await expect(page.getByTestId('worker-w2')).toHaveAttribute('data-state', 'cut');
 
     await waitDone(page);
 

@@ -4,12 +4,19 @@ import type { CbReason, CircuitBreakerEvent, RogueMode, RogueRequest, Shannons }
 export const ROGUE_UNAVAILABLE = 'Rogue injection is not available on this stand';
 export const ROGUE_WORKER = 'w2' as const;
 
-/** Кнопки RoguePanel в порядке показа (порядок не совпадает с ROGUE_MODES protocol). */
-export const ROGUE_OPTIONS: { mode: RogueMode; label: string }[] = [
-  { mode: 'garbage', label: 'Corrupted / Garbage Frame' },
-  { mode: 'upscale', label: 'Low-Sample / Upscale Cheat' },
-  { mode: 'wrong_key', label: 'Wrong AES Key' },
+/** Режимы Chaos test в порядке показа (порядок не совпадает с ROGUE_MODES protocol); hint — что проверка скажет. */
+export const ROGUE_OPTIONS: { mode: RogueMode; label: string; hint: string }[] = [
+  { mode: 'garbage', label: 'Garbage frame', hint: 'fails the whole-frame check' },
+  { mode: 'upscale', label: 'Low-sample upscale', hint: 'passes the whole frame, fails the secret tile' },
+  { mode: 'wrong_key', label: 'Wrong AES key', hint: 'fails decryption' },
 ];
+
+/** Строка статуса под кнопкой Chaos test. */
+export function chaosNote(active: RogueMode | null, err: string | null): string {
+  if (err) return err;
+  const o = ROGUE_OPTIONS.find((x) => x.mode === active);
+  return o ? `Armed: W2 sends a ${o.label.toLowerCase()} on its next frame, then the circuit breaker cuts it off.` : 'Nothing armed. W2 renders honestly.';
+}
 
 export const CB_REASON_TEXT: Record<CbReason, string> = {
   GCM_AUTH_FAIL: 'Wrong AES Key',

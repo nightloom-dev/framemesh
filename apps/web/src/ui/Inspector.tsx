@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_THRESHOLDS, decodePng, fromBase64, TILE_SIZE, type FrameRefs, type RgbaImage } from '@framemesh/protocol';
-import { formatCkb, formatMetric as n, formatMs, shortHex, workerLabel } from '../format.ts';
+import { formatCkb, formatMetric as n, formatMs, formatPaid, shortHex, workerLabel } from '../format.ts';
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
+import { cellState } from '../verify/logic.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { CloseIcon } from './icons.tsx';
-import { cropRgba, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
+import { attemptNote, checksSummary, cropRgba, frameChecks, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
 import { Status } from './Status.tsx';
 import './inspector.css';
 
@@ -34,8 +35,8 @@ function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   }, [refs, png]);
   return (
     <div className="tiles" data-testid="inspector-tiles">
-      <figure><Canvas rgba={tiles?.ref ?? null} testid="tile-ref" /><figcaption>Secret reference tile</figcaption></figure>
-      <figure><Canvas rgba={tiles?.crop ?? null} testid="tile-crop" /><figcaption>Worker's frame, same crop</figcaption></figure>
+      <figure><Canvas rgba={tiles?.ref ?? null} testid="tile-ref" /><figcaption>Your reference</figcaption></figure>
+      <figure><Canvas rgba={tiles?.crop ?? null} testid="tile-crop" /><figcaption>Worker crop</figcaption></figure>
     </div>
   );
 }
@@ -57,22 +58,24 @@ function LongValue({ value, testid, label, head = 10 }: { value: string; testid:
 }
 
 /** Метрика и её порог рядом: значение ниже порога — цветом отказа. */
-function Metric({ label, value, min, testid }: { label: string; value: number | null | undefined; min: number; testid: string }) {
+function Metric({ label, value, min, testid }: { label?: string; value: number | null | undefined; min: number; testid: string }) {
   return (
-    <>
-      <dt>{label}</dt>
-      <dd>
-        <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
-        <span className="threshold">passes from {min.toFixed(2)}</span>
-      </dd>
-    </>
+    <span className="metric">
+      {label && <span className="muted">{label} </span>}
+      <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
+      <span className="threshold"> from {min.toFixed(2)}</span>
+    </span>
   );
 }
+
+const MARK = { pass: '✓', fail: '✗', skip: '–' } as const;
+const PILL = { assigned: 'rendering', encrypted: 'encrypted', paid: 'paid', verified: 'verified', failed: 'failed' } as const;
+const PILL_TONE = { assigned: 'active', encrypted: 'active', paid: 'warn', verified: 'ok', failed: 'danger' } as const;
 
 const Verdict = ({ value }: { value: string }) => <Status value={value} tone={value === 'PASS' ? 'ok' : 'danger'} />;
 
 export function Inspector() {
-  const { view, selectedK, select } = useJobSession();
+  const { view, selectedK, select, price } = useJobSession();
   const list = selectedK === null ? [] : (view.frames[selectedK] ?? []);
   const [picked, setPicked] = useState<number | null>(null);
   useEffect(() => setPicked(null), [selectedK]);
@@ -103,9 +106,14 @@ export function Inspector() {
     document.querySelector<HTMLElement>(`[data-testid="frame-${selectedK}"]`)?.focus();
   };
   const r = paidResult(a, check?.result);
+  const verdict = r?.verdict ?? a.verdict;
+  const checks = frameChecks(verdict, shaOk, !!a.preimage);
+  const note = attemptNote(list, i);
+  const state = cellState(a, r?.verdict);
   const sha = !a.preimage ? 'not paid yet' : shaOk === null ? '…' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
   const th = DEFAULT_THRESHOLDS;
   const verdictError = !r && check?.error ? `cannot verify: ${check.error}` : null;
+  const fee = a.fee;
   return (
     <section
       className="panel inspector"
@@ -114,9 +122,21 @@ export function Inspector() {
       onKeyDown={(e) => isEscape(e) && close()}
     >
       <div className="inspector-head">
-        <h2>Frame {selectedK}</h2>
+        <h2>F{selectedK}</h2>
+        <Status value={PILL[state]} tone={PILL_TONE[state]} testid="inspector-state" />
         <button type="button" className="icon-button" data-testid="inspector-close" aria-label="Close" title="Close (Esc)" onClick={close}><CloseIcon /></button>
       </div>
+      <p className="inspector-sub num muted">
+        <span data-testid="inspector-worker">{workerLabel(a.worker)}</span>
+        {list.length > 1 && <> · attempt {i + 1} of {list.length}</>}
+        <span data-testid="inspector-payment-ms">{a.payment_ms == null ? '' : ` · ${formatMs(a.payment_ms)} ms`}</span>
+      </p>
+      {note && (
+        <p className="inspector-note" data-testid="inspector-note">
+          <span>{note.text}</span>
+          <button type="button" className="small" onClick={() => setPicked(note.target)}>{note.button}</button>
+        </p>
+      )}
       {list.length > 1 && (
         <div className="segmented attempts" role="group" aria-label="Attempt">
           {list.map((x, j) => (
@@ -126,38 +146,52 @@ export function Inspector() {
           ))}
         </div>
       )}
-      <h3>Payment</h3>
-      <dl className="num">
-        <dt>Worker</dt><dd data-testid="inspector-worker">{workerLabel(a.worker)}</dd>
-        <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" label="Invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
-        <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" label="Payment hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
-        <dt>Preimage</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" label="Preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
-        <dt>SHA-256 check</dt><dd data-testid="inspector-sha-match" className={shaOk === false ? 'bad' : undefined}>{sha}</dd>
-        <dt>Payment time</dt><dd data-testid="inspector-payment-ms">{a.payment_ms == null ? '—' : `${formatMs(a.payment_ms)} ms`}</dd>
-      </dl>
-      <h3>Verification</h3>
-      <dl className="num">
-        <Metric label="SSIM" value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />
-        <Metric label="Tile score" value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
-        <Metric label="Laplace ratio" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
-        <dt>Browser verdict</dt>
-        <dd data-testid="inspector-verdict" className={verdictError ? 'bad' : undefined}>{r ? <Verdict value={r.verdict} /> : (verdictError ?? '—')}</dd>
-        <dt>Server verdict</dt>
-        <dd data-testid="inspector-server-verdict">{a.verdict ? <Verdict value={a.verdict} /> : '—'}</dd>
-      </dl>
-      <p className="metric-note">
-        SSIM compares the whole frame with a low-resolution reference. Tile score and Laplace ratio check one
-        secret {TILE_SIZE}×{TILE_SIZE} tile at full quality: likeness and sharpness.
-      </p>
-      {a.cb && (
-        <>
-          <h3>Circuit breaker</h3>
-          <dl className="num">
-            <dt>Reason</dt><dd data-testid="inspector-cb">{`${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)`}</dd>
-          </dl>
-        </>
-      )}
-      {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
+      <details className="fold" open data-testid="inspector-checks">
+        <summary><span>Checks</span><span className="num muted">{checksSummary(checks)}</span></summary>
+        <ul className="checks">
+          {checks.map((c) => (
+            <li key={c.id} data-check={c.id} data-state={c.state}>
+              <span className="mark" aria-label={c.state}>{MARK[c.state]}</span>
+              <span className="check-name">{c.name}</span>
+              <span className="check-val num">
+                {c.id === 'sha' && <span data-testid="inspector-sha-match" className={shaOk === false ? 'bad' : undefined}>{sha}</span>}
+                {c.id === 'gcm' && (c.state === 'skip' ? c.note : c.state === 'pass' ? 'OK' : <span className="bad">authentication failed</span>)}
+                {c.id === 'ssim' && <Metric value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />}
+                {c.id === 'tile' && (
+                  <>
+                    <Metric label="SSIM" value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
+                    <Metric label="sharpness" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
+                  </>
+                )}
+                {c.state === 'skip' && c.id !== 'gcm' && <span className="muted"> {c.note}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <dl className="num">
+          <dt>Browser verdict</dt>
+          <dd data-testid="inspector-verdict" className={verdictError ? 'bad' : undefined}>{r ? <Verdict value={r.verdict} /> : (verdictError ?? '—')}</dd>
+          <dt>Server verdict</dt>
+          <dd data-testid="inspector-server-verdict">{a.verdict ? <Verdict value={a.verdict} /> : '—'}</dd>
+          {a.cb && <><dt>Circuit breaker</dt><dd data-testid="inspector-cb">{`${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)`}</dd></>}
+        </dl>
+        <p className="metric-note">
+          SSIM compares the whole frame with a low-resolution reference. The secret {TILE_SIZE}×{TILE_SIZE} tile is
+          checked at full quality: likeness and sharpness.
+        </p>
+        {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
+      </details>
+      <details className="fold" open>
+        <summary><span>Payment</span><span className="num muted">{a.preimage ? `${formatPaid(price, fee)} CKB` : 'not paid yet'}</span></summary>
+        <dl className="num">
+          <dt>Artist pays</dt><dd data-testid="inspector-artist-pays">{price == null ? '—' : `${formatPaid(price, fee)} CKB`}</dd>
+          <dt>Hub fee</dt><dd data-testid="inspector-fee">{fee == null ? '—' : `${formatCkb(fee)} CKB`}</dd>
+          <dt>{workerLabel(a.worker)} receives</dt><dd data-testid="inspector-worker-gets">{price == null ? '—' : `${formatCkb(price)} CKB`}</dd>
+          <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" label="Invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
+          <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" label="Payment hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
+          <dt>Preimage (AES key)</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" label="Preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
+        </dl>
+      </details>
     </section>
   );
 }

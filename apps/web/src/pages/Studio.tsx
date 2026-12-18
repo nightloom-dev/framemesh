@@ -18,8 +18,8 @@ import { JobControls, JobTitle } from '../ui/JobControls.tsx';
 import { JobOutput } from '../ui/JobOutput.tsx';
 import { Notice } from '../ui/Notice.tsx';
 import { PaymentLog } from '../ui/PaymentLog.tsx';
-import { RoguePanel } from '../ui/RoguePanel.tsx';
 import { Timeline } from '../ui/Timeline.tsx';
+import { Workers } from '../ui/Workers.tsx';
 import { scenePreview } from './renders.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './studio.css';
@@ -164,7 +164,7 @@ const TABS: [Tab, string][] = [['inspector', 'Inspector'], ['log', 'Log'], ['wor
 
 /** Правая колонка: Inspector / Log / Workers; выбор кадра возвращает на Inspector. */
 function RightTabs() {
-  const { mode, selectedK } = useJobSession();
+  const { selectedK } = useJobSession();
   const [tab, setTab] = useState<Tab>('inspector');
   useEffect(() => {
     if (selectedK !== null) setTab('inspector');
@@ -178,7 +178,7 @@ function RightTabs() {
       </div>
       {tab === 'inspector' && (selectedK !== null ? <Inspector /> : <p className="muted" data-testid="inspector-empty">Select a frame in the grid</p>)}
       {tab === 'log' && <PaymentLog />}
-      {tab === 'workers' && (mode === 'live' ? <RoguePanel /> : <p className="muted">Attacks on a worker run only on the testnet, not in a recording.</p>)}
+      {tab === 'workers' && <Workers />}
     </>
   );
 }

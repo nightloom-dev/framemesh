@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sha256, bytesToHex, type Hex, type RgbaImage } from '@framemesh/protocol';
-import { cropRgba, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
+import { attemptNote, checksSummary, cropRgba, frameChecks, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
 import type { VerifyResult } from '@framemesh/protocol';
 import type { Attempt } from '../state/job.ts';
 
@@ -54,5 +54,35 @@ describe('isEscape', () => {
   it('только Escape закрывает панель', () => {
     expect(isEscape({ key: 'Escape' })).toBe(true);
     expect(isEscape({ key: 'Enter' })).toBe(false);
+  });
+});
+
+describe('frameChecks', () => {
+  const states = (v: string | undefined, sha: boolean | null, paid = true) => frameChecks(v, sha, paid).map((c) => `${c.id}:${c.state}`).join(' ');
+  it('PASS: четыре проверки пройдены, порядок показа gcm, sha, ssim, tile', () => {
+    expect(states('PASS', true)).toBe('gcm:pass sha:pass ssim:pass tile:pass');
+    expect(checksSummary(frameChecks('PASS', true, true))).toBe('4 / 4 passed');
+  });
+  it('провал останавливает цепочку: следующие — Skipped с причиной', () => {
+    expect(states('SSIM_FAIL', true)).toBe('gcm:pass sha:pass ssim:fail tile:skip');
+    expect(frameChecks('SSIM_FAIL', true, true)[3]!.note).toBe('Skipped: Whole frame (SSIM) failed');
+    expect(states('TILE_FAIL', true)).toBe('gcm:pass sha:pass ssim:pass tile:fail');
+    expect(states('GCM_AUTH_FAIL', true)).toBe('gcm:fail sha:pass ssim:skip tile:skip');
+    expect(states('HASH_MISMATCH', false)).toBe('gcm:skip sha:fail ssim:skip tile:skip');
+  });
+  it('прямой подсчёт SHA-256 главнее вердикта; без вердикта — только он', () => {
+    expect(states('PASS', false)).toBe('gcm:skip sha:fail ssim:skip tile:skip');
+    expect(states(undefined, true)).toBe('gcm:skip sha:pass ssim:skip tile:skip');
+    expect(frameChecks(undefined, null, false)[0]!.note).toBe('Skipped: frame not paid yet');
+    expect(frameChecks(undefined, null, true)[0]!.note).toBe('Skipped: not checked yet');
+  });
+});
+
+describe('attemptNote', () => {
+  const list = [att('w2'), att('w1')];
+  it('единственная попытка — без заметки; провальная ведёт к новой, новая — к прежней', () => {
+    expect(attemptNote([att('w1')], 0)).toBeNull();
+    expect(attemptNote(list, 0)).toMatchObject({ target: 1, text: 'Recomputed by W1' });
+    expect(attemptNote(list, 1)).toMatchObject({ target: 0, button: "Show W2's frame" });
   });
 });

@@ -66,6 +66,9 @@ for (const [width, height] of SIZES) {
     await page.getByTestId('tab-log').click();
     await expect(page.getByTestId('payment-log')).toBeVisible();
     await expectNoHorizontalScroll(page);
+    await page.getByTestId('tab-workers').click();
+    await expect(page.getByTestId('worker-w2')).toBeVisible();
+    await expectNoHorizontalScroll(page);
 
     // остальные страницы сайта; сеть стенда подменена: страницы приложения её запрашивают
     await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
