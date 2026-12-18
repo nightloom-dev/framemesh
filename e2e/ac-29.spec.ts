@@ -76,5 +76,10 @@ for (const [width, height] of SIZES) {
       await expectNoHorizontalScroll(page);
       await expectNumsFit(page); // баланс чипа Channel виден в шапке
     }
+    // поповер Channel целиком в окне (на 375 px чип слева, поповер не уходит за край)
+    await page.getByTestId('channel-chip').click();
+    const pop = (await page.getByTestId('channel-popover').boundingBox())!;
+    expect(pop.x).toBeGreaterThanOrEqual(0);
+    expect(pop.x + pop.width).toBeLessThanOrEqual(width);
   });
 }

@@ -28,6 +28,7 @@
   .shell-nav::-webkit-scrollbar { display: none; }
   .shell-nav a { min-height: 40px; }
   .shell-right { margin-left: 0; flex: 1 0 100%; }
+  .channel-pop { left: 0; right: auto; }
 }
 /* Studio на высоту окна: колонки скроллятся сами */
 @media (min-width: 1180px) {
