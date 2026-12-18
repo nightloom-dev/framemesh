@@ -12,18 +12,18 @@ const REAL_VS_SIMULATED: [string, string, string][] = [
   ['Verifier, Circuit Breaker, 3 attacks', 'REAL', 'A button turns the attack on: W2 starts cheating on command'],
   ['Worker Stake Cell, Reputation Cell', 'REAL · Pudge Testnet', 'The coordinator signs reputation, not the worker; no slashing'],
   ['Blender Add-on', 'REAL', 'Decryption and verification are done for it by the server'],
-  ['Artist side', 'HOSTED TOPOLOGY', "Artist node and artist-agent on our VPS; the judge's wallet does not pay"],
-  ['Workers', 'HOSTED TOPOLOGY', '3 of our containers on one VPS; in production, other people\'s machines'],
+  ['Artist side', 'SIMULATED · HOSTED TOPOLOGY', "Artist node and artist-agent on our VPS; the judge's wallet does not pay"],
+  ['Workers', 'SIMULATED · HOSTED TOPOLOGY', '3 of our containers on one VPS; in production, other people\'s machines'],
   ['Channel rebalance', 'SERVICE', 'Workers return CKB to the artist so the demo does not stall'],
   ['Money', 'TESTNET', 'Test CKB with no monetary value'],
   ['Replay', 'RECORDING', 'A real past run; re-verified, no payments while watching'],
 ];
 
 const STAGES = [
-  ['Render', 'render_ms', '1.5–3 s'],
-  ['Encrypt', 'encrypt_ms', '—'],
-  ['Payment', 'payment_ms', '150–300 ms'],
-  ['Verify', 'verify_ms', '≤ 20 ms'],
+  ['Render', 'render_ms'],
+  ['Encrypt', 'encrypt_ms'],
+  ['Payment', 'payment_ms'],
+  ['Verify', 'verify_ms'],
 ] as const;
 
 const READ_SCREENS: [string, string][] = [
@@ -110,19 +110,19 @@ export function Guide() {
           {m.state === 'ok' && <span data-testid="metrics-run">Recorded run <span className="num">{m.run}</span></span>}
         </div>
         <table className="table metrics" data-testid="metrics-table">
-          <thead><tr><th>Stage</th><th className="r">p50, ms</th><th className="r">p95, ms</th><th className="r">Budget</th></tr></thead>
+          <thead><tr><th>Stage</th><th className="r">p50, ms</th><th className="r">p95, ms</th></tr></thead>
           <tbody>
             {m.state === 'ok' ? (
               <>
-                {STAGES.map(([label, f, budget]) => (
-                  <tr key={f}><td>{label}</td>{stageCells(m.s[f]).map((v, j) => <td key={j} className="num r">{v}</td>)}<td className="r">{budget}</td></tr>
+                {STAGES.map(([label, f]) => (
+                  <tr key={f}><td>{label}</td>{stageCells(m.s[f]).map((v, j) => <td key={j} className="num r">{v}</td>)}</tr>
                 ))}
-                <tr><td>Success rate</td><td colSpan={3} className="num r">{(m.s.success_rate * 100).toFixed(1)}% ({m.s.passed}/{m.s.frames})</td></tr>
-                <tr><td>Frames</td><td colSpan={3} className="num r">{m.s.frames}</td></tr>
-                <tr><td>Fees total, CKB</td><td colSpan={3} className="num r">{formatCkb(m.s.fee_total)}</td></tr>
+                <tr><td>Success rate</td><td colSpan={2} className="num r">{(m.s.success_rate * 100).toFixed(1)}% ({m.s.passed}/{m.s.frames})</td></tr>
+                <tr><td>Frames</td><td colSpan={2} className="num r">{m.s.frames}</td></tr>
+                <tr><td>Fees total, CKB</td><td colSpan={2} className="num r">{formatCkb(m.s.fee_total)}</td></tr>
               </>
             ) : (
-              <tr><td colSpan={4} className="muted">{metricsNote(m)}</td></tr>
+              <tr><td colSpan={3} className="muted">{metricsNote(m)}</td></tr>
             )}
           </tbody>
         </table>

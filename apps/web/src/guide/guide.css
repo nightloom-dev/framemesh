@@ -1,16 +1,12 @@
 .guide { max-width: 800px; }
-
 /* чеклист судьи (и на Overview): строка — отметка с текстом и ссылка, куда идти */
 .judge-steps ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
 .judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .judge-steps label { display: flex; gap: 10px; min-width: 0; cursor: pointer; }
 .judge-steps input { margin-top: 2px; }
 .judge-steps li[data-done] label { color: var(--muted); }
-
-
 @media (max-width: 599px) {
   .judge-steps li { flex-direction: column; }
-
 }
 /* телефон: строка Real vs Simulated — компонент и статус в строку, пояснение под ними */
 @media (max-width: 599px) {
