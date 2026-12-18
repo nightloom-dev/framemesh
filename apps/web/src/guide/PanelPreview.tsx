@@ -4,8 +4,8 @@ import './addon-install.css';
 export function PanelPreview() {
   return (
     <figure className="panel-preview" data-testid="addon-panel-preview" aria-label="Preview of the FrameMesh panel in Blender">
-      <figcaption><span>Preview · the panel in Blender</span><span>not clickable</span></figcaption>
-      <div className="pp-body" aria-hidden="true">
+      <figcaption className="muted">The panel in Blender</figcaption>
+      <div className="pp-body inset" aria-hidden="true">
         <div className="pp-title">FrameMesh</div>
         <div className="pp-row"><span>Coordinator URL</span><span className="pp-field">http://localhost:8080</span></div>
         <div className="pp-row"><span>Price per frame (CKB)</span><span className="pp-field">0.15</span></div>

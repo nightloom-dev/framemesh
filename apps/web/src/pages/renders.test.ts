@@ -14,13 +14,13 @@ describe('buildRows', () => {
   it('ok / forgotten / unavailable / loading', () => {
     const st: Record<string, StatusResult> = { a: { kind: 'ok', info }, b: { kind: 'forgotten' }, c: { kind: 'unavailable' } };
     const rows = buildRows([entry('a', 'neon-fiber-crystal'), entry('b'), entry('c'), entry('d')], st);
-    expect(rows[0]).toMatchObject({ title: 'Neon Fiber Crystal', status: 'running', frames: '7 / 24', paid: '0.00 CKB', lost: null, label: 'Rendering', download: null, started: '2026-12-16 10:42Z' });
-    expect(rows[1]).toMatchObject({ title: 'Custom .blend', status: 'Forgotten by the stand', forgotten: true, frames: '—' });
-    expect(rows[2]!.status).toBe('Status unavailable');
-    expect(rows[3]!.status).toBe('Loading…');
+    expect(rows[0]).toMatchObject({ title: 'Neon Fiber Crystal', status: 'running', frames: '7 / 24', paid: '', lost: null, label: 'running', download: null, startedAt: '2026-12-16T10:42:30Z' });
+    expect(rows[1]).toMatchObject({ title: 'Custom .blend', status: null, label: 'forgotten', forgotten: true, frames: '', bars: [] });
+    expect(rows[2]!.label).toBe('unknown');
+    expect(rows[3]!.label).toBe('loading');
   });
   it('стенд недоступен: строки без статусов', () => {
-    expect(buildRows([entry('a')], {}, true)[0]!.status).toBeNull();
+    expect(buildRows([entry('a')], {}, true)[0]).toMatchObject({ status: null, label: null });
   });
 });
 
@@ -38,14 +38,18 @@ describe('Paid / Lost / Receipt / Download', () => {
   };
   const rows = buildRows([entry('a'), entry('b'), entry('c')], st);
   it('Paid = проверенные кадры × цена, Lost = провалы × цена и воркер', () => {
-    expect(rows[0]).toMatchObject({ paid: '0.45 CKB', lost: '0.15 CKB', lostNote: 'W2 cut off', label: 'Complete', tx: '0xab', canAnchor: false, download: '/api/jobs/a/output.zip' });
-    expect(rows[1]).toMatchObject({ paid: '0.15 CKB', lost: null, lostNote: '', tx: null, canAnchor: true });
+    expect(rows[0]).toMatchObject({ paid: '0.45', lost: '0.15', lostNote: 'W2 cut off', label: 'complete', tx: '0xab', canAnchor: false, download: '/api/jobs/a/output.zip' });
+    expect(rows[1]).toMatchObject({ paid: '0.15', lost: null, lostNote: '', tx: null, canAnchor: true });
   });
-  it('не готовый: «after N / N», без ссылки на ZIP', () => {
-    expect(rows[2]).toMatchObject({ label: 'Paused', canAnchor: false, anchorAfter: 'after 24 / 24', download: null });
+  it('штрихкод: столбик на кадр — проверен, провал, без вердикта', () => {
+    expect(rows[0]!.bars).toEqual(['verified', 'failed', 'verified']);
+    expect(rows[1]!.bars).toEqual(['verified', 'empty', 'empty']);
+  });
+  it('не готовый: без квитанции и ZIP, ноль оплат скрыт', () => {
+    expect(rows[2]).toMatchObject({ label: 'paused', canAnchor: false, download: null, paid: '' });
   });
   it('итог и фильтры', () => {
-    expect(summarize(rows)).toEqual({ line: '3 renders · 0.60 CKB paid', lost: '0.15 CKB lost' });
+    expect(summarize(rows)).toEqual({ paid: '0.60 CKB paid', lost: '0.15 CKB lost' });
     expect(filterCounts(rows)).toEqual({ all: 3, complete: 2, paused: 1, breaker: 1 });
     expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
     expect(rows.filter((r) => matchesFilter(r, 'paused')).map((r) => r.id)).toEqual(['c']);
@@ -60,10 +64,10 @@ describe('записи Replay в таблице', () => {
       [true, 'r2', '/recording/r2', '/replay/r2/output.zip'],
       [true, 'r1', '/recording/r1', null],
     ]);
-    expect(rows[1]).toMatchObject({ frames: '—', paid: '—', lost: null, started: '—', tx: null });
+    expect(rows[1]).toMatchObject({ title: 'r2', label: 'recording', frames: '', paid: '', lost: null, startedAt: null, tx: null, bars: [] });
   });
   it('записи не входят в итог и фильтры, кроме All', () => {
-    expect(summarize(rows).line).toBe('1 render · 0.00 CKB paid');
+    expect(summarize(rows)).toEqual({ paid: null, lost: null });
     expect(filterCounts(rows)).toEqual({ all: 3, complete: 0, paused: 0, breaker: 0 });
   });
 });
@@ -146,20 +150,19 @@ describe('trips из истории (CB), pending anchor, cancelled/failed', () 
   const passAll = [v(0, 'w1', 'PASS'), v(1, 'w3', 'PASS'), v(2, 'w1', 'PASS')];
   it('вердикты уже PASS, срабатывание помнит история: Lost, Paid и фильтр Breaker trips', () => {
     const rows = buildRows([{ ...entry('a'), trips: 1 }, entry('b')], { a: done('a', { verdicts: passAll }), b: done('b', { verdicts: passAll }) });
-    expect(rows[0]).toMatchObject({ lost: '0.15 CKB', paid: '0.60 CKB', lostNote: '' });
-    expect(rows[1]).toMatchObject({ lost: null, paid: '0.45 CKB' });
+    expect(rows[0]).toMatchObject({ lost: '0.15', paid: '0.60', lostNote: '' });
+    expect(rows[1]).toMatchObject({ lost: null, paid: '0.45' });
     expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
   });
   it('не-PASS в verdicts и trips не складываются', () => {
     const bad = [v(0, 'w1', 'PASS'), v(1, 'w2', 'SSIM_FAIL'), v(2, 'w1', 'PASS')];
-    expect(buildRows([{ ...entry('a'), trips: 1 }], { a: done('a', { verdicts: bad }) })[0]).toMatchObject({ lost: '0.15 CKB', paid: '0.45 CKB', lostNote: 'W2 cut off' });
+    expect(buildRows([{ ...entry('a'), trips: 1 }], { a: done('a', { verdicts: bad }) })[0]).toMatchObject({ lost: '0.15', paid: '0.45', lostNote: 'W2 cut off' });
   });
-  it('anchor pending и «—» у cancelled/failed', () => {
-    const st = { a: done('a', { anchor: { tx_hash: '0xab', status: 'pending' } }), b: done('b', { status: 'cancelled' }), c: done('c', { status: 'failed' }), d: done('d', { status: 'running', frames: 5 }) };
+  it('anchor pending; слово статуса из statusWord: cancelled — stopped, queued — running', () => {
+    const st = { a: done('a', { anchor: { tx_hash: '0xab', status: 'pending' } }), b: done('b', { status: 'cancelled' }), c: done('c', { status: 'failed' }), d: done('d', { status: 'queued', frames: 5 }) };
     const rows = buildRows(['a', 'b', 'c', 'd'].map((id) => entry(id)), st);
     expect(rows[0]).toMatchObject({ tx: '0xab', anchorPending: true });
-    expect(rows.slice(1, 3).map((r) => r.anchorAfter)).toEqual([null, null]);
-    expect(rows[3]!.anchorAfter).toBe('after 5 / 5');
+    expect(rows.slice(1).map((r) => [r.label, r.canAnchor])).toEqual([['stopped', false], ['failed', false], ['running', false]]);
   });
   it('trips без статуса (Loading, forgotten, down): Lost пусто', () => {
     for (const [st, down] of [[{}, false], [{ a: { kind: 'forgotten' } as StatusResult }, false], [{}, true]] as const) expect(buildRows([{ ...entry('a'), trips: 2 }], st, down)[0]!.lost).toBeNull();

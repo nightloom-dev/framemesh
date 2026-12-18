@@ -1,31 +1,36 @@
 // Чистая сборка строк списка рендеров: история браузера + ответы GET /api/jobs/<id> (ADR-0021). Без DOM.
 import { DEMO_SCENES, type JobInfo, type ReplayIndex } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { formatCkb, formatUtcMinute, workerLabel } from '../format.ts';
+import { formatCkb, workerLabel } from '../format.ts';
 import type { RenderEntry } from '../renders-history.ts';
 import { renderHref, replayHref } from '../routes.ts';
 import { replayBase } from '../session-logic.ts';
 import { createLimiter } from '../source/types.ts';
+import { statusWord } from '../ui/status.ts';
 
 /** Ответ стенда по одному джобу: известен, забыт (404: джобы живут в памяти coordinator) или не получен. */
 export type StatusResult = { kind: 'ok'; info: JobInfo } | { kind: 'forgotten' } | { kind: 'unavailable' };
+
+/** Столбик штрихкода на кадр: проверен (PASS), провал (штриховка), ещё нет вердикта (пустая ниша). */
+export type Bar = 'verified' | 'failed' | 'empty';
 
 export interface RenderRow {
   /** запись Replay или рендер этого браузера */
   recording: boolean;
   id: string;
+  /** читаемое имя: название сцены, у записи — имя записи */
   title: string;
   href: string;
-  /** превью демо-сцены; null — своя .blend или запись */
-  preview: string | null;
-  /** статус как пришёл (`done`, `running`…) или текст состояния; null — не запрашивали (стенд недоступен) */
+  /** статус как пришёл (`done`, `running`…); null — не известен (грузится, забыт, стенд недоступен) */
   status: string | null;
-  /** слово в таблице: Complete, Rendering… */
+  /** одно слово строчными (statusWord, SPEC §10; заглавную ставит css): running, paused, complete, stopped…; null — стенд недоступен */
   label: string | null;
   forgotten: boolean;
-  /** «7 / 24» */
+  /** штрихкод: столбик на кадр по вердиктам; пусто — данных нет */
+  bars: Bar[];
+  /** «7 / 24»; '' — не известно */
   frames: string;
-  /** оплаченные кадры × цена; shannons для итога и «—» в строке */
+  /** CKB без единицы (formatCkb); '' — ноль или не известно (ноль не новость) */
   paid: string;
   paidShannons: number;
   /** провалы CB × цена; null — провалов нет */
@@ -35,21 +40,21 @@ export interface RenderRow {
   lostNote: string;
   /** tx квитанции на L1 */
   tx: string | null;
-  /** готовый джоб без квитанции — кнопка Anchor */
+  /** готовый рендер без квитанции — кнопка получить квитанцию */
   canAnchor: boolean;
   /** квитанция есть, но не committed — опрашиваем */
   anchorPending: boolean;
-  /** queued/running/paused — «after 24 / 24»; cancelled/failed — null */
-  anchorAfter: string | null;
-  started: string;
+  /** ISO 8601 создания; null — у записи нет */
+  startedAt: string | null;
   /** ссылка на ZIP; null — нечего скачать */
   download: string | null;
 }
 
 export type RenderFilter = 'all' | 'complete' | 'paused' | 'breaker';
 
-const LABELS: Record<JobInfo['status'], string> = {
-  done: 'Complete', running: 'Rendering', paused: 'Paused', queued: 'Queued', cancelled: 'Cancelled', failed: 'Failed',
+const barsOf = (info: JobInfo): Bar[] => {
+  const by = new Map(info.verdicts.map((v) => [v.k, v.verdict]));
+  return Array.from({ length: info.frames }, (_, k): Bar => (!by.has(k) ? 'empty' : by.get(k) === 'PASS' ? 'verified' : 'failed'));
 };
 
 /** Превью демо-сцены: кадр, отрендеренный Cycles из `scenes/<id>.blend` размером джоба; лежит в `public/scenes/`. */
@@ -62,8 +67,6 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, Statu
   const renders = history.map((e): RenderRow => {
     const st = statuses[e.job_id];
     const ok = st?.kind === 'ok' ? st.info : null;
-    let status: string | null = null;
-    if (!standDown) status = !st ? 'Loading…' : ok ? ok.status : st.kind === 'forgotten' ? 'Forgotten by the stand' : 'Status unavailable';
     const bad = ok ? ok.verdicts.filter((v) => v.verdict !== 'PASS') : [];
     const workers = [...new Set(bad.map((v) => workerLabel(v.worker)))];
     // verdicts хранит последний вердикт на кадр: после CB кадр пересчитан и стал PASS, срабатывание помнит только история (trips)
@@ -75,27 +78,26 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, Statu
       id: e.job_id,
       title: sceneTitle(e.scene),
       href: renderHref(e.job_id),
-      preview: e.scene === 'upload' ? null : scenePreview(e.scene),
-      status,
-      label: ok ? LABELS[ok.status] : status,
+      status: ok?.status ?? null,
+      label: standDown ? null : ok ? statusWord(ok.status) : !st ? 'loading' : st.kind === 'forgotten' ? 'forgotten' : 'unknown',
       forgotten: st?.kind === 'forgotten',
-      frames: ok ? `${ok.verified} / ${ok.frames}` : '—',
-      paid: ok ? `${formatCkb(paidShannons)} CKB` : '—',
+      bars: ok ? barsOf(ok) : [],
+      frames: ok ? `${ok.verified} / ${ok.frames}` : '',
+      paid: paidShannons ? formatCkb(paidShannons) : '',
       paidShannons,
-      lost: lostCount ? `${formatCkb(lostShannons)} CKB` : null,
+      lost: lostCount ? formatCkb(lostShannons) : null,
       lostShannons,
       lostNote: workers.length ? `${workers.join(', ')} cut off` : '',
       tx: ok?.anchor?.tx_hash ?? null,
       anchorPending: ok?.anchor?.status === 'pending',
       canAnchor: ok?.status === 'done' && !ok.anchor,
-      anchorAfter: ok && (ok.status === 'queued' || ok.status === 'running' || ok.status === 'paused') ? `after ${ok.frames} / ${ok.frames}` : null,
-      started: formatUtcMinute(e.created_at),
+      startedAt: e.created_at,
       download: ok?.status === 'done' ? `/api/jobs/${encodeURIComponent(e.job_id)}/output.zip` : null,
     };
   });
   const recordings = replayRuns(index).map((r): RenderRow => ({
-    recording: true, id: r.run, title: 'Recording', href: replayHref(r.run), preview: null, status: null, label: null, forgotten: false,
-    frames: '—', paid: '—', paidShannons: 0, lost: null, lostShannons: 0, lostNote: '', tx: null, anchorPending: false, canAnchor: false, anchorAfter: null, started: '—',
+    recording: true, id: r.run, title: r.run, href: replayHref(r.run), status: null, label: 'recording', forgotten: false, bars: [],
+    frames: '', paid: '', paidShannons: 0, lost: null, lostShannons: 0, lostNote: '', tx: null, anchorPending: false, canAnchor: false, startedAt: null,
     download: index?.outputs?.[r.run]?.includes('zip') ? `${replayBase(r.run)}/output.zip` : null,
   }));
   return [...renders, ...recordings];
@@ -111,12 +113,12 @@ export const filterCounts = (rows: RenderRow[]): Record<RenderFilter, number> =>
   breaker: rows.filter((r) => matchesFilter(r, 'breaker')).length,
 });
 
-/** Строка-итог: «3 renders · 0.45 CKB paid» (+ потеряно). Записи не считаются: платежей в них нет в index.json. */
-export function summarize(rows: RenderRow[]): { line: string; lost: string | null } {
+/** Итог: «0.60 CKB paid» и «0.15 CKB lost»; ноль — null (не новость). Записи не считаются: платежей в них нет в index.json. */
+export function summarize(rows: RenderRow[]): { paid: string | null; lost: string | null } {
   const mine = rows.filter((r) => !r.recording);
+  const paid = mine.reduce((a, r) => a + r.paidShannons, 0);
   const lost = mine.reduce((a, r) => a + r.lostShannons, 0);
-  const n = mine.length;
-  return { line: `${n} render${n === 1 ? '' : 's'} · ${formatCkb(mine.reduce((a, r) => a + r.paidShannons, 0))} CKB paid`, lost: lost ? `${formatCkb(lost)} CKB lost` : null };
+  return { paid: paid ? `${formatCkb(paid)} CKB paid` : null, lost: lost ? `${formatCkb(lost)} CKB lost` : null };
 }
 
 /** Статусы джобов, не больше 4 запросов разом; `onStatus` зовётся по мере ответов, после `signal.abort()` — нет. */

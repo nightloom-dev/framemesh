@@ -4,10 +4,11 @@ import { formatCkb, formatMetric as n, formatMs, formatPaid, shortHex, workerLab
 import { useJobSession } from '../session.tsx';
 import { useFrameCheck } from '../verify/index.ts';
 import { cellState } from '../verify/logic.ts';
+import { bitmapHistogram, frameBitmap } from './bitmaps.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { CloseIcon } from './icons.tsx';
 import { attemptNote, checksSummary, cropRgba, frameChecks, isEscape, paidResult, sha256Matches, shownAttempt } from './inspector.ts';
-import { Status } from './Status.tsx';
+import { CB_REASON_TEXT } from './rogue.ts';
 import './inspector.css';
 
 function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; testid: string }) {
@@ -41,44 +42,57 @@ function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   );
 }
 
-/**
- * Длинное значение: сокращено серединой, клик раскрывает и сворачивает; полное — в title/data-full; рядом Copy.
- * Имя кнопки — само значение (без aria-label): экранный диктор читает его, а состояние берёт из aria-expanded.
- */
-function LongValue({ value, testid, label, head = 10 }: { value: string; testid: string; label: string; head?: number }) {
-  const [full, setFull] = useState(false);
+const y = (v: number) => (16 - (v / 255) * 16).toFixed(1);
+const steps = (h: Uint8Array) => Array.from(h, (v, i) => `V${y(v)}H${i + 1}`).join('');
+
+/** Гистограммы яркости внахлёст: эталон — нейтральной заливкой, кадр воркера — линией цвета акцента. */
+function Histograms({ refPng, png, hash }: { refPng: string; png: Uint8Array; hash: string }) {
+  const [h, setH] = useState<{ ref: Uint8Array; got: Uint8Array } | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([createImageBitmap(new Blob([fromBase64(refPng) as BlobPart], { type: 'image/png' })), frameBitmap(hash, png)])
+      .then(([a, b]) => {
+        const [ref, got] = [bitmapHistogram(a), bitmapHistogram(b)];
+        if (live && ref && got) setH({ ref, got });
+      })
+      .catch(() => {});
+    return () => void (live = false);
+  }, [refPng, png, hash]);
+  if (!h) return null;
+  return (
+    <figure className="histogram" data-testid="inspector-histogram">
+      <svg viewBox="0 0 32 16" preserveAspectRatio="none" aria-hidden="true">
+        <path className="ref" d={`M0 16${steps(h.ref)}V16Z`} />
+        <path className="got" d={`M0 ${y(h.got[0] ?? 0)}${steps(h.got)}`} />
+      </svg>
+      <figcaption><span className="ref">Your reference</span><span className="got">Worker frame</span></figcaption>
+    </figure>
+  );
+}
+
+/** Хеш: начало…конец, полное значение — в title; копирование одной кнопкой. */
+function Hash({ value, testid, label }: { value: string; testid: string; label: string }) {
   return (
     <dd data-testid={testid} title={value} data-full={value}>
-      <button type="button" className="long-text" aria-expanded={full} onClick={() => setFull(!full)}>
-        {full ? value : shortHex(value, head, 6)}
-      </button>
-      <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />
+      <span className="hash">{shortHex(value, 10, 6)}</span>
+      <CopyButton value={value} label={`Copy ${label}`} />
     </dd>
   );
 }
 
-/** Метрика и её порог рядом: значение ниже порога — цветом отказа. */
-function Metric({ label, value, min, testid, bar }: { label?: string; value: number | null | undefined; min: number; testid: string; bar?: boolean }) {
+/** Метрика и её порог рядом. */
+function Metric({ label, value, min, testid }: { label?: string; value: number | null | undefined; min: number; testid: string }) {
   return (
     <span className="metric">
-      {label && <span className="muted">{label} </span>}
-      <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
-      <span className="threshold"> from {min.toFixed(2)}</span>
-      {bar && (
-        <span className="bar" aria-hidden="true" data-fail={value != null && value < min ? 'true' : undefined}>
-          <i style={{ width: `${Math.round(Math.min(1, Math.max(0, value ?? 0)) * 100)}%` }} />
-          <b style={{ left: `${Math.round(min * 100)}%` }} />
-        </span>
-      )}
+      {label && <>{label} </>}
+      <span data-testid={testid}>{n(value)}</span>
+      <span className="muted"> from {min.toFixed(2)}</span>
     </span>
   );
 }
 
-const MARK = { pass: '✓', fail: '✗', skip: '–' } as const;
-const PILL = { assigned: 'rendering', encrypted: 'encrypted', paid: 'paid', verified: 'verified', failed: 'failed' } as const;
-const PILL_TONE = { assigned: 'active', encrypted: 'active', paid: 'warn', verified: 'ok', failed: 'danger' } as const;
-
-const Verdict = ({ value }: { value: string }) => <Status value={value} tone={value === 'PASS' ? 'ok' : 'danger'} />;
+const MARK = { pass: '✓', fail: '✕', skip: '–' } as const;
+const STATE_WORD = { assigned: 'Rendering', encrypted: 'Encrypted', paid: 'Paying', verified: 'Verified', failed: 'Failed' } as const;
 
 export function Inspector() {
   const { view, selectedK, select, price } = useJobSession();
@@ -102,24 +116,28 @@ export function Inspector() {
     return (
       <section className="panel inspector" data-testid="inspector" data-status={view.status ?? ''}>
         <h2>Inspector</h2>
-        <p>Select a frame in the timeline.</p>
+        <p className="muted">Select a frame in the grid.</p>
       </section>
     );
   }
   const close = () => {
     select(null);
-    // фокус не теряется в body: возвращаем на ячейку кадра в таймлайне
+    // фокус не теряется в body: возвращаем на ячейку кадра в сетке
     document.querySelector<HTMLElement>(`[data-testid="frame-${selectedK}"]`)?.focus();
   };
   const r = paidResult(a, check?.result);
   const verdict = r?.verdict ?? a.verdict;
-  const checks = frameChecks(verdict, shaOk, !!a.preimage);
+  const paid = !!a.preimage;
+  const checks = frameChecks(verdict, shaOk, paid);
+  const sum = checksSummary(checks, paid);
+  const reason = sum.reason ?? (a.cb && CB_REASON_TEXT[a.cb.reason]);
   const note = attemptNote(list, i);
   const state = cellState(a, r?.verdict);
-  const sha = !a.preimage ? 'not paid yet' : shaOk === null ? '…' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✗';
+  const sha = !paid ? 'not paid yet' : shaOk === null ? '…' : shaOk ? 'SHA-256 match ✓' : 'SHA-256 mismatch ✕';
   const th = DEFAULT_THRESHOLDS;
   const verdictError = !r && check?.error ? `cannot verify: ${check.error}` : null;
   const fee = a.fee;
+  const w = workerLabel(a.worker);
   return (
     <section
       className="panel inspector"
@@ -127,19 +145,17 @@ export function Inspector() {
       data-status={view.status ?? ''}
       onKeyDown={(e) => isEscape(e) && close()}
     >
+      {/* номер кадра и состояние — одной строкой здесь, на крупном кадре только номер (§15.1) */}
       <div className="inspector-head">
-        <h2>F{selectedK}</h2>
-        <Status value={PILL[state]} tone={PILL_TONE[state]} testid="inspector-state" />
+        <h2 className="num">
+          F{selectedK} · <span data-testid="inspector-state" data-state={state}>{STATE_WORD[state]}{state === 'failed' && reason ? `: ${reason}` : ''}</span>
+        </h2>
         <button type="button" className="icon-button" data-testid="inspector-close" aria-label="Close" title="Close (Esc)" onClick={close}><CloseIcon /></button>
       </div>
-      <p className="inspector-sub num muted">
-        <span data-testid="inspector-worker">{workerLabel(a.worker)}</span>
-        {list.length > 1 && <> · attempt {i + 1} of {list.length}</>}
-      </p>
       {note && (
         <p className="inspector-note" data-testid="inspector-note">
           <span>{note.text}</span>
-          <button type="button" className="small" onClick={() => setPicked(note.target)}>{note.button}</button>
+          <button type="button" className="raised small" onClick={() => setPicked(note.target)}>{note.button}</button>
         </p>
       )}
       {list.length > 1 && (
@@ -151,20 +167,20 @@ export function Inspector() {
           ))}
         </div>
       )}
-      <details className="fold" open data-testid="inspector-checks">
-        <summary><span>Checks</span><span className="num muted">{checksSummary(checks)}</span></summary>
+      <details className="checks-fold" data-testid="inspector-checks" data-state={sum.state}>
+        <summary><span className="mark" aria-hidden="true">{MARK[sum.state]}</span>{sum.text}</summary>
         <ul className="checks">
           {checks.map((c) => (
             <li key={c.id} data-check={c.id} data-state={c.state}>
               <span className="mark" aria-label={c.state}>{MARK[c.state]}</span>
               <span className="check-name">{c.name}</span>
               <span className="check-val num">
-                {c.id === 'sha' && <span data-testid="inspector-sha-match" className={shaOk === false ? 'bad' : undefined}>{sha}</span>}
-                {c.id === 'gcm' && (c.state === 'skip' ? c.note : c.state === 'pass' ? 'OK' : <span className="bad">authentication failed</span>)}
-                {c.id === 'ssim' && <Metric value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" bar />}
+                {c.id === 'sha' && <span data-testid="inspector-sha-match">{sha}</span>}
+                {c.id === 'gcm' && (c.state === 'skip' ? c.note : c.state === 'pass' ? 'OK' : 'authentication failed')}
+                {c.id === 'ssim' && <Metric value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />}
                 {c.id === 'tile' && (
                   <>
-                    <Metric label="SSIM" value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" bar />
+                    <Metric label={`${TILE_SIZE}×${TILE_SIZE}, SSIM`} value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
                     <Metric label="sharpness" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
                   </>
                 )}
@@ -174,31 +190,31 @@ export function Inspector() {
           ))}
         </ul>
         <dl className="num">
-          <dt>Browser verdict</dt>
-          <dd data-testid="inspector-verdict" className={verdictError ? 'bad' : undefined}>{r ? <Verdict value={r.verdict} /> : (verdictError ?? '—')}</dd>
-          <dt>Server verdict</dt>
-          <dd data-testid="inspector-server-verdict">{a.verdict ? <Verdict value={a.verdict} /> : '—'}</dd>
-          {a.cb && <><dt>Circuit breaker</dt><dd data-testid="inspector-cb">{`${a.cb.reason} (loss ${formatCkb(a.cb.loss)} CKB)`}</dd></>}
+          <dt>Preimage, AES key</dt>
+          {a.preimage ? <Hash key={a.preimage} value={a.preimage} testid="inspector-preimage" label="preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
+          <dt>Verdict</dt>
+          <dd>
+            browser <span data-testid="inspector-verdict">{r?.verdict ?? verdictError ?? '—'}</span>
+            {' · '}coordinator <span data-testid="inspector-server-verdict">{a.verdict ?? '—'}</span>
+          </dd>
         </dl>
-        <p className="metric-note">
-          SSIM compares the whole frame with a low-resolution reference. The secret {TILE_SIZE}×{TILE_SIZE} tile is
-          checked at full quality: likeness and sharpness.
-        </p>
+        {r?.png && check?.refs && a.payment_hash && <Histograms refPng={check.refs.ref_png} png={r.png} hash={a.payment_hash} />}
         {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
       </details>
-      <details className="fold" open>
-        <summary><span>Payment</span><span className="num muted">{a.preimage ? `${formatPaid(price, fee)} CKB` : 'not paid yet'}</span></summary>
+      <div className="groove" />
+      {/* квитанция кадра: маршрут оплаты, суммы строками, хеши внизу */}
+      <div className="receipt" data-testid="inspector-receipt">
+        <p className="route muted" aria-label={`Payment route: you, the hub, ${w}`}>You → Hub → <span data-testid="inspector-worker">{w}</span></p>
         <dl className="num">
-          <dt>Artist pays</dt><dd data-testid="inspector-artist-pays">{price == null ? '—' : `${formatPaid(price, fee)} CKB`}</dd>
-          <dt>Hub fee</dt><dd data-testid="inspector-fee">{fee == null ? '—' : `${formatCkb(fee)} CKB`}</dd>
-          <dt>{workerLabel(a.worker)} receives</dt><dd data-testid="inspector-worker-gets">{price == null ? '—' : `${formatCkb(price)} CKB`}</dd>
-          <dt>Settled</dt><dd data-testid="inspector-payment-ms">{a.payment_ms == null ? '—' : `${formatMs(a.payment_ms)} ms`}</dd>
-          <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" label="Invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
-          <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" label="Payment hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
-          <dt>Preimage (AES key)</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" label="Preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
-          <dt>SHA-256 of the preimage</dt><dd>{sha}</dd>
+          <dt>You paid</dt><dd data-testid="inspector-artist-pays">{!paid ? 'not paid yet' : price == null ? '—' : `${formatPaid(price, fee)} CKB`}</dd>
+          {paid && price != null && <><dt>{w} gets</dt><dd data-testid="inspector-worker-gets">{formatCkb(price)} CKB</dd></>}
+          {paid && !!fee && <><dt>Hub fee</dt><dd data-testid="inspector-fee">{formatCkb(fee)} CKB</dd></>}
+          {a.payment_ms != null && <><dt>Settled in</dt><dd data-testid="inspector-payment-ms">{formatMs(a.payment_ms)} ms</dd></>}
+          {a.cb && <><dt>Lost</dt><dd data-testid="inspector-cb">{formatCkb(a.cb.loss)} CKB</dd></>}
+          {a.invoice && <><dt>Invoice</dt><Hash key={a.invoice} value={a.invoice} testid="inspector-invoice" label="invoice" /></>}
+          {a.payment_hash && <><dt>Payment hash</dt><Hash key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" label="payment hash" /></>}
         </dl>
-      </details>
+      </div>
     </section>
   );
 }

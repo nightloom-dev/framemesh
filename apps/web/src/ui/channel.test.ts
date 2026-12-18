@@ -9,23 +9,23 @@ const bal = { artist: 70, hub: 5, workers: { w1: 15, w2: 0, w3: 0 } };
 
 describe('channelBalance', () => {
   it('before event: artist local, worker remote', () => {
-    expect(channelBalance(ch('artist', 'hub'), null)).toEqual({ owner: 'Artist', shannons: 100 });
+    expect(channelBalance(ch('artist', 'hub'), null)).toEqual({ owner: 'You', shannons: 100 });
     expect(channelBalance(ch('hub', 'w1'), null)).toEqual({ owner: 'W1', shannons: 0 });
   });
   it('after event: same sides', () => {
-    expect(channelBalance(ch('artist', 'hub'), bal)).toEqual({ owner: 'Artist', shannons: 70 });
+    expect(channelBalance(ch('artist', 'hub'), bal)).toEqual({ owner: 'You', shannons: 70 });
     expect(channelBalance(ch('hub', 'w1'), bal)).toEqual({ owner: 'W1', shannons: 15 });
   });
 });
 
 describe('networkBadge', () => {
-  it('simulated true / false / нет поля; сеть не загружена — «● Live»; запись — «Recording»', () => {
-    expect(networkBadge('live', { simulated: true })).toEqual({ text: '● Live · Simulated network', simulated: true, muted: true });
-    expect(networkBadge('live', { simulated: false })).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
-    expect(networkBadge('live', {})).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
-    expect(networkBadge('live', null)).toEqual({ text: '● Live', simulated: false, muted: false });
-    expect(networkBadge('live', null, true)).toEqual({ text: '● Live · offline', simulated: false, muted: true });
-    expect(networkBadge('live', { simulated: false }, true)).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
+  it('simulated true / false / нет поля; сеть не загружена — «Live»; запись — «Recording»', () => {
+    expect(networkBadge('live', { simulated: true })).toEqual({ text: 'Simulated network', simulated: true, muted: true });
+    expect(networkBadge('live', { simulated: false })).toEqual({ text: 'Pudge testnet', simulated: false, muted: false });
+    expect(networkBadge('live', {})).toEqual({ text: 'Pudge testnet', simulated: false, muted: false });
+    expect(networkBadge('live', null)).toEqual({ text: 'Live', simulated: false, muted: false });
+    expect(networkBadge('live', null, true)).toEqual({ text: 'Offline', simulated: false, muted: true });
+    expect(networkBadge('live', { simulated: false }, true)).toEqual({ text: 'Pudge testnet', simulated: false, muted: false });
     expect(networkBadge('replay', null, true)).toEqual({ text: 'Recording', simulated: false, muted: false });
     expect(networkBadge('replay', { simulated: true })).toEqual({ text: 'Recording', simulated: false, muted: false });
   });

@@ -21,6 +21,7 @@ test('Replay, Inspector и /guide — без ошибок в Console', async ({ 
   await page.goto('/recording?speed=20');
   await waitJobDone(page);
   await page.getByTestId('frame-0').click();
+  await page.locator('[data-testid="inspector-checks"] > summary').click(); // проверки свёрнуты в строку итога
   await expect(page.getByTestId('inspector-sha-match')).toBeVisible();
   // наличие файлов результата Studio берёт из index.json (ADR-0009 п. 7): один запрос, без проб output.*
   expect(asked.filter((p) => p === '/replay/index.json')).toHaveLength(1);

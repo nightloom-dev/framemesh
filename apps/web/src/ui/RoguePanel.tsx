@@ -38,7 +38,7 @@ export function RoguePanel() {
   return (
     <section className="rogue-panel" data-testid="rogue-panel" data-status={view.status ?? ''}>
       <header>
-        <h3>Chaos test <span className="badge">DEV</span></h3>
+        <h3>Chaos test</h3>
         <span className="muted">targets W2</span>
       </header>
       <fieldset disabled={off || active !== null}>
@@ -50,14 +50,14 @@ export function RoguePanel() {
           </label>
         ))}
       </fieldset>
-      <button type="button" className="primary" data-testid="rogue-inject" disabled={off || active === picked} title={networkDown ? 'Coordinator is unreachable' : undefined} onClick={() => void inject()}>
+      <button type="button" className="raised" data-testid="rogue-inject" disabled={off || active === picked} title={networkDown ? 'Coordinator is unreachable' : undefined} onClick={() => void inject()}>
         Inject on W2's next frame
       </button>
-      <p className="muted small" role="status" data-testid="rogue-note">
+      <p className="muted" role="status" data-testid="rogue-note">
         {finished ? 'The render has finished. Start a new render to try an attack.' : unavailable ? '' : chaosNote(active, null)}
       </p>
       {err && !unavailable && <p className="rogue-error" role="alert" data-testid="rogue-error">{err}</p>}
-      {unavailable && <p className="rogue-error" data-testid="rogue-unavailable">{ROGUE_UNAVAILABLE}</p>}
+      {unavailable && <p className="rogue-error" role="alert" data-testid="rogue-unavailable">{ROGUE_UNAVAILABLE}</p>}
     </section>
   );
 }

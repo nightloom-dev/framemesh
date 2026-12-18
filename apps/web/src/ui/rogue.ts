@@ -8,22 +8,25 @@ export const ROGUE_WORKER = 'w2' as const;
 export const ROGUE_OPTIONS: { mode: RogueMode; label: string; hint: string }[] = [
   { mode: 'garbage', label: 'Garbage frame', hint: 'fails the whole-frame check' },
   { mode: 'upscale', label: 'Low-sample upscale', hint: 'passes the whole frame, fails the secret tile' },
-  { mode: 'wrong_key', label: 'Wrong AES key', hint: 'fails decryption' },
+  { mode: 'wrong_key', label: 'Wrong key', hint: 'fails decryption' },
 ];
 
 /** Строка статуса под кнопкой Chaos test. */
 export function chaosNote(active: RogueMode | null, err: string | null): string {
   if (err) return err;
   const o = ROGUE_OPTIONS.find((x) => x.mode === active);
-  return o ? `Armed: W2 sends a ${o.label.toLowerCase()} on its next frame, then the circuit breaker cuts it off.` : 'Nothing armed. W2 renders honestly.';
+  return o ? `Armed: W2 sends a ${o.label.toLowerCase()} on its next frame.` : 'Nothing armed. W2 renders honestly.';
 }
 
-export const CB_REASON_TEXT: Record<CbReason, string> = {
-  GCM_AUTH_FAIL: 'Wrong AES Key',
-  SSIM_FAIL: 'Corrupted / Garbage Frame',
-  TILE_FAIL: 'Low-Sample / Upscale Cheat',
-  INVOICE_FAIL: 'Invalid Invoice',
+/** Отказ словами, без терминов протокола (SPEC-дизайн §12): итог Checks, строка Log, «cut off: …» в Workers. */
+export const FAIL_TEXT: Record<CbReason | 'HASH_MISMATCH', string> = {
+  HASH_MISMATCH: 'key does not match the payment',
+  GCM_AUTH_FAIL: 'wrong key',
+  SSIM_FAIL: 'garbage frame',
+  TILE_FAIL: 'low-sample upscale',
+  INVOICE_FAIL: 'invalid invoice',
 };
+export const CB_REASON_TEXT: Record<CbReason, string> = FAIL_TEXT;
 
 /**
  * Из чего сложилась потеря при CB (SPEC §5.3: цена кадра плюс комиссия Hub). null — делить нечего:

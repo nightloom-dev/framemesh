@@ -1,10 +1,10 @@
-import { statusTone, type Tone } from './status.ts';
+import { statusTone, statusWord, type Tone } from './status.ts';
 
-/** Точка состояния и слово. Слово выводится как пришло (тесты и API ждут `running`, `done`…); заглавную ставит css. */
+/** Статус словом, без точки (SPEC §10). Заглавную ставит css: в тексте слово строчными. Красным — только `danger`. */
 export function Status({ value, tone, testid }: { value: string; tone?: Tone; testid?: string }) {
   return (
     <span className="status" data-tone={tone ?? statusTone(value)}>
-      <span data-testid={testid}>{value}</span>
+      <span data-testid={testid}>{statusWord(value)}</span>
     </span>
   );
 }

@@ -1,7 +1,6 @@
 import type { Hex, Verdict, WorkerId } from '@framemesh/protocol';
-import { workerLabel } from '../format.ts';
 import type { Attempt } from '../state/job.ts';
-import { cellState, cellVerdict, type CellState } from '../verify/logic.ts';
+import { cellState, type CellState } from '../verify/logic.ts';
 
 /** Группы фильтра «Frames». Paying — ключ ещё в пути или кадр оплачен и ждёт проверки в браузере. */
 export type Group = 'verified' | 'rendering' | 'paying' | 'queued' | 'failed';
@@ -62,23 +61,4 @@ export function latestK(all: Slot[]): number | null {
     return best ? best.k : null;
   };
   return pick((a) => !!a.payment_hash) ?? pick(() => true);
-}
-
-const FAIL_TITLE: Record<string, string> = { SSIM_FAIL: 'Wrong image', TILE_FAIL: 'Upscaled frame', GCM_AUTH_FAIL: 'Wrong key' };
-
-/** Плашка на крупном кадре: чип состояния и пояснение словами (коды провалов — только в Inspector и Log). */
-export function plate(s: Slot, browser?: Verdict): { chip: string; title: string; sub: string } {
-  const by = s.worker ? workerLabel(s.worker) : '';
-  switch (s.state) {
-    case 'queued': return { chip: 'Queued', title: 'Waiting for a worker', sub: 'No worker has taken this frame yet.' };
-    case 'assigned': return { chip: 'Rendering', title: `${by} is rendering`, sub: 'The frame arrives encrypted; the key comes with the payment.' };
-    case 'encrypted': return { chip: 'Paying', title: `Paying ${by}`, sub: 'The key arrives with the payment.' };
-    case 'paid': return { chip: 'Paying', title: 'Checking the frame', sub: `${by} is paid; your browser verifies what it sent.` };
-    case 'verified': return { chip: 'Verified', title: '', sub: '' };
-    case 'failed': {
-      const reason = (s.attempt && cellVerdict(s.attempt, browser)) ?? s.attempt?.cb?.reason;
-      const title = (reason && FAIL_TITLE[reason]) || 'Failed';
-      return { chip: 'Failed', title, sub: `${by}'s frame did not pass the check. It goes to another worker.` };
-    }
-  }
 }

@@ -53,7 +53,7 @@ export async function startJob(page: Page): Promise<number> {
 
 /** Джоб дошёл до конца, все кадры проверены браузером. */
 export async function waitDone(page: Page, timeout = 6 * 60_000) {
-  await expect(page.getByTestId('job-status')).toHaveText('done', { timeout });
+  await expect(page.getByTestId('job-status')).toHaveText('complete', { timeout });
   const progress = page.getByTestId('job-progress');
   await expect(progress).toHaveAttribute('data-done', (await progress.getAttribute('data-total'))!, { timeout: 30_000 });
 }
@@ -75,5 +75,5 @@ export async function cancelLeftover(page: Page) {
   if (!(await cancel.count()) || !(await cancel.isEnabled())) return;
   await cancel.click();
   // стенд подтвердил: без этого следующий сценарий стартует, пока прежний джоб ещё занимает воркеров
-  await expect(page.getByTestId('job-status')).toHaveText(/cancelled|done|failed/, { timeout: 30_000 });
+  await expect(page.getByTestId('job-status')).toHaveText(/stopped|complete|failed/, { timeout: 30_000 });
 }

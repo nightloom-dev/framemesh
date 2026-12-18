@@ -1,35 +1,53 @@
-/* Studio: узкий экран — стопкой; от 1180 px три колонки, каждая скроллится сама */
-.studio { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
-.studio > * { min-width: 0; padding: 16px; }
-.studio-left { display: flex; flex-direction: column; gap: 20px; border-bottom: 1px solid var(--border); }
-.studio-left h2 { margin: 0 0 8px; font-size: 14px; line-height: 20px; }
-.studio-center { display: flex; flex-direction: column; gap: 16px; }
-.studio-right { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); }
-.studio-tabs { align-self: flex-start; }
+/*
+ * Studio (SPEC §6): панели — матовые плоскости на полу, между ними шов --seam, рамок нет; отступы внутри 24–32 px.
+ * Узкий экран — стопкой; от 1180 px три колонки (настройки / вьюпорт и кадры / детали кадра), каждая прокручивается сама.
+ * Внутренности центра (вьюпорт, штрихкод, сетка, баннер, файлы) — у их компонентов.
+ */
+.studio { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--seam); min-width: 0; }
+.studio > * { min-width: 0; }
+.studio-left, .studio-right, .studio-block { padding: 24px; border-radius: var(--radius); background: var(--surface-1); }
+.studio-left, .studio-right { display: flex; flex-direction: column; gap: 24px; }
+.studio-left section { display: flex; flex-direction: column; gap: 8px; }
+.studio-left h2 { margin: 0; font: inherit; color: var(--ink-2); }
+.studio-center { display: flex; flex-direction: column; gap: var(--seam); }
+/* колонка прокручивается сама: панели не сжимаются под её высоту */
+.studio-center > * { flex: none; }
+.studio-block { display: flex; flex-direction: column; gap: 16px; }
+.studio-block:empty { display: none; }
+.studio hr.groove { flex: none; margin: 0; border: 0; }
 .studio-hint { margin: 0; }
-.studio .job-error { margin: 0; color: var(--danger); }
-.studio .err { margin: 8px 0 0; color: var(--danger); }
-.studio .small { margin: 8px 0 0; font-size: 12px; line-height: 18px; }
-.studio .low { color: var(--danger); }
-.studio .wide { display: block; width: 100%; text-align: center; }
-.scene-list { display: flex; flex-direction: column; gap: 4px; }
-.scene-list button { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; text-align: left; }
-.scene-list button[aria-pressed='true'] { background: var(--fill-strong); border-color: var(--border-hover); }
-.scene-list img { flex: none; width: 48px; height: 27px; object-fit: cover; border-radius: 3px; background: var(--panel); }
+.studio .job-error { margin: 0; color: var(--error); }
+.studio .err { margin: 0; }
+.studio .wide { width: 100%; }
+.studio-start p { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.studio-start .quiet { align-self: flex-start; padding-inline: 0; }
+
+/* вкладки Inspector / Log / Workers: мягкий сегмент, выбранная утоплена */
+.studio-tabs { display: flex; flex: none; gap: 8px; }
+.studio-tabs > button { flex: 1 1 0; border-radius: var(--radius-control); color: var(--ink-2); }
+.studio-tabs > button.inset { color: var(--ink); }
+
+/* сцены: выступают, выбранная утоплена */
+.scene-list { display: flex; flex-direction: column; gap: 8px; }
+.scene-list button { display: flex; align-items: center; justify-content: flex-start; gap: 16px; min-height: 40px; padding: 8px 16px 8px 8px; border-radius: var(--radius-control); color: var(--ink); text-align: left; }
+.scene-list img { flex: none; width: 48px; height: 27px; object-fit: cover; border-radius: var(--radius); background: var(--niche); }
 /* подпись скрытого поля файла: клик и клавиатура */
-.upload { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; color: var(--muted); border: 1px dashed var(--border-control); border-radius: 6px; cursor: pointer; }
-.upload:hover { color: var(--text); background: var(--panel); border-color: var(--border-hover); }
+.upload { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: var(--radius-control); color: var(--ink); cursor: pointer; }
+.upload .muted { margin-left: auto; font-size: var(--fs-caption); }
 .upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
+.picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .picked .num { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
-.kv dt { color: var(--muted); }
-.kv dd { margin: 0; text-align: right; }
+
 @media (min-width: 1180px) {
-  .studio { min-height: 0; grid-template-columns: 240px minmax(0, 1fr) 320px; }
-  .studio[data-cols='2'] { grid-template-columns: 240px minmax(0, 1fr); }
+  .studio { min-height: 0; align-content: stretch; grid-template-columns: 288px minmax(0, 1fr) 336px; }
+  .studio[data-cols='2'] { grid-template-columns: 288px minmax(0, 1fr); }
   .studio[data-cols='1'] { grid-template-columns: minmax(0, 1fr); }
   .studio > * { min-height: 0; overflow-y: auto; }
-  .studio-left { border-bottom: 0; border-right: 1px solid var(--border); }
-  .studio-right { border-top: 0; border-left: 1px solid var(--border); }
+  .studio-left, .studio-right { padding: 32px 24px; }
+  .studio-block { padding: 32px; }
 }
+/* одна панель в центре (пусто, ошибка, стенд недоступен) — на всю высоту колонки, фраза посередине */
+.studio-center > .studio-block:only-child { flex: 1 1 auto; justify-content: center; }
+
+/* панели центра (вьюпорт, кадры, баннер CB, файлы) — та же матовая плоскость, что и колонки */
+.studio-center .timeline .stage, .studio-center .timeline .frames, .studio-center .cb-banner, .studio-center .job-output { background: var(--surface-1); border-radius: var(--radius); }

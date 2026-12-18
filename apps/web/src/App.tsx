@@ -5,6 +5,7 @@ import { NetworkProvider } from './network.tsx';
 import { pageTitle } from './page-title.ts';
 import { legacyRedirect, type Route } from './routes.ts';
 import { Addon } from './pages/Addon.tsx';
+import { Landing } from './pages/Landing.tsx';
 import { Network } from './pages/Network.tsx';
 import { NotFound } from './pages/NotFound.tsx';
 import { Renders } from './pages/Renders.tsx';
@@ -13,6 +14,7 @@ import { AppShell } from './shell/AppShell.tsx';
 
 function Page({ route, search }: { route: Route; search: string }): ReactNode {
   switch (route.name) {
+    case 'landing': return <Landing />;
     case 'studio':
     case 'job':
     case 'replay': return <Studio route={route} search={search} />;
@@ -28,7 +30,7 @@ export function App() {
   useEffect(interceptLinks, []);
   const { route, search } = useRoute();
   // старые адреса (`/`, `/app*`, `/?mode=replay`, `/?job=<id>`): заменяются новым, страница не рисуется
-  const legacy = route.name === 'not-found' ? legacyRedirect(location.pathname, search) : null;
+  const legacy = route.name === 'not-found' || route.name === 'landing' ? legacyRedirect(location.pathname, search) : null;
   useEffect(() => {
     if (legacy) location.replace(legacy);
   }, [legacy]);
@@ -37,6 +39,8 @@ export function App() {
     document.title = title;
   }, [title]);
   if (legacy) return null;
+  // лендинг — вне оболочки приложения и без запросов к /api
+  if (route.name === 'landing') return <Landing />;
   // запись не шлёт запросов к /api и /ws (AC-26)
   return (
     <NetworkProvider enabled={route.name !== 'replay'}>

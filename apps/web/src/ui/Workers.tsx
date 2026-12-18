@@ -1,36 +1,56 @@
+import type { WorkerId } from '@framemesh/protocol';
 import { formatCkb, workerLabel } from '../format.ts';
+import { barColor } from '../light/color.ts';
+import { light, useLightVersion } from '../light/index.ts';
 import { useJobSession } from '../session.tsx';
+import { useCheckVersion } from '../verify/index.ts';
+import { checkStore } from '../verify/store.ts';
+import { slots, type Slot } from './frames.ts';
 import { RoguePanel } from './RoguePanel.tsx';
-import { Status } from './Status.tsx';
 import { workerRows } from './workers.ts';
 import './workers.css';
 
-const TONE = { works: 'active', idle: 'neutral', cut: 'danger' } as const;
+/** Точки воркера, кадр на точку: проверенный — цветом кадра, отказ — цветом ошибки, в работе — серым; у отсечённого цвет гаснет. */
+function Dots({ w, all, cut }: { w: WorkerId; all: Slot[]; cut: boolean }) {
+  return (
+    <span className="dots" aria-hidden="true">
+      {all.map((s) => {
+        const state = s.attempt?.worker === w ? s.state : s.past.some((p) => p.worker === w) ? 'failed' : 'none';
+        const fc = state === 'verified' && !cut ? light.get(s.k) : undefined;
+        return <i key={s.k} data-state={state} style={fc && { backgroundColor: barColor(fc) }} />;
+      })}
+    </span>
+  );
+}
 
-/** Вкладка Workers: W1…W3 из событий сессии; в Live ниже Chaos test, в записи — строка про тестнет. */
+/** Вкладка Workers: строка на воркера — имя, что делает, его кадры точками, сколько кадров и сколько заработал. */
 export function Workers() {
-  const { view, mode } = useJobSession();
+  const { view, mode, totalFrames } = useJobSession();
+  useCheckVersion();
+  useLightVersion();
+  const rows = workerRows(view);
+  const all = slots(view.frames, totalFrames ?? Object.keys(view.frames).length, (h) => checkStore.get(h));
   return (
     <section className="workers" data-testid="workers">
-      <table className="table num">
+      <table className="table num" data-testid="worker-matrix">
         <thead>
           <tr><th>Worker</th><th className="r">Frames</th><th className="r">Earned, CKB</th></tr>
         </thead>
         <tbody>
-          {workerRows(view).map((w) => (
+          {rows.map((w) => (
             <tr key={w.id} data-testid={`worker-${w.id}`} data-state={w.state}>
               <th scope="row">
-                <Status value={workerLabel(w.id)} tone={TONE[w.state]} />
-                <span className="muted small">{w.text}</span>
+                <span>{workerLabel(w.id)} <span className="muted">{w.text}</span></span>
+                <Dots w={w.id} all={all} cut={w.state === 'cut'} />
               </th>
-              <td className="r">{w.frames}</td>
-              <td className="r">{w.earned === null ? '—' : formatCkb(w.earned)}</td>
+              <td className="r">{w.frames || ''}</td>
+              <td className="r">{w.earned ? formatCkb(w.earned) : ''}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {mode === 'live' ? <RoguePanel /> : <p className="muted">Attacks on a worker run only on the testnet, not in a recording.</p>}
-      <a className="button wide" href="/network">Channels and nodes · Fleet &amp; Network</a>
+      <a className="button raised" href="/network">Fleet &amp; Network</a>
     </section>
   );
 }

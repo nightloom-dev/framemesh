@@ -1,25 +1,16 @@
-/* строка кликается: подсветка выходит в поля на 12px, текст первой колонки остаётся на линии заголовка */
-/* max-width: none — общий предел 100% не давал блоку выйти в правое поле, и таблица кончалась на 24px раньше края */
-.payment-log .table-scroll { max-width: none; margin: 0 -12px; }
-.payment-log .table th:first-child, .payment-log .table td:first-child { padding-left: 12px; }
-.payment-log .table th:last-child, .payment-log .table td:last-child { padding-right: 12px; }
-.payment-log th, .payment-log td { white-space: nowrap; }
-.payment-log tbody tr { cursor: pointer; }
-.payment-log tbody tr:hover { background: var(--panel); }
+/* Log: строки, разделённые канавками (.table); строка кликается и выбирает кадр */
+.payment-log .table td { white-space: normal; }
+.payment-log tbody tr { cursor: pointer; transition: background-color var(--t-hover) var(--ease); }
+.payment-log tbody tr:hover { background: var(--surface-2); }
+/* кадр, открытый в Inspector */
+.payment-log tbody tr[aria-current='true'] { background: var(--niche); }
 /* разрыв перед строкой, показанной вне первых строк свёрнутого списка */
 .payment-log tbody tr.gap { cursor: default; }
 .payment-log tbody tr.gap:hover { background: none; }
-.payment-log tbody tr.gap td { padding-top: 0; padding-bottom: 4px; line-height: 16px; color: var(--muted); }
-/* кадр, открытый в Inspector: та же заливка, что у выбранного пункта меню */
-.payment-log tbody tr[aria-current='true'] { background: var(--fill); }
-/* «SHA-256 OK» — норма, цветом отмечается только отказ */
-.payment-log .bad { color: var(--danger); }
-.payment-log td button, .payment-log td button:hover { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; cursor: pointer; }
-.payment-log .show-all { margin-top: 12px; }
-.payment-log td { white-space: normal; }
-.payment-log td:first-child { width: 1%; white-space: nowrap; color: var(--muted); }
-.payment-log .ev-main { display: block; text-align: left; }
-.payment-log .ev-sub { display: block; color: var(--muted); font-size: 12px; }
-.payment-log .tag { display: inline-block; min-width: 64px; margin-right: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
-.payment-log .tag[data-tag='VERIFIED'] { color: var(--ok); }
-.payment-log .tag[data-tag='CB'], .payment-log .tag[data-tag='FAIL'] { color: var(--danger); }
+.payment-log tbody tr.gap td { padding-top: 0; padding-bottom: 4px; line-height: 16px; color: var(--ink-2); }
+.payment-log td.time { width: 1%; white-space: nowrap; color: var(--ink-2); }
+.payment-log .ev-main, .payment-log .ev-main:hover { display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.payment-log .ev-sub { display: block; color: var(--ink-2); font-size: 13px; }
+/* у отказа красный только знак */
+.payment-log .mark { color: var(--error); }
+.payment-log .show-all { min-height: 40px; margin-top: 16px; padding: 0 16px; }

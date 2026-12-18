@@ -1,12 +1,14 @@
-/* Строка рендера над кадром и «This render» в левой колонке; общие переменные темы — в ../styles.css */
-.job-title { min-width: 0; }
-.job-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
-.job-line + .job-line { margin-top: 2px; font-size: 13px; }
-.job-title h1 { margin: 0; font-size: 20px; line-height: 28px; overflow-wrap: anywhere; }
-.job-line .lost { color: var(--danger); }
-.job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.job-actions > button, .job-actions > a.button { flex: 1 1 auto; text-align: center; }
-.job-meta { display: flex; flex-direction: column; gap: 2px; margin: 0 0 12px; color: var(--muted); }
-.job-controls-note { margin: 8px 0 0; color: var(--muted); }
-.job-controls-paused { margin: 8px 0 0; color: var(--muted); }
-.job-controls-error { margin: 8px 0 0; color: var(--danger); }
+/* Заголовок рендера и управление — левая колонка Studio (в ошибке — блок центра). Только токены и .raised/.inset. */
+.job-title { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.job-title h1 { margin: 0; overflow-wrap: anywhere; }
+.job-id { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.job-id code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-facts { width: 100%; margin-top: 8px; }
+.job-facts .lost { color: var(--error); }
+.job-controls { display: flex; flex-direction: column; gap: 16px; }
+.job-controls p { margin: 0; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.job-actions > button, .job-actions > a.button { flex: 1 1 auto; }
+.job-speed { display: flex; flex: 1 1 100%; gap: 8px; }
+.job-speed a { display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; min-height: 40px; border-radius: var(--radius-control); color: var(--ink); text-decoration: none; }
+.job-controls-error { color: var(--error); }
