@@ -44,7 +44,7 @@ function useFrameCanvas(slot: Slot) {
   return { canvas, check, browser };
 }
 
-function Cell({ slot }: { slot: Slot }) {
+function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void }) {
   const { selectedK, select } = useJobSession();
   const { k, attempt, past, state } = slot;
   const { canvas, check, browser } = useFrameCanvas(slot);
@@ -71,7 +71,7 @@ function Cell({ slot }: { slot: Slot }) {
       data-verdict={browser ?? ''}
       data-selected={selectedK === k}
       aria-label={`Frame ${k}, ${GROUP_LABEL[slot.group].toLowerCase()}, ${workerLabel(attempt.worker)}`}
-      onClick={() => select(k)}
+      onClick={() => (setFollow(false), select(k))}
     >
       <canvas ref={canvas} width={MOSAIC_W} height={MOSAIC_H} />
       <span className="mark" aria-hidden="true">
@@ -80,7 +80,7 @@ function Cell({ slot }: { slot: Slot }) {
       {label}
       {/* пометки лежат поверх нижнего края кадра и переносятся: клетка с отказом обычно той же высоты, что соседние */}
       <span className="notes">
-        {slot.retried && <span className="retried" data-testid="frame-retried">Retried on another worker</span>}
+        {slot.retried && <span className="retried" data-testid="retried-mark">Retried on another worker</span>}
         {verdictMismatch(browser, attempt.verdict) && (
           <span className="verdict-mismatch" data-testid="verdict-mismatch" title={`Mismatch: browser ${browser}, server ${attempt.verdict}`}>
             Mismatch: browser {browser}, server {attempt.verdict}
@@ -181,7 +181,7 @@ export function Timeline() {
         {selectedK === null && hasFrames && <span>Select a frame to see its payment and checks</span>}
       </p>
       <div className="grid">
-        {applyFilter(all, { ...filter, group }).map((s) => <Cell key={s.k} slot={s} />)}
+        {applyFilter(all, { ...filter, group }).map((s) => <Cell key={s.k} slot={s} setFollow={setFollow} />)}
       </div>
     </section>
   );

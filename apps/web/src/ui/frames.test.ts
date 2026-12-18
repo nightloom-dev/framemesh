@@ -30,7 +30,8 @@ describe('frames', () => {
   });
 
   it('latestK — самая поздняя попытка; пусто — null', () => {
-    expect(latestK(all)).toBe(3);
+    expect(latestK(all)).toBe(1); // пришедшие (с шифротекстом): 0 и 1; 1 позже. Назначенный 3 не в счёт
+    expect(latestK(slots({ 0: [at('w1', 1)], 1: [at('w2', 2)] }, 2, check))).toBe(1); // пришедших нет — последний назначенный
     expect(latestK(slots({}, 2, check))).toBeNull();
   });
 

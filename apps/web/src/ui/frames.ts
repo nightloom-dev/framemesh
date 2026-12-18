@@ -54,11 +54,14 @@ export const groupCounts = (all: Slot[]): Record<Group, number> => {
   return n;
 };
 
-/** Последний пришедший кадр: самая поздняя актуальная попытка (при равенстве — больший k). */
+/** Последний пришедший кадр: самая поздняя попытка с шифротекстом (payment_hash) по assigned_ts; пришедших нет — последний назначенный. */
 export function latestK(all: Slot[]): number | null {
-  let best: Slot | null = null;
-  for (const s of all) if (s.attempt && (!best || s.attempt.assigned_ts >= best.attempt!.assigned_ts)) best = s;
-  return best ? best.k : null;
+  const pick = (ok: (a: Attempt) => boolean) => {
+    let best: Slot | null = null;
+    for (const s of all) if (s.attempt && ok(s.attempt) && (!best || s.attempt.assigned_ts >= best.attempt!.assigned_ts)) best = s;
+    return best ? best.k : null;
+  };
+  return pick((a) => !!a.payment_hash) ?? pick(() => true);
 }
 
 const FAIL_TITLE: Record<string, string> = { SSIM_FAIL: 'Wrong image', TILE_FAIL: 'Upscaled frame', GCM_AUTH_FAIL: 'Wrong key' };

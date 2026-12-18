@@ -95,6 +95,7 @@ function JobOutputBody() {
 
   const explorer = tx && network ? explorerTxUrl(network.explorer_tx_url, tx) : null;
   const done = view.done;
+  const ended = done || view.status === 'cancelled' || view.status === 'failed'; // output.zip/mp4 отдаются при любом конечном статусе
   const total = totalFrames ?? Object.keys(view.frames).length;
   const zip = base && !noFrames && files.zip ? `${base}/output.zip` : null;
   return (
@@ -103,12 +104,12 @@ function JobOutputBody() {
       {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available.</p>}
       {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
       <div className="strip">
-        {done && zip ? (
+        {ended && zip ? (
           <a className="button primary" href={zip} download data-testid="download-zip"><DownloadIcon />Download frames</a>
         ) : (
           <button type="button" disabled data-testid="download-zip-off"><DownloadIcon />Download frames</button>
         )}
-        <button type="button" data-testid="play-button" disabled={!done || !showMp4} aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? 'Stop' : 'Play'}</button>
+        <button type="button" data-testid="play-button" disabled={!ended || !showMp4} aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? 'Stop' : 'Play'}</button>
         <button type="button" data-testid="anchor-button" disabled={!done || replay || !jobId || status !== null} onClick={anchor}>
           {status === 'committed' ? 'Receipt anchored' : status === 'pending' ? 'Anchoring…' : 'Anchor receipt'}
         </button>
@@ -123,14 +124,16 @@ function JobOutputBody() {
         )}
       </div>
       <p className="hint output-meta num" data-testid="output-meta">
-        {!done
-          ? `Play and Anchor unlock at ${passCount} / ${total}`
-          : replay && !tx
+        {!ended
+          ? `Play and Anchor unlock at ${total} / ${total}`
+          : !done
+            ? 'The render ended before all frames were verified: Anchor is not available.'
+            : replay && !tx
             ? 'Anchoring sends a transaction, so it is not available in a recording.'
             : passCount > 0
               ? `${passCount} verified ${passCount === 1 ? 'frame' : 'frames'}${size ? `, ${size.width}×${size.height}` : ''}`
               : 'No verified frames, nothing to download.'}
-        {done && showMp4 && base && <> · <a href={`${base}/output.mp4`} download data-testid="download-mp4">Download MP4</a></>}
+        {ended && showMp4 && base && <> · <a href={`${base}/output.mp4`} download data-testid="download-mp4">Download MP4</a></>}
       </p>
       {receipt && tx && (
         <dl className="receipt kv num" data-testid="receipt">
