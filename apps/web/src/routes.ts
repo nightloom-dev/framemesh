@@ -2,6 +2,7 @@
 import { JOB_ID_RE } from '@framemesh/protocol';
 
 export type Route =
+  | { name: 'landing' }
   | { name: 'studio' }
   | { name: 'job'; id: string }
   | { name: 'replay'; run: string | null }
@@ -12,6 +13,7 @@ export type Route =
   | { name: 'not-found' };
 
 const STATIC: Record<string, Route> = {
+  '/': { name: 'landing' },
   '/studio': { name: 'studio' },
   '/recording': { name: 'replay', run: null },
   '/guide': { name: 'guide' },
@@ -60,7 +62,7 @@ const goodId = (s: string): string | null => {
 
 /**
  * Старые адреса (ADR-0021, `/?mode=replay`, `/?job=`) → новый адрес для `location.replace`; null — адрес не старый.
- * Вызывается только для путей, которых нет в таблице.
+ * Вызывается для путей, которых нет в таблице, и для лендинга `/` (старые `?mode=replay`, `?job=`).
  */
 export function legacyRedirect(pathname: string, search: string): string | null {
   const p = trim(pathname);
@@ -69,7 +71,7 @@ export function legacyRedirect(pathname: string, search: string): string | null 
     if (q.get('mode') === 'replay') return replayHref(q.get('run') && JOB_ID_RE.test(q.get('run')!) ? q.get('run') : null, q.get('speed'));
     const job = q.get('job');
     if (job) return JOB_ID_RE.test(job) ? renderHref(job) : '/renders';
-    return '/studio';
+    return null; // голый корень — лендинг
   }
   if (p === '/app' || p === '/app/new') return '/studio';
   if (p === '/app/renders' || p === '/app/network' || p === '/app/addon') return p.slice(4);

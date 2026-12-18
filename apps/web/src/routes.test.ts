@@ -14,7 +14,7 @@ describe('matchRoute', () => {
     expect(matchRoute('/studio/%2e%2e')).toEqual({ name: 'job', id: '..' });
   });
   it('неизвестные пути — not-found, в том числе старые', () => {
-    for (const p of ['/', '/nope', '/studio//', '/studio/a/b', '/studio/%E0%A4%A', '/guide/x', '/replay/x', '/app', '/app/new', '/app/renders/j1']) {
+    for (const p of ['/nope', '/studio//', '/studio/a/b', '/studio/%E0%A4%A', '/guide/x', '/replay/x', '/app', '/app/new', '/app/renders/j1']) {
       expect(matchRoute(p).name, p).toBe('not-found');
     }
   });
@@ -40,7 +40,8 @@ describe('адреса', () => {
 
 describe('legacyRedirect', () => {
   it('корень и старые разделы приложения', () => {
-    expect(legacyRedirect('/', '')).toBe('/studio');
+    expect(matchRoute('/')).toEqual({ name: 'landing' });
+    expect(legacyRedirect('/', '')).toBeNull();
     expect(['/app', '/app/', '/app/new'].map((p) => legacyRedirect(p, ''))).toEqual(['/studio', '/studio', '/studio']);
     expect(['/app/renders', '/app/network', '/app/addon'].map((p) => legacyRedirect(p, ''))).toEqual(['/renders', '/network', '/addon']);
   });

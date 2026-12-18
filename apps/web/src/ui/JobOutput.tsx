@@ -10,6 +10,7 @@ import { CopyButton } from './CopyButton.tsx';
 import { DownloadIcon, ExternalIcon } from './icons.tsx';
 import { Status } from './Status.tsx';
 import { shortHex } from '../format.ts';
+import { useFinale } from '../light/index.ts';
 import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -21,7 +22,7 @@ export function JobOutput() {
 }
 
 function JobOutputBody() {
-  const { mode, view, network, jobId, run, anchor: savedAnchor, outputs, totalFrames } = useJobSession();
+  const { mode, view, network, jobId, run, anchor: savedAnchor, outputs } = useJobSession();
   const replay = mode === 'replay';
   const files = { mp4: !replay || outputs.includes('mp4'), zip: !replay || outputs.includes('zip') };
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
@@ -96,22 +97,33 @@ function JobOutputBody() {
   const explorer = tx && network ? explorerTxUrl(network.explorer_tx_url, tx) : null;
   const done = view.done;
   const ended = done || view.status === 'cancelled' || view.status === 'failed'; // output.zip/mp4 отдаются при любом конечном статусе
-  const total = totalFrames ?? Object.keys(view.frames).length;
   const zip = base && !noFrames && files.zip ? `${base}/output.zip` : null;
+  // рендер завершён — скачивание становится главной кнопкой; пока идёт финал, ждёт его конца
+  const finale = useFinale();
+  const primary = !done || finale !== 'running';
+  const meta = !ended
+    ? 'Available when the render completes.'
+    : !done
+      ? 'The render stopped before all frames were verified: no receipt.'
+      : replay && !tx
+        ? 'A recording cannot publish a receipt.'
+        : passCount > 0
+          ? size && `${size.width}×${size.height}`
+          : 'No verified frames, nothing to download.';
   return (
-    <section className="panel job-output" data-testid="job-output" data-status={view.status ?? ''}>
+    <section className="panel job-output" data-testid="job-output" data-status={view.status ?? ''} data-surface>
       {playing && showMp4 && base && <video controls autoPlay poster={poster} src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
       {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available.</p>}
       {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
       <div className="strip">
         {ended && zip ? (
-          <a className="button primary" href={zip} download data-testid="download-zip"><DownloadIcon />Download frames</a>
+          <a className={primary ? 'button primary' : 'button'} href={zip} download data-testid="download-zip"><DownloadIcon />Download frames</a>
         ) : (
           <button type="button" disabled data-testid="download-zip-off"><DownloadIcon />Download frames</button>
         )}
         <button type="button" data-testid="play-button" disabled={!ended || !showMp4} aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? 'Stop' : 'Play'}</button>
         <button type="button" data-testid="anchor-button" disabled={!done || replay || !jobId || status !== null} onClick={anchor}>
-          {status === 'committed' ? 'Receipt anchored' : status === 'pending' ? 'Anchoring…' : 'Anchor receipt'}
+          {status === 'committed' ? 'Receipt published' : status === 'pending' ? 'Publishing receipt…' : 'Publish receipt'}
         </button>
         {tx && (
           <span className="anchor-tx">
@@ -124,19 +136,11 @@ function JobOutputBody() {
         )}
       </div>
       <p className="hint output-meta num" data-testid="output-meta">
-        {!ended
-          ? `Play and Anchor unlock at ${total} / ${total}`
-          : !done
-            ? 'The render ended before all frames were verified: Anchor is not available.'
-            : replay && !tx
-            ? 'Anchoring sends a transaction, so it is not available in a recording.'
-            : passCount > 0
-              ? `${passCount} verified ${passCount === 1 ? 'frame' : 'frames'}${size ? `, ${size.width}×${size.height}` : ''}`
-              : 'No verified frames, nothing to download.'}
-        {ended && showMp4 && base && <> · <a href={`${base}/output.mp4`} download data-testid="download-mp4">Download MP4</a></>}
+        {meta}
+        {ended && showMp4 && base && <>{meta && ' · '}<a href={`${base}/output.mp4`} download data-testid="download-mp4">Download MP4</a></>}
       </p>
       {receipt && tx && (
-        <dl className="receipt kv num" data-testid="receipt">
+        <dl className="receipt kv num inset" data-testid="receipt">
           <dt>Render</dt><dd>{jobId ?? run}</dd>
           <dt>Verified frames</dt><dd>{passCount}</dd>
           <dt>Breaker trips</dt><dd>{view.breakers.length}</dd>

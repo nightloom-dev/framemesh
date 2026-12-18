@@ -29,8 +29,8 @@ describe('rogue', () => {
     expect((e409 as Error).message).toBe('no worker');
   });
   it('подписи', () => {
-    expect(ROGUE_OPTIONS.map((m) => m.label)).toEqual(['Garbage frame', 'Low-sample upscale', 'Wrong AES key']);
-    expect(CB_REASON_TEXT.INVOICE_FAIL).toBe('Invalid Invoice');
+    expect(ROGUE_OPTIONS.map((m) => m.label)).toEqual(['Garbage frame', 'Low-sample upscale', 'Wrong key']);
+    expect(CB_REASON_TEXT.INVOICE_FAIL).toBe('invalid invoice');
   });
   it('режим действует до первого CB на W2 после включения, в том числе через смену джоба', () => {
     const cb = (worker: 'w1' | 'w2', ts: number) => ({ type: 'circuit_breaker', worker, ts }) as CircuitBreakerEvent;

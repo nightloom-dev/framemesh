@@ -3,7 +3,7 @@
 - Owner: naezo (see OWNERS)
 - Paths: apps/web/
 - Contracts: docs/architecture/contracts/protocol.md
-- Related ADRs: ADR-0023 (Studio structure), ADR-0021, ADR-0007, ADR-0019
+- Related ADRs: ADR-0023 (Studio structure), ADR-0024 (design system), ADR-0021, ADR-0007, ADR-0019
 
 ## Purpose
 
@@ -26,16 +26,16 @@ The site around the job page: routes, navigation, the shell (header), the networ
 
 ## Theme
 
-`src/styles.css`: dark Radix Colors scales (copied, no package — ADR-0007) and roles on them (`--bg`, `--panel`, `--text`, `--muted`, `--accent`, `--ok`, `--danger`, …); area and page css use roles only. Colour marks the status dot and deviations; blue is focus and selection. `.num` is tabular figures, `--mono` is for hashes and addresses. One main action per screen: `.primary`.
+Tokens, form grammar and Scene Light are in `src/light/` (web-light.md, ADR-0024). `src/styles.css` holds the shared rules on those tokens; area and page css use tokens only. Panels (`[data-surface]`) lie on the floor with a seam between them, no borders; raised is clickable, inset holds content. Status is the shape of the dot; colour is for failure (`--error`) and for frames. `.num` is tabular figures, `--mono` is for hashes and addresses. One main action per screen: `.primary`.
 
-Shared pieces (`styles.css`, `src/ui/`): `Status` + `statusTone` (`.status[data-tone]`), `.stats`, `Notice` (`tone="warn"` for the offline stand), `.table` (`.r` numeric), `.row-list`, `.segmented`, `.section-head`, `.copy-field` + `CopyButton`, `icons.tsx` (inline SVG), `NewRenderLink` (to `/studio`; disabled while the stand is down).
+Shared pieces (`styles.css`, `src/ui/`): `Status` + `statusTone` (`.status[data-tone]`), `Notice` (`tone="warn"` for the offline stand), `.table` (`.r` numeric), `.row-list`, `.segmented`, `.section-head`, `.copy-field` + `CopyButton`, `icons.tsx` (inline SVG), `NewRenderLink` (to `/studio`; disabled while the stand is down).
 
 ## Pages
 
 Each page is `src/pages/<Name>.tsx` + `<name>.css`; the root is `<main data-testid="page-<name>">` with an `<h1>`. `StandOffline` (`stand-offline`: a warn `Notice` "Live stand is offline" with one link, to the recording) is shared. `index.html` carries the description and `public/favicon.svg`.
 
 ### Studio
-`/studio`, `/studio/:id`, `/recording[/:run]` (`?speed=`), `page-studio` (`data-mode`: `new`, `live`, `replay`); `pages/Studio.tsx`. From 1180 px three columns (240 / centre / 320, each scrolls), narrower stacked. `/studio/:id` and `/recording` mount `JobSessionProvider` (new `key` per job or recording); `/studio` has no session.
+`/studio`, `/studio/:id`, `/recording[/:run]` (`?speed=`), `page-studio` (`data-mode`: `new`, `live`, `replay`); `pages/Studio.tsx`. From 1180 px three columns (264 / centre / 336, each scrolls), narrower stacked. `/studio/:id` and `/recording` mount `JobSessionProvider` (new `key` per job or recording); `/studio` has no session.
 - New render (left): `scene-picker` with `scene-<id>` (aria-pressed; preview `scenePreview`), `upload-card` / `upload-blend` / `upload-file`, read-only `settings` (frames, resolution and samples of a demo scene, price, maximum), `render-start` ("Render over Fiber": `createJob`, `addRender`, `navigate(renderHref)`), `balance-note`, `job-error`, `watch-replay`. `stand-offline` replaces all of it while `down`.
 - Open render (left): `job-controls` ("This render", Pause / Resume / Cancel as `job-<action>`, `artist-remaining`, `new-render`; a recording: `replay-again`, `replay-speed-<n>`, Back to testnet). Centre: `JobTitle` (`job-status`, `job-verified`, price, spent, lost, timing), CbBanner, Timeline, JobOutput. Right: tabs `tab-inspector` / `tab-log` / `tab-workers` (Inspector with `Checks` / `Payment` folds; Log: Time / Event; Workers: `worker-<id>` `data-state` works / idle / cut, Live Chaos test `rogue-panel`: `rogue-<mode>` radios + `rogue-inject`); a frame click returns to Inspector. States by `pageState`: `queue-info`, `session-error`, `job-reset`, `stand-offline`.
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Attempt } from '../state/job.ts';
 import type { PaymentRow } from '../verify/logic.ts';
+import { formatCkb } from '../format.ts';
 import { logLine } from './payment-log.ts';
 
 const hash = `0x${'a'.repeat(64)}` as const;
@@ -9,8 +10,8 @@ const frames: Record<number, Attempt[]> = { 0: [{ worker: 'w1', assigned_ts: 500
 
 describe('logLine', () => {
   it('время — от события: PASS по verified_ts, PAID по paid_ts, от t0 = started_ts', () => {
-    expect(logLine(row(), frames, 15_000_000, 5000)).toEqual({ time: '0:16', tag: 'VERIFIED', main: 'F0 · W1 verified', sub: '0.225 CKB · 12 ms · SHA-256 OK · SSIM 0.900 · tile 0.990' });
-    expect(logLine(row({ verdict: undefined, hashOk: null, ssim: undefined, tile: undefined }), frames, null, 5000)).toMatchObject({ time: '0:15', tag: 'PAID', sub: '— CKB · 12 ms' });
+    expect(logLine(row(), frames, 15_000_000, 5000)).toEqual({ time: '0:16', tag: 'VERIFIED', main: 'F0 · W1 verified', sub: `${formatCkb(22_500_000)} CKB · 12 ms` });
+    expect(logLine(row({ verdict: undefined, hashOk: null, ssim: undefined, tile: undefined }), frames, null, 5000)).toMatchObject({ time: '0:15', tag: 'PAID', main: 'F0 · W1 paid', sub: '12 ms' });
   });
   it('без started_ts t0 — первое назначение; события нет — «—»', () => {
     expect(logLine(row(), frames, 1).time).toBe('0:16');
@@ -18,7 +19,7 @@ describe('logLine', () => {
   });
   it('CB — по a.cb (время cb_ts), прочий отказ — FAIL', () => {
     const cbFrames = { 0: [{ ...frames[0]![0]!, cb: { reason: 'SSIM_FAIL' as const, loss: 1 }, cb_ts: 30_000 }] };
-    expect(logLine(row({ verdict: 'SSIM_FAIL' }), cbFrames, 1, 5000)).toMatchObject({ tag: 'CB', time: '0:25', main: 'F0 · W1 SSIM_FAIL' });
-    expect(logLine(row({ verdict: 'HASH_MISMATCH' }), frames, 1, 5000)).toMatchObject({ tag: 'FAIL', time: '0:16' });
+    expect(logLine(row({ verdict: 'SSIM_FAIL' }), cbFrames, 1, 5000)).toMatchObject({ tag: 'CB', time: '0:25', main: 'F0 · W1 cut off: garbage frame' });
+    expect(logLine(row({ verdict: 'HASH_MISMATCH' }), frames, 1, 5000)).toMatchObject({ tag: 'FAIL', time: '0:16', main: 'F0 · W1 failed: key does not match the payment' });
   });
 });

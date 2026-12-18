@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CbReason } from '@framemesh/protocol';
 import { useJobSession } from '../session.tsx';
-import { formatCkb, formatCkbShort, workerLabel } from '../format.ts';
+import { formatCkb, workerLabel } from '../format.ts';
 import { lossParts } from './rogue.ts';
 import { WarningIcon } from './icons.tsx';
 import './cb-banner.css';
@@ -26,7 +26,7 @@ export function CbBanner() {
   if (!cb || view.breakers.length <= dismissed) return null;
   const parts = lossParts(cb.loss, price);
   return (
-    <section className="panel cb-banner" data-testid="cb-banner" data-reason={cb.reason} role="alert">
+    <section className="panel cb-banner" data-testid="cb-banner" data-reason={cb.reason} role="alert" data-surface>
       <div className="cb-text">
         <strong><WarningIcon /> Circuit breaker tripped</strong>
         <p>
@@ -34,7 +34,7 @@ export function CbBanner() {
           {cb.loss > 0 ? (
             <>
               You lost <span className="num" data-testid="cb-loss">{formatCkb(cb.loss)}</span> CKB
-              {parts && <span className="num"> ({formatCkbShort(parts.worker, 4)} to the worker, {formatCkbShort(parts.fee, 4)} Hub fee)</span>}.
+              {parts && <span className="num"> ({formatCkb(parts.worker)} to the worker, {formatCkb(parts.fee)} Hub fee)</span>}.
             </>
           ) : (
             <>Nothing was paid, <span className="num" data-testid="cb-loss">{formatCkb(cb.loss)}</span> CKB lost.</>
@@ -44,7 +44,7 @@ export function CbBanner() {
       </div>
       <span className="cb-actions">
         <button type="button" data-testid="cb-show-frame" onClick={() => showFrame(cb.k, select)}>View evidence</button>
-        <button type="button" data-testid="cb-dismiss" onClick={() => setDismissed(view.breakers.length)}>Dismiss</button>
+        <button type="button" className="quiet" data-testid="cb-dismiss" onClick={() => setDismissed(view.breakers.length)}>Dismiss</button>
       </span>
     </section>
   );

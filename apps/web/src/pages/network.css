@@ -1,3 +1,4 @@
-.page-network .intro { margin: 0 0 16px; }
-.page-network section { margin-top: 24px; }
-.page-network .workers .num { font-size: 12px; }
+.page-network { --page-w: none; }
+.page-network .intro { margin: 0 0 24px; }
+.page-network .workers code { font-size: 12px; }
+.page-network .topology-bar { margin-top: 40px; }

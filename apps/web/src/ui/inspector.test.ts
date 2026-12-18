@@ -61,11 +61,11 @@ describe('frameChecks', () => {
   const states = (v: string | undefined, sha: boolean | null, paid = true) => frameChecks(v, sha, paid).map((c) => `${c.id}:${c.state}`).join(' ');
   it('PASS: четыре проверки пройдены, порядок показа gcm, sha, ssim, tile', () => {
     expect(states('PASS', true)).toBe('gcm:pass sha:pass ssim:pass tile:pass');
-    expect(checksSummary(frameChecks('PASS', true, true))).toBe('4 / 4 passed');
+    expect(checksSummary(frameChecks('PASS', true, true), true)).toEqual({ state: 'pass', text: 'All checks passed' });
   });
   it('провал останавливает цепочку: следующие — Skipped с причиной', () => {
     expect(states('SSIM_FAIL', true)).toBe('gcm:pass sha:pass ssim:fail tile:skip');
-    expect(frameChecks('SSIM_FAIL', true, true)[3]!.note).toBe('Skipped: Whole frame (SSIM) failed');
+    expect(frameChecks('SSIM_FAIL', true, true)[3]!.note).toBe('Skipped: Whole frame, SSIM failed');
     expect(states('TILE_FAIL', true)).toBe('gcm:pass sha:pass ssim:pass tile:fail');
     expect(states('GCM_AUTH_FAIL', true)).toBe('gcm:fail sha:pass ssim:skip tile:skip');
     expect(states('HASH_MISMATCH', false)).toBe('gcm:skip sha:fail ssim:skip tile:skip');
@@ -75,6 +75,12 @@ describe('frameChecks', () => {
     expect(states(undefined, true)).toBe('gcm:skip sha:pass ssim:skip tile:skip');
     expect(frameChecks(undefined, null, false)[0]!.note).toBe('Skipped: frame not paid yet');
     expect(frameChecks(undefined, null, true)[0]!.note).toBe('Skipped: not checked yet');
+  });
+  it('итог одной строкой без терминов, причина отказа словами; без вердикта — ждём оплату или проверку', () => {
+    expect(checksSummary(frameChecks('GCM_AUTH_FAIL', true, true), true)).toEqual({ state: 'fail', text: '1 of 4 passed', reason: 'wrong key' });
+    expect(checksSummary(frameChecks('PASS', false, true), true).reason).toBe('key does not match the payment');
+    expect(checksSummary(frameChecks(undefined, true, true), true)).toEqual({ state: 'skip', text: 'Checking…' });
+    expect(checksSummary(frameChecks(undefined, null, false), false).text).toBe('Not paid yet');
   });
 });
 

@@ -90,7 +90,7 @@ export async function fakeCoordinator(page: Page, opts: FakeOptions = {}): Promi
 
 /** Ждёт конца джоба (job_state done) и того, что все кадры проверены. */
 export async function waitJobDone(page: Page, timeout = 90_000) {
-  await expect(page.getByTestId('job-status')).toHaveText('done', { timeout });
+  await expect(page.getByTestId('job-status')).toHaveText('complete', { timeout });
   const progress = page.getByTestId('job-progress');
   await expect(progress).toHaveAttribute('data-done', (await progress.getAttribute('data-total'))!, { timeout: 30_000 });
 }

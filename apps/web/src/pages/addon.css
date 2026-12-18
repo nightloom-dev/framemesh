@@ -1,1 +1,7 @@
-.page-addon .intro { margin: 0 0 24px; }
+.page-addon { --page-w: none; }
+/* шаги слева, превью панели справа */
+.addon-cols { display: grid; gap: 48px; align-items: start; }
+.addon-cols .panel-preview { margin: 0; }
+@media (min-width: 900px) { .addon-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.page-addon h1 { margin: 0 0 8px; }
+.page-addon .intro { margin: 0 0 32px; }

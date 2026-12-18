@@ -1,7 +1,7 @@
 import type { Hex, Verdict } from '@framemesh/protocol';
 import { describe, expect, it } from 'vitest';
 import type { Attempt } from '../state/job.ts';
-import { applyFilter, groupCounts, latestK, plate, slots } from './frames.ts';
+import { applyFilter, groupCounts, latestK, slots } from './frames.ts';
 
 const h = (n: number) => `0x${String(n).repeat(64)}` as Hex;
 const at = (worker: 'w1' | 'w2', ts: number, extra: Partial<Attempt> = {}): Attempt => ({ worker, assigned_ts: ts, ...extra });
@@ -33,12 +33,5 @@ describe('frames', () => {
     expect(latestK(all)).toBe(1); // пришедшие (с шифротекстом): 0 и 1; 1 позже. Назначенный 3 не в счёт
     expect(latestK(slots({ 0: [at('w1', 1)], 1: [at('w2', 2)] }, 2, check))).toBe(1); // пришедших нет — последний назначенный
     expect(latestK(slots({}, 2, check))).toBeNull();
-  });
-
-  it('плашка провала — слова, без кодов', () => {
-    const failed = slots({ 0: [at('w2', 1, { verdict: 'TILE_FAIL', preimage: h(2), payment_hash: h(5) })] }, 1, check)[0]!;
-    expect(plate(failed)).toMatchObject({ chip: 'Failed', title: 'Upscaled frame' });
-    expect(plate(all[1]!)).toMatchObject({ chip: 'Paying', title: 'Paying W2' });
-    expect(plate(all[5]!).chip).toBe('Queued');
   });
 });

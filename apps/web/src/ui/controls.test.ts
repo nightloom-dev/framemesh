@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobStatus } from '@framemesh/protocol';
-import { availableActions, isFinished, jobMoney, jobSummary, jobTiming, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
+import { availableActions, isFinished, jobMoney, jobTiming, jobTitle, pageState, paymentsFold, postJobAction } from './controls.ts';
 
 describe('availableActions', () => {
   const cases: [JobStatus | null, string[]][] = [
@@ -30,11 +30,11 @@ describe('postJobAction', () => {
 });
 
 describe('jobTitle', () => {
-  it('names the render or the recording', () => {
-    expect(jobTitle('live', 'abcdefgh-1234-5678', null)).toBe('Render abcdefgh…5678');
-    expect(jobTitle('live', 'j1', null)).toBe('Render j1');
-    expect(jobTitle('replay', null, 'run-1')).toBe('Recorded run run-1');
-    expect(jobTitle('replay', null, null)).toBe('Recorded run');
+  it('читаемое имя: сцена из истории, загрузка, без записи; запись', () => {
+    expect(jobTitle('live', 'neon-fiber-crystal')).toBe('Neon Fiber Crystal');
+    expect(jobTitle('live', 'upload')).toBe('Custom .blend');
+    expect(jobTitle('live', null)).toBe('Render');
+    expect(jobTitle('replay', null)).toBe('Recording');
   });
 });
 
@@ -58,27 +58,6 @@ describe('pageState', () => {
 
 it('isFinished: только done, cancelled, failed', () => {
   expect((['queued', 'running', 'paused', 'done', 'cancelled', 'failed', null] as const).map(isFinished)).toEqual([false, false, false, true, true, true, false]);
-});
-
-describe('jobSummary', () => {
-  const paid = (worker: string, fee?: number) => ({ worker, payment_hash: '0xaa', preimage: '0xbb', fee }) as never;
-  const assigned = (worker: string) => ({ worker }) as never;
-
-  it('кадры из джоба, воркеры без повторов, оплачено = цена × оплаты + комиссии', () => {
-    const frames = { 0: [paid('w1', 750_000)], 1: [assigned('w2'), paid('w3', 750_000)], 2: [assigned('w1')] };
-    expect(jobSummary(frames, 30, 15_000_000)).toEqual(['30 frames', '3 workers', '0.315 CKB paid']);
-  });
-
-  it('нет размера джоба — по наибольшему k; единственное число', () => {
-    expect(jobSummary({ 0: [assigned('w1')] }, null, 15_000_000)).toEqual(['1 frame', '1 worker']);
-    expect(jobSummary({ 4: [assigned('w1')] }, null, null)).toEqual(['5 frames', '1 worker']);
-  });
-
-  it('нет оплат или цены — суммы нет; пустой джоб — пусто', () => {
-    expect(jobSummary({ 0: [paid('w1')] }, 2, null)).toEqual(['2 frames', '1 worker']);
-    expect(jobSummary({}, null, null)).toEqual([]);
-    expect(jobSummary({}, 24, 15_000_000)).toEqual(['24 frames']);
-  });
 });
 
 describe('jobMoney', () => {
@@ -110,16 +89,18 @@ describe('paymentsFold', () => {
 
 describe('jobTiming', () => {
   const started = Date.UTC(2026, 11, 15, 5, 24, 2);
+  const now = started + 4 * 60_000;
+  const at = { label: 'Started', value: '4 min ago', title: '2026-12-15 05:24Z' };
 
-  it('завершённый джоб: когда запущен и сколько шёл', () => {
-    expect(jobTiming({ status: 'done', started_ts: started, status_ts: started + 172_536 })).toEqual(['started 2026-12-15 05:24Z', 'took 2 min 53 s']);
-    expect(jobTiming({ status: 'cancelled', started_ts: started, status_ts: started + 40_000 })).toEqual(['started 2026-12-15 05:24Z', 'took 40 s']);
+  it('завершённый джоб: когда запущен (относительно, точное — в title) и сколько шёл', () => {
+    expect(jobTiming({ status: 'done', started_ts: started, status_ts: started + 172_536 }, now)).toEqual([at, { label: 'Took', value: '2 min 53 s' }]);
+    expect(jobTiming({ status: 'cancelled', started_ts: started, status_ts: started + 40_000 }, now)).toEqual([at, { label: 'Took', value: '40 s' }]);
   });
 
   it('джоб идёт или на паузе — длительности нет; запуска в событиях нет — пусто', () => {
-    expect(jobTiming({ status: 'running', started_ts: started, status_ts: started })).toEqual(['started 2026-12-15 05:24Z']);
-    expect(jobTiming({ status: 'paused', started_ts: started, status_ts: started + 5000 })).toEqual(['started 2026-12-15 05:24Z']);
-    expect(jobTiming({ status: 'queued', started_ts: null, status_ts: started })).toEqual([]);
-    expect(jobTiming({ status: 'done', started_ts: null, status_ts: started })).toEqual([]);
+    expect(jobTiming({ status: 'running', started_ts: started, status_ts: started }, now)).toEqual([at]);
+    expect(jobTiming({ status: 'paused', started_ts: started, status_ts: started + 5000 }, now)).toEqual([at]);
+    expect(jobTiming({ status: 'queued', started_ts: null, status_ts: started }, now)).toEqual([]);
+    expect(jobTiming({ status: 'done', started_ts: null, status_ts: started }, now)).toEqual([]);
   });
 });
