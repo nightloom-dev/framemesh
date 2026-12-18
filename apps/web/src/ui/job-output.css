@@ -1,15 +1,11 @@
-/* Output: стили области; общие переменные темы — в ../styles.css */
-.job-output video { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-.job-output .output-meta { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
-.job-output .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
-.job-output .links:empty { display: none; }
-/* Anchor — свой блок с подзаголовком: что делает кнопка, затем кнопка и её состояние в одну строку */
-.job-output .anchor { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
-.job-output .anchor h3 { margin: 0 0 4px; }
-.job-output .anchor > p.hint { margin: 0 0 12px; max-width: 640px; }
-.job-output .anchor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+/* Полоса результата под сеткой кадров; общие переменные темы — в ../styles.css */
+.job-output video { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.job-output .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.job-output .strip svg { margin: 0 4px -3px 0; }
 .job-output .anchor-tx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .job-output .anchor-tx a svg { margin: 0 0 -3px 4px; color: var(--muted); }
+.job-output .output-meta { margin: 8px 0 0; font-size: 13px; }
+.job-output .receipt { margin: 12px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
 .job-output .hint { color: var(--muted); }
 .job-output p.hint { margin: 0 0 12px; }
 .job-output .error { margin: 12px 0 0; color: var(--danger); }
