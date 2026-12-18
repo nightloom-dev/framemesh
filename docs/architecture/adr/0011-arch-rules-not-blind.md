@@ -1,35 +1,35 @@
-# ADR-0011: Проверка границ не слепнет вне корня и видит каталоги `test/`
+# ADR-0011: The boundary check does not go blind outside the root and sees `test/` directories
 
-- Статус: accepted
-- Дата: 2026-12-14
-- Машина/автор: naezo (корень монорепо)
-- Задачи: framemesh-920.63 (арх-аудит M1)
+- Status: accepted
+- Date: 2026-12-14
+- Machine/author: naezo (monorepo root)
+- Tasks: framemesh-920.63 (M1 arch audit)
 
-## Контекст
+## Context
 
-Арх-аудит M1 проверил правила dependency-cruiser запрещёнными импортами в копии репо. Нашлось два пробела:
+The M1 arch audit tested the dependency-cruiser rules with forbidden imports in a copy of the repo. It found two gaps:
 
-1. В worktree без своего `node_modules` пакеты `@framemesh/*` разрешаются в соседний checkout, путь ребра
-   начинается с `../`, и правила с путями `^(apps|packages)/` на нём молчат: из восьми запрещённых импортов
-   красными были три. CI не задет (`npm ci` в корне), но локальный `npm run arch` зелёный зря.
-2. INV-9 не считал тестовым кодом каталоги `<workspace>/test/`: импорт `apps/coordinator/test/stand-in.ts`
-   из `src/` проходил.
+1. In a worktree without its own `node_modules`, `@framemesh/*` packages resolve to the neighbouring checkout, the edge path
+   starts with `../`, and rules with `^(apps|packages)/` paths stay silent on it: only three of eight forbidden imports
+   went red. CI is unaffected (`npm ci` at the root), but a local `npm run arch` is falsely green.
+2. INV-9 did not count `<workspace>/test/` directories as test code: importing `apps/coordinator/test/stand-in.ts`
+   from `src/` passed.
 
-## Решение
+## Decision
 
-1. Новое правило `not-outside-repo` (INV-12): ни одно ребро графа не ведёт за пределы каталога, из которого
-   запущена проверка (`^\.\./`, кроме `node_modules`). Слепая раскладка становится красной, а не зелёной.
-2. INV-9 (`no-test-imports-in-src`) дополнен путём `^(apps|packages)/<workspace>/test/`.
+1. New rule `not-outside-repo` (INV-12): no graph edge leads outside the directory the check was
+   run from (`^\.\./`, except `node_modules`). A blind layout turns red instead of green.
+2. INV-9 (`no-test-imports-in-src`) extended with the path `^(apps|packages)/<workspace>/test/`.
 
-## Отклонено
+## Rejected
 
-- Чинить разрешение путей (tsconfig `paths`, алиасы) — второй способ резолва рядом с `exports` пакетов
-  (ADR-0003); расхождение двух способов и есть источник таких пробелов.
-- Тест-инвариант «исходящие сообщения coordinator проходят guard контракта» (предложение аудита) — не здесь:
-  модуль соседа, новый экспорт protocol; решается отдельно, если расхождения с контрактом повторятся.
+- Fixing path resolution (tsconfig `paths`, aliases): a second resolution mechanism next to package `exports`
+  (ADR-0003); divergence between the two is exactly the source of such gaps.
+- A test invariant "outgoing coordinator messages pass the contract guard" (an audit proposal) is out of scope here:
+  it is the neighbour machine's module and a new protocol export; decided separately if contract mismatches recur.
 
-## Последствия
+## Consequences
 
-Worktree, в которой гоняют `npm run arch` или `scripts/verify`, ставит свои зависимости (`npm ci`); симлинк на
-`node_modules` основного checkout теперь даёт красный `arch`. Проверено в копии: на main оба правила зелёные,
-импорт `src → test/` и разрешение `@framemesh/protocol` наружу — красные.
+A worktree that runs `npm run arch` or `scripts/verify` installs its own dependencies (`npm ci`); a symlink to
+the main checkout's `node_modules` now makes `arch` red. Verified in a copy: on main both rules are green;
+the `src → test/` import and resolving `@framemesh/protocol` outward are red.

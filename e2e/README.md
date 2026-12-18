@@ -1,6 +1,6 @@
 # e2e
 
-Один файл на сценарий из `docs/spec/ACCEPTANCE.md`: `ac-<n>.spec.*`. Воркерам только на чтение:
-сценарии пишет лид при планировании вехи, воркер делает так, чтобы они позеленели.
-Сверх сценариев приёмки: `probe-m0` (пробы платформы браузера) и `job-link` (ссылка `/app/renders/<id>` на
-неизвестный джоб и негодный id — поведение в DOM, юнит-тестами не держится, ADR-0007).
+One file per scenario from `docs/spec/ACCEPTANCE.md`: `ac-<n>.spec.*`. Read-only for workers:
+the lead writes the scenarios when planning a milestone; the worker makes them pass.
+Beyond the acceptance scenarios: `probe-m0` (browser platform probes) and `job-link` (link `/app/renders/<id>` to
+an unknown job and an invalid id — DOM behaviour that unit tests cannot cover, ADR-0007).

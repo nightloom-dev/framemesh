@@ -1,21 +1,21 @@
-# Инварианты
+# Invariants
 
-Правило без машинной проверки сюда не попадает. Формат строки:
-`- **INV-N** <правило>. check: <проверка>`, где проверка —
-`verify:<имя>` (встроена в scripts/verify), `depcruise:<правило>` (имя правила в .dependency-cruiser.cjs),
-`test:<путь>` (файл арх-теста), `deny:<файл>` (cargo-deny). `verify` краснеет на правиле без проверки.
+A rule without a machine check does not go here. Line format:
+`- **INV-N** <rule>. check: <check>`, where the check is
+`verify:<name>` (built into scripts/verify), `depcruise:<rule>` (rule name in .dependency-cruiser.cjs),
+`test:<path>` (architecture test file), `deny:<file>` (cargo-deny). `verify` turns red on a rule without a check.
 
-- **INV-1** Ветка воркера не меняет пути модулей чужой машины (OWNERS). check: verify:owners
-- **INV-2** Ветка воркера не меняет SPEC, ACCEPTANCE, e2e, verify, ADR, deps.allow, контракты, CI. check: verify:protected-paths
-- **INV-3** Каждая зависимость в манифестах есть в deps.allow со ссылкой на существующий ADR. check: verify:deps-allowlist
-- **INV-4** AGENTS.md ≤150 строк, доки в лимитах символов `[limits]`. check: verify:size-limits
-- **INV-5** Число тестов не падает относительно main. check: verify:test-count
-- **INV-6** Workspace импортирует другой только через `@framemesh/<пакет>`, apps друг друга не импортируют (ADR-0003). check: depcruise:no-cross-module
-- **INV-7** Контракт `packages/protocol` не зависит от других workspace. check: depcruise:contracts-are-leaves
-- **INV-8** Нет циклических зависимостей. check: depcruise:no-circular
-- **INV-9** Прод-код не импортирует тесты, каталоги `<workspace>/test/` и тестовые двойники (`fixtures.ts`, `fake*.ts` на любой глубине `src/` любого workspace; ADR-0009, ADR-0011, ADR-0013). check: depcruise:no-test-imports-in-src
-- **INV-10** Прод-код protocol без встроенных модулей Node: один код в браузере и Node (ADR-0005). check: depcruise:protocol-isomorphic
-- **INV-11** Web не импортирует клиент fnn: RPC нод браузеру недоступен (SPEC §3.3). check: depcruise:web-no-fnn
-- **INV-12** Ни один импорт не разрешается за пределы каталога проверки: иначе INV-6…INV-11 слепы (ADR-0011). check: depcruise:not-outside-repo
-- **INV-13** Прод-код workspace импортирует внешний пакет только из своего `package.json` (ADR-0004, ADR-0013). check: depcruise:deps-in-own-manifest
-- **INV-14** В web `fetch` вызывается только в `api.ts`, `session.tsx`, `source/*.ts` и `guide/guide.ts`, и каждый вызов получает `signal` срока от `withTimeout` (ADR-0019). check: test:apps/web/src/requests.arch.test.ts
+- **INV-1** A worker branch does not change module paths of another machine (OWNERS). check: verify:owners
+- **INV-2** A worker branch does not change SPEC, ACCEPTANCE, e2e, verify, ADR, deps.allow, contracts, CI. check: verify:protected-paths
+- **INV-3** Every dependency in the manifests is in deps.allow with a link to an existing ADR. check: verify:deps-allowlist
+- **INV-4** AGENTS.md ≤150 lines, docs within the `[limits]` character limits. check: verify:size-limits
+- **INV-5** The test count does not drop relative to main. check: verify:test-count
+- **INV-6** A workspace imports another only via `@framemesh/<package>`; apps do not import each other (ADR-0003). check: depcruise:no-cross-module
+- **INV-7** The `packages/protocol` contract does not depend on other workspaces. check: depcruise:contracts-are-leaves
+- **INV-8** No circular dependencies. check: depcruise:no-circular
+- **INV-9** Production code does not import tests, `<workspace>/test/` directories or test doubles (`fixtures.ts`, `fake*.ts` at any depth of `src/` in any workspace; ADR-0009, ADR-0011, ADR-0013). check: depcruise:no-test-imports-in-src
+- **INV-10** protocol production code uses no Node built-in modules: the same code runs in the browser and in Node (ADR-0005). check: depcruise:protocol-isomorphic
+- **INV-11** Web does not import the fnn client: node RPC is not reachable from the browser (SPEC §3.3). check: depcruise:web-no-fnn
+- **INV-12** No import resolves outside the checked directory; otherwise INV-6…INV-11 are blind (ADR-0011). check: depcruise:not-outside-repo
+- **INV-13** Workspace production code imports an external package only from its own `package.json` (ADR-0004, ADR-0013). check: depcruise:deps-in-own-manifest
+- **INV-14** In web, `fetch` is called only in `api.ts`, `session.tsx`, `source/*.ts` and `guide/guide.ts`, and every call gets a deadline `signal` from `withTimeout` (ADR-0019). check: test:apps/web/src/requests.arch.test.ts

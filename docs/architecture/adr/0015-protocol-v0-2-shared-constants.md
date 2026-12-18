@@ -1,43 +1,43 @@
-# ADR-0015: Контракт protocol v0.2 — общие константы вместо копий в модулях
+# ADR-0015: protocol v0.2 contract — shared constants instead of copies in modules
 
-- Статус: accepted (approve unwinned 2026-12-14 17:53Z, тред framemesh-wisp-3l7)
-- Дата: 2026-12-14
-- Машина/автор: naezo (владелец `packages/protocol`)
-- Задачи: framemesh-ykp.17 (арх-аудит M2/M3)
+- Status: accepted (approve unwinned 2026-12-14 17:53Z, thread framemesh-wisp-3l7)
+- Date: 2026-12-14
+- Machine/author: naezo (owner of `packages/protocol`)
+- Tasks: framemesh-ykp.17 (M2/M3 architecture audit)
 
-## Контекст
+## Context
 
-Арх-аудит M2/M3 нашёл литералы контракта, продублированные в модулях (AGENTS.md, правило 8): список
-воркеров `['w1','w2','w3']` (coordinator — пять файлов, worker, fnn, web, scripts), шаблон `job_id`
-(coordinator, worker — два файла, `scripts/export-replay.ts`), предел размера `.blend` (web и coordinator),
-предел стороны кадра 8192 (закрытый `MAX_SIDE` в `png.ts` и две копии в coordinator), режимы rogue
-(coordinator и worker). Тип файла `/replay/index.json` (ADR-0009 п. 7) описан только в web, а пишет файл
-`scripts/export-replay.ts` без типа. Значения сейчас совпадают (сверено аудитом), но расхождение одной
-копии ломает согласие сторон молча: например, web пропустит файл, который coordinator отклонит.
+The M2/M3 architecture audit found contract literals duplicated across modules (AGENTS.md, rule 8): the worker
+list `['w1','w2','w3']` (coordinator in five files, worker, fnn, web, scripts), the `job_id` pattern
+(coordinator, worker in two files, `scripts/export-replay.ts`), the `.blend` size limit (web and coordinator),
+the frame side limit 8192 (private `MAX_SIDE` in `png.ts` and two copies in coordinator), and the rogue modes
+(coordinator and worker). The type of `/replay/index.json` (ADR-0009 item 7) is defined only in web, while
+`scripts/export-replay.ts` writes the file untyped. The values currently match (checked by the audit), but if one
+copy diverges the two sides silently disagree: e.g. web accepts a file that coordinator rejects.
 
-## Решение
+## Decision
 
-Добавить в `@framemesh/protocol` (только добавления; формат на проводе и существующие экспорты не меняются):
+Add to `@framemesh/protocol` (additions only; the wire format and existing exports do not change):
 
-| Экспорт | Значение |
+| Export | Value |
 | --- | --- |
 | `WORKER_IDS: readonly WorkerId[]` | `['w1', 'w2', 'w3']` |
 | `ROGUE_MODES: readonly RogueMode[]` | `['wrong_key', 'garbage', 'upscale']` |
-| `JOB_ID_RE: RegExp` | `/^[A-Za-z0-9_-]{1,64}$/` — id джоба и имя записи Replay |
+| `JOB_ID_RE: RegExp` | `/^[A-Za-z0-9_-]{1,64}$/` — job id and Replay recording name |
 | `MAX_BLEND_BYTES` | `25 * 1024 * 1024` |
-| `MAX_FRAME_SIDE` | `8192` — предел стороны кадра в `decodePng` |
+| `MAX_FRAME_SIDE` | `8192` — frame side limit in `decodePng` |
 | `type ReplayIndex` | `{ default: string; outputs?: Record<string, ('mp4' \| 'zip')[]> }` |
 
-Копии в модулях заменяются импортом: web и `scripts/` — сразу (naezo), coordinator, worker и fnn — задачей
-владельцу (не блокирует: значения совпадают).
+Module copies are replaced by imports: web and `scripts/` right away (naezo); coordinator, worker and fnn via a
+task for their owner (non-blocking: the values match).
 
-## Отклонено
+## Rejected
 
-- `isCoordinatorMessage` (предложение аудита) — потребителя нет.
-- Проверка «литерал контракта не повторяется» машинным правилом — регулярка по строкам кода даёт ложные
-  срабатывания в тестах и фикстурах; хватит общего источника.
+- `isCoordinatorMessage` (suggested by the audit): no consumer.
+- A machine rule "a contract literal is not repeated": a regex over code lines gives false positives in tests and
+  fixtures; a single shared source is enough.
 
-## Последствия
+## Consequences
 
-Новая константа контракта заводится в `packages/protocol/src/constants.ts`, а не рядом с первым
-потребителем. Сводка в `contracts/protocol.md` дополнена разделом «Константы».
+A new contract constant goes into `packages/protocol/src/constants.ts`, not next to its first consumer. The
+summary in `contracts/protocol.md` gained a "Constants" section.

@@ -1,25 +1,25 @@
-# ADR-0002: Базовый тулчейн профиля TS
+# ADR-0002: Base toolchain of the TS profile
 
-- Статус: accepted
-- Дата: 2026-12-13
-- Машина/автор: шаблон Longhaul (профиль ts)
+- Status: accepted
+- Date: 2026-12-13
+- Machine/author: Longhaul template (ts profile)
 
-## Контекст
+## Context
 
-`scripts/verify` — единственный гейт Done: билд, линт, тесты, e2e и архитектура должны проверяться
-машиной одинаково локально и в CI.
+`scripts/verify` is the only Done gate: build, lint, tests, e2e and architecture must be checked
+by machine, the same way locally and in CI.
 
-## Решение
+## Decision
 
-- `typescript` (`tsc --noEmit`, strict) — билд; `eslint` + `@eslint/js` + `typescript-eslint` — линт.
-- `dependency-cruiser` — границы модулей: `src/modules/<m>/` импортирует другие модули только через
-  `src/contracts/`; без циклов; прод-код не импортирует тесты.
-- `vitest` — unit/integration, `vitest list` даёт счётчик тестов для `verify:test-count`.
-- `@playwright/test` — e2e по сценариям `ACCEPTANCE.md`, файлы `e2e/ac-<n>.spec.ts`.
-- `@types/node` — типы рантайма.
+- `typescript` (`tsc --noEmit`, strict) for the build; `eslint` + `@eslint/js` + `typescript-eslint` for lint.
+- `dependency-cruiser` for module boundaries: `src/modules/<m>/` imports other modules only through
+  `src/contracts/`; no cycles; production code does not import tests.
+- `vitest` for unit/integration; `vitest list` gives the test count for `verify:test-count`.
+- `@playwright/test` for e2e from the `ACCEPTANCE.md` scenarios, files `e2e/ac-<n>.spec.ts`.
+- `@types/node` for runtime types.
 
-## Последствия
+## Consequences
 
-- Все перечисленные пакеты — в `deps.allow` со ссылкой на этот ADR; любая новая зависимость — новый ADR.
-- Структура кода: `src/contracts/`, `src/modules/<модуль>/`, `tests/`, `e2e/`.
-- Структура кода заменена ADR-0003 (npm workspaces `apps/*`, `packages/*`); пакеты тулчейна — эти же.
+- All listed packages are in `deps.allow` with a link to this ADR; any new dependency needs a new ADR.
+- Code layout: `src/contracts/`, `src/modules/<module>/`, `tests/`, `e2e/`.
+- The code layout is superseded by ADR-0003 (npm workspaces `apps/*`, `packages/*`); the toolchain packages stay the same.

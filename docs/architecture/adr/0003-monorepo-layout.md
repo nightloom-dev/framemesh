@@ -1,46 +1,46 @@
-# ADR-0003: Монорепо на npm workspaces, пакеты — TS-исходники
+# ADR-0003: Monorepo on npm workspaces, packages are TS sources
 
-- Статус: accepted
-- Дата: 2026-12-13
-- Машина/автор: naezo (модуль root)
-- Задача: M0, PHASE0 N1
+- Status: accepted
+- Date: 2026-12-13
+- Machine/author: naezo (root module)
+- Task: M0, PHASE0 N1
 
-## Контекст
+## Context
 
 SPEC §3.1–3.2: npm workspaces, `apps/{web,coordinator,worker}`, `packages/{protocol,fnn}`, Node 22 + TS,
-один код `protocol` в браузере и Node. Шаблон ADR-0002 предполагал `src/contracts/` и `src/modules/` —
-в монорепо их нет. Нужны: сборка без лишних шагов, одинаковый запуск скриптов, машинные границы модулей.
+the same `protocol` code in the browser and Node. Template ADR-0002 assumed `src/contracts/` and `src/modules/`;
+a monorepo has neither. Needed: a build without extra steps, uniform script launching, machine-checked module boundaries.
 
-## Варианты
+## Options
 
-1. Пакеты собираются в `dist/` (tsc/tsup), потребители берут JS. Лишний шаг сборки и watch в dev.
-2. Пакеты экспортируют `.ts`-исходники через `exports`; Node 22.18+ снимает типы сам, Vite и vitest — тоже.
-3. Project references (`tsc -b`). Требуют `composite` и эмита деклараций.
+1. Packages build to `dist/` (tsc/tsup), consumers take JS. An extra build step and watch in dev.
+2. Packages export `.ts` sources via `exports`; Node 22.18+ strips types itself, as do Vite and vitest.
+3. Project references (`tsc -b`). Require `composite` and declaration emit.
 
-## Решение
+## Decision
 
-Вариант 2.
-- Корень: `workspaces: ["packages/*", "apps/*"]`, `engines.node >= 22.18`, CI на Node 22.
-- Пакет: `package.json` с `"type": "module"`, `"exports": {".": "./src/index.ts"}`; имя `@framemesh/<пакет>`.
-  Свой `tsconfig.json` с `extends: "../../tsconfig.base.json"` и скрипт `build` (минимум `tsc --noEmit`;
-  web — ещё `vite build`). Корневой `npm run build` гоняет `build` всех workspace, затем `tsc` корня
-  (`e2e/`, `scripts/`, конфиги).
+Option 2.
+- Root: `workspaces: ["packages/*", "apps/*"]`, `engines.node >= 22.18`, CI on Node 22.
+- Package: `package.json` with `"type": "module"`, `"exports": {".": "./src/index.ts"}`; name `@framemesh/<package>`.
+  Own `tsconfig.json` with `extends: "../../tsconfig.base.json"` and a `build` script (at least `tsc --noEmit`;
+  web also `vite build`). The root `npm run build` runs `build` in every workspace, then the root `tsc`
+  (`e2e/`, `scripts/`, configs).
 - `tsconfig.base.json`: NodeNext, strict, `erasableSyntaxOnly`, `verbatimModuleSyntax`,
-  `allowImportingTsExtensions`. Относительные импорты — с расширением `.ts`; без enum/namespace/parameter
-  properties: код запускается `node file.ts` без транспиляции. Web может переопределить на `Bundler`.
-- Скрипты `scripts/*.ts` запускаются `node scripts/<x>.ts`; `npm run` на каждый скрипт SPEC §3.2 — в корне.
-- Тесты: vitest из корня, `{packages,apps}/*/{src,test}/**/*.test.{ts,tsx}` и `scripts/**/*.test.ts`.
-- Границы — dependency-cruiser (`npm run arch`):
-  `no-cross-module` — workspace импортирует другой только через `@framemesh/<пакет>` (точка входа или
-  `fixtures`), apps друг друга не импортируют; `contracts-are-leaves` — protocol не зависит от других
-  workspace; `protocol-isomorphic` — прод-код protocol без встроенных модулей Node; `web-no-fnn` —
-  браузер не импортирует клиент fnn (SPEC §3.3); плюс `no-circular`, `no-test-imports-in-src`.
+  `allowImportingTsExtensions`. Relative imports carry the `.ts` extension; no enum/namespace/parameter
+  properties: code runs as `node file.ts` without transpilation. Web may override to `Bundler`.
+- Scripts `scripts/*.ts` run as `node scripts/<x>.ts`; an `npm run` entry for each SPEC §3.2 script lives in the root.
+- Tests: vitest from the root, `{packages,apps}/*/{src,test}/**/*.test.{ts,tsx}` and `scripts/**/*.test.ts`.
+- Boundaries via dependency-cruiser (`npm run arch`):
+  `no-cross-module`: a workspace imports another only through `@framemesh/<package>` (entry point or
+  `fixtures`), apps do not import each other; `contracts-are-leaves`: protocol depends on no other
+  workspace; `protocol-isomorphic`: protocol production code uses no Node built-in modules; `web-no-fnn`:
+  the browser does not import the fnn client (SPEC §3.3); plus `no-circular`, `no-test-imports-in-src`.
 
-## Последствия
+## Consequences
 
-- ADR-0002: пакеты тулчейна те же, структура `src/contracts`/`src/modules` заменена этой.
-- Инварианты: INV-6…INV-9 переписаны на правила выше, добавлены INV-10 (`protocol-isomorphic`) и
-  INV-11 (`web-no-fnn`).
-- Зависимости: `@framemesh/protocol`, `@framemesh/fnn` (workspace) — в `deps.allow`. Раннеры TS (`tsx`,
-  `ts-node`) не нужны.
-- Затронуты все модули: unwinned заводит `packages/fnn`, `apps/coordinator`, `apps/worker` по этому образцу.
+- ADR-0002: toolchain packages unchanged; the `src/contracts`/`src/modules` layout is replaced by this one.
+- Invariants: INV-6…INV-9 rewritten to the rules above; INV-10 (`protocol-isomorphic`) and
+  INV-11 (`web-no-fnn`) added.
+- Dependencies: `@framemesh/protocol`, `@framemesh/fnn` (workspace) in `deps.allow`. TS runners (`tsx`,
+  `ts-node`) are not needed.
+- All modules affected: unwinned creates `packages/fnn`, `apps/coordinator`, `apps/worker` on this pattern.

@@ -1,19 +1,19 @@
 # STATE naezo
 
-> Перезаписывается лидом после каждой принятой задачи. ≤60 строк. Это «где мы сейчас», не история.
+> Rewritten by the lead after every accepted task. ≤60 lines. This is "where we are now", not history.
 
-- Обновлено: 2026-12-13
-- Веха: M0 — архитектура и скелет
-- Последняя принятая задача: —
+- Updated: 2026-12-13
+- Milestone: M0 — architecture and skeleton
+- Last accepted task: —
 
-## Следующий шаг
+## Next step
 
-Фаза 0: SPEC.md → BRIEF.md, INDEX.md, ASSUMPTIONS.md, ACCEPTANCE.md; затем скилл `plan-milestone` для M0.
+Phase 0: SPEC.md → BRIEF.md, INDEX.md, ASSUMPTIONS.md, ACCEPTANCE.md; then the `plan-milestone` skill for M0.
 
-## Активные задачи (воркеры)
+## Active tasks (workers)
 
 —
 
-## Блокеры
+## Blockers
 
 —

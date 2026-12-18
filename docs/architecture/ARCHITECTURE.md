@@ -1,96 +1,96 @@
-# Архитектура framemesh
+# framemesh architecture
 
-> Фиксируется в M0, проходит апрув на демо M0. Расхождение с кодом разбирает `arch-auditor`.
+> Fixed in M0, approved at the M0 demo. Discrepancies with the code are resolved by `arch-auditor`.
 
-## Стек
+## Stack
 
-Node 22 + TypeScript (erasable, запуск `node file.ts`), npm workspaces (ADR-0003); `node:http` + `ws`
-(coordinator, ADR-0004; SPEC §3.1 называет Fastify — отход по ADR-0016); React + Vite (web,
-ADR-0007); `fnn v0.10.1` на CKB Pudge, `@ckb-ccc/ccc` (L1, ADR-0004); Blender 4.5 CPU;
-Docker Compose + Caddy на одном VPS; vitest, Playwright, dependency-cruiser (ADR-0002). Детали — SPEC §3.1.
+Node 22 + TypeScript (erasable, run with `node file.ts`), npm workspaces (ADR-0003); `node:http` + `ws`
+(coordinator, ADR-0004; SPEC §3.1 names Fastify — departure per ADR-0016); React + Vite (web,
+ADR-0007); `fnn v0.10.1` on CKB Pudge, `@ckb-ccc/ccc` (L1, ADR-0004); Blender 4.5 CPU;
+Docker Compose + Caddy on a single VPS; vitest, Playwright, dependency-cruiser (ADR-0002). Details: SPEC §3.1.
 
-## Модули
+## Modules
 
-| Модуль | Назначение | Владелец | Док |
+| Module | Purpose | Owner | Doc |
 | --- | --- | --- | --- |
-| root | workspaces, TS, lint, vitest, Playwright, CI, `npm run` скриптов | naezo | ADR-0003 |
-| protocol | контракт: типы, общие константы (ADR-0015), `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, `summarizeMetrics`, фикстуры | naezo | `docs/modules/protocol.md` |
-| web | лендинг `/`, приложение `/app/*` (Overview, New render, Renders, страница джоба, Replay, Network, Add-on — ADR-0021), `/guide`, проверка кадров в браузере; образ `apps/web/Dockerfile` | naezo | `docs/modules/web.md`, `web-site.md` |
-| addon | `framemesh_addon.py` на `urllib` | naezo | `docs/modules/addon.md` |
-| scenes | 3 демо-сцены `.blend` | naezo | `docs/modules/scenes.md` |
-| acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | шапки скриптов, `e2e/README.md` |
-| fnn | тонкий JSON-RPC клиент `fnn`; `setupChannels` для `npm run setup-channels`; `rebalance` (W→Hub→Artist) для `npm run rebalance` и таймера coordinator; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` |
-| coordinator | API/WS, очередь и rate limit, загрузка `.blend`, эталоны, artist-agent, CB, rogue, `output.{zip,mp4}` (ffmpeg), L1 (`src/l1/`: Stake Cells, Reputation Cell, anchor), Replay-запись, метрики, health, таймер ребаланса (`REBALANCE_INTERVAL_MS`, по умолчанию выключен) | unwinned | `docs/modules/coordinator*.md` |
-| worker | рендер Blender (песочница загруженной сцены), шифрование, `new_invoice`, `PUT` blob, атаки, вход `render-cli` | unwinned | `docs/modules/worker*.md` |
-| infra | compose, ноды, каналы, Caddy, входы `npm run register-workers` (Stake Cells) и `npm run rebalance`; стенд к судейству — framemesh-ykp.4 | unwinned | `docs/modules/infra*.md` |
+| root | workspaces, TS, lint, vitest, Playwright, CI, `npm run` scripts | naezo | ADR-0003 |
+| protocol | contract: types, shared constants (ADR-0015), `aad`, AES-GCM, SHA-256, merkle, PNG, SSIM, `verifyFrame`, `summarizeMetrics`, fixtures | naezo | `docs/modules/protocol.md` |
+| web | landing `/`, app `/app/*` (Overview, New render, Renders, job page, Replay, Network, Add-on — ADR-0021), `/guide`, in-browser frame verification; image `apps/web/Dockerfile` | naezo | `docs/modules/web.md`, `web-site.md` |
+| addon | `framemesh_addon.py` on `urllib` | naezo | `docs/modules/addon.md` |
+| scenes | 3 demo scenes `.blend` | naezo | `docs/modules/scenes.md` |
+| acceptance | `verify-e2e.ts`, `metrics.ts`, `export-replay.ts`, `e2e/` | naezo | script headers, `e2e/README.md` |
+| fnn | thin JSON-RPC client for `fnn`; `setupChannels` for `npm run setup-channels`; `rebalance` (W→Hub→Artist) for `npm run rebalance` and the coordinator timer; `FakeFnn` (`/fixtures`) | unwinned | `docs/modules/fnn.md`; `contracts/fnn-rpc.md` |
+| coordinator | API/WS, queue and rate limit, `.blend` upload, reference renders, artist-agent, CB, rogue, `output.{zip,mp4}` (ffmpeg), L1 (`src/l1/`: Stake Cells, Reputation Cell, anchor), Replay recording, metrics, health, rebalance timer (`REBALANCE_INTERVAL_MS`, off by default) | unwinned | `docs/modules/coordinator*.md` |
+| worker | Blender render (sandbox for the uploaded scene), encryption, `new_invoice`, `PUT` blob, attacks, `render-cli` entry point | unwinned | `docs/modules/worker*.md` |
+| infra | compose, nodes, channels, Caddy, entry points `npm run register-workers` (Stake Cells) and `npm run rebalance`; stand for judging: framemesh-ykp.4 | unwinned | `docs/modules/infra*.md` |
 
-## Границы и контракты
+## Boundaries and contracts
 
-- Пакеты общаются только через точки входа `@framemesh/<пакет>`; apps друг друга не импортируют
-  (INV-6…INV-13, dependency-cruiser; проверку гонять в каталоге со своим `npm ci` — ADR-0011).
-- `@framemesh/protocol` — контракт всех сторон (`contracts/protocol.md`, ADR-0005), лист графа, без Node API.
-- `@framemesh/fnn` — только сервер: coordinator, worker, скрипты infra; web его не импортирует.
-- `ws` и `@ckb-ccc/ccc` — только `apps/coordinator` (ADR-0004); `@ckb-ccc/ccc` импортирует один файл `src/l1/ccc-client.ts`.
-- Стыки процессов: HTTP и WS coordinator (SPEC §6), blob `ct‖tag`, `infra/network.json`,
-  `replays/<run>/` — их типы в protocol. Вход `node apps/worker/src/render-cli.ts` (JSON в stdin → PNG в stdout,
-  ADR-0006) — стык coordinator и worker вне protocol, формат — `docs/modules/worker-render-cli.md`.
-- INV-6…INV-11 — про импорты. Тест может читать файл чужого модуля как данные (`node:fs`), это не ребро графа:
-  тесты protocol читают `packages/fnn/fixtures/live/paid-pair.json` (AC-1) и
-  `apps/web/public/replay/synthetic/metrics.jsonl`. Переезд такого файла — сообщение владельцу теста.
-- INV-9 проверяет только `src/` (импорт из `<workspace>/test/` — тоже нарушение, ADR-0011): инструменты разработки вне него берут фикстуры и фейки по делу
+- Packages talk only through the `@framemesh/<package>` entry points; apps do not import each other
+  (INV-6…INV-13, dependency-cruiser; run the check in a directory with its own `npm ci` — ADR-0011).
+- `@framemesh/protocol` is the contract of all sides (`contracts/protocol.md`, ADR-0005), a leaf of the graph, no Node API.
+- `@framemesh/fnn` is server-only: coordinator, worker, infra scripts; web does not import it.
+- `ws` and `@ckb-ccc/ccc` are only in `apps/coordinator` (ADR-0004); `@ckb-ccc/ccc` is imported by a single file, `src/l1/ccc-client.ts`.
+- Process seams: coordinator HTTP and WS (SPEC §6), blob `ct‖tag`, `infra/network.json`,
+  `replays/<run>/` — their types are in protocol. The entry point `node apps/worker/src/render-cli.ts` (JSON on stdin → PNG on stdout,
+  ADR-0006) is a coordinator–worker seam outside protocol; format: `docs/modules/worker-render-cli.md`.
+- INV-6…INV-11 are about imports. A test may read another module's file as data (`node:fs`); that is not a graph edge:
+  protocol tests read `packages/fnn/fixtures/live/paid-pair.json` (AC-1) and
+  `apps/web/public/replay/synthetic/metrics.jsonl`. Moving such a file = a message to the test's owner.
+- INV-9 checks only `src/` (an import from `<workspace>/test/` is also a violation, ADR-0011): dev tools outside it use fixtures and fakes legitimately
   (`apps/coordinator/scripts/dev-stand.ts` — `FakeFnn`, `apps/web/scripts/make-synthetic-replay.ts`).
-- Скрипты `scripts/` и `e2e/` правила INV-6 не проверяют; скрипты naezo берут только `@framemesh/protocol`.
-  Исключения (все у unwinned): `scripts/setup-channels.ts` → `packages/fnn/scripts/setup-channels.ts`,
-  `scripts/register-workers.ts` → `apps/coordinator/scripts/register-workers.ts` (логика — `apps/coordinator/src/l1/`),
-  `scripts/rebalance.ts` → `packages/fnn/scripts/rebalance.ts` (логика — `packages/fnn/src/rebalance.ts`).
+- INV-6 does not check the `scripts/` and `e2e/` scripts; naezo's scripts take only `@framemesh/protocol`.
+  Exceptions (all owned by unwinned): `scripts/setup-channels.ts` → `packages/fnn/scripts/setup-channels.ts`,
+  `scripts/register-workers.ts` → `apps/coordinator/scripts/register-workers.ts` (logic in `apps/coordinator/src/l1/`),
+  `scripts/rebalance.ts` → `packages/fnn/scripts/rebalance.ts` (logic in `packages/fnn/src/rebalance.ts`).
 
-## Потоки данных
+## Data flows
 
 ```
 web ──HTTP/WS──▶ coordinator ──WS /ws/worker──▶ worker ─▶ Blender ─▶ AES-GCM ─▶ fnn Wi new_invoice
                      │  ▲                          └── PUT blob ct‖tag ──▶ coordinator
                      │  └─ artist-agent: parse_invoice → send_payment (Artist→Hub→Wi) → preimage
-                     └─ verifyFrame (protocol) → frame_verified / circuit_breaker → web (повтор проверки)
+                     └─ verifyFrame (protocol) → frame_verified / circuit_breaker → web (re-verification)
 ```
 
-Кадр: `assign` → рендер → шифрование ключом = preimage → инвойс → `frame_ready` → проверки инвойса →
-оплата → preimage → `verifyFrame` → PASS (следующий кадр воркеру) или CB (бан, кадр в очередь с новым
-тайлом). До `frame_paid(k)` наружу идёт только `ct‖tag`.
+Frame: `assign` → render → encryption with key = preimage → invoice → `frame_ready` → invoice checks →
+payment → preimage → `verifyFrame` → PASS (next frame to the worker) or CB (ban, frame back to the queue with a new
+tile). Until `frame_paid(k)` only `ct‖tag` goes out.
 
-Эталон и тайл кадра: coordinator запускает `render-cli` модуля worker дочерним процессом, проверяет PNG
-`decodePng` и отдаёт `FrameRefs` (`GET /api/jobs/:id/refs/:k?h=`) только после `frame_paid`. Браузер:
-`useFrameVerification` (web `src/verify/`) берёт blob и refs через `JobSource` и сам зовёт `verifyFrame`.
+Reference render and frame tile: coordinator runs the worker module's `render-cli` as a child process, checks the PNG with
+`decodePng` and serves `FrameRefs` (`GET /api/jobs/:id/refs/:k?h=`) only after `frame_paid`. Browser:
+`useFrameVerification` (web `src/verify/`) fetches the blob and refs via `JobSource` and calls `verifyFrame` itself.
 
-Своя сцена: Studio или add-on → multipart `POST /api/jobs` (`blend`, `frames`, `price`, `width`, `height`, `spp`;
-ADR-0009) → `assign.scene = 'upload'` → воркер берёт файл `GET /api/jobs/:id/scene` с токеном и рендерит в
-песочнице Blender (`docs/modules/worker-blender.md`); эталоны той же сцены — через `render-cli` (ADR-0006).
+Custom scene: Studio or add-on → multipart `POST /api/jobs` (`blend`, `frames`, `price`, `width`, `height`, `spp`;
+ADR-0009) → `assign.scene = 'upload'` → the worker fetches the file via `GET /api/jobs/:id/scene` with a token and renders it in
+the Blender sandbox (`docs/modules/worker-blender.md`); reference renders of the same scene go through `render-cli` (ADR-0006).
 
-Финал: кадры с PASS → `GET /api/jobs/:id/output.zip` и `output.mp4` (ffmpeg в образе coordinator) — Studio и
-add-on (он опрашивает `GET /api/jobs/:id` до `done`); `POST /api/jobs/:id/anchor` → Reputation Cell через
-`@ckb-ccc/ccc`, статус — `JobInfo.anchor`. Stake Cells воркеров ставит `npm run register-workers`.
+Final output: PASS frames → `GET /api/jobs/:id/output.zip` and `output.mp4` (ffmpeg in the coordinator image) — Studio and
+add-on (it polls `GET /api/jobs/:id` until `done`); `POST /api/jobs/:id/anchor` → Reputation Cell via
+`@ckb-ccc/ccc`, status in `JobInfo.anchor`. Worker Stake Cells are created by `npm run register-workers`.
 
-Replay: coordinator пишет `replays/<run>/` (формат — `contracts/protocol.md`; в конце джоба — и `output.{zip,mp4}`) → `npm run export-replay -- <run>`
-копирует в `apps/web/public/replay/<run>/` и делает записью по умолчанию (`/replay/index.json`: `default`,
-`outputs`) → web на `/app/replay` читает её
-статикой через `createReplaySource` (тот же интерфейс `JobSource`), без backend. `npm run metrics` и `/guide`
-считают сводку `summarizeMetrics`.
+Replay: coordinator writes `replays/<run>/` (format: `contracts/protocol.md`; at the end of a job also `output.{zip,mp4}`) → `npm run export-replay -- <run>`
+copies it to `apps/web/public/replay/<run>/` and makes it the default recording (`/replay/index.json`: `default`,
+`outputs`) → web at `/app/replay` reads it
+as static files via `createReplaySource` (same `JobSource` interface), no backend. `npm run metrics` and `/guide`
+compute the summary with `summarizeMetrics`.
 
-Ребаланс (SPEC §10.2): `npm run rebalance` или таймер coordinator (`REBALANCE_INTERVAL_MS`; проход — только когда нет
-активного джоба) → `rebalance()` из `@framemesh/fnn`: воркеры платят Artist обратно W→Hub→Artist, если его баланс в
-канале к Hub ниже `ARTIST_MIN_BALANCE_SHANNONS`.
+Rebalance (SPEC §10.2): `npm run rebalance` or the coordinator timer (`REBALANCE_INTERVAL_MS`; a pass runs only when there is no
+active job) → `rebalance()` from `@framemesh/fnn`: workers pay Artist back W→Hub→Artist if its balance in
+the channel to Hub is below `ARTIST_MIN_BALANCE_SHANNONS`.
 
-Стенд: Caddy (`infra/Caddyfile`) — `/api/*`, `/ws/jobs/*` → coordinator, остальное → `web:80` (сервис
-`web` из `apps/web/Dockerfile`, раздаёт и `framemesh_addon.py`). `/ws/worker` наружу не идёт.
+Stand: Caddy (`infra/Caddyfile`) — `/api/*`, `/ws/jobs/*` → coordinator, everything else → `web:80` (service
+`web` from `apps/web/Dockerfile`, also serves `framemesh_addon.py`). `/ws/worker` is not exposed.
 
-## Решения
+## Decisions
 
-См. `adr/`: 0002 — тулчейн; 0003 — монорепо и границы; 0004 — `ws` и `@ckb-ccc/ccc` у unwinned; 0005 —
-контракт protocol v0; 0006 — coordinator рендерит эталоны, запуская вход командной строки `apps/worker`
-дочерним процессом (без импорта между apps); 0007 — стек web; 0009 — protocol v0.1 (необязательные поля,
-строгий `decodePng`, INV-9 на фикстуры и фейки); 0011 — проверка границ не слепнет (INV-12, `test/` в INV-9);
-0013 — двойники в `apps/*` под INV-9, внешний пакет только из своего манифеста (INV-13);
-0015 — protocol v0.2: общие константы контракта вместо копий в модулях; 0016 — coordinator на `node:http`
-без Fastify; 0017 — заметки модулей и контракты на английском (их читает судья), процесс — на русском;
-0019 — каждый сетевой запрос web со сроком и отменой, `fetch` только в четырёх местах (INV-14);
-0021 — структура сайта: лендинг, приложение под `/app` из страниц, маршруты своим кодом, без логина.
-Номеров 0008, 0010, 0012, 0014, 0018 и 0020 нет.
+See `adr/`: 0002 — toolchain; 0003 — monorepo and boundaries; 0004 — `ws` and `@ckb-ccc/ccc` owned by unwinned; 0005 —
+protocol contract v0; 0006 — coordinator produces reference renders by running the `apps/worker` command-line entry point
+as a child process (no import between apps); 0007 — web stack; 0009 — protocol v0.1 (optional fields,
+strict `decodePng`, INV-9 on fixtures and fakes); 0011 — the boundary check does not go blind (INV-12, `test/` in INV-9);
+0013 — doubles in `apps/*` under INV-9, an external package only from its own manifest (INV-13);
+0015 — protocol v0.2: shared contract constants instead of copies in modules; 0016 — coordinator on `node:http`
+without Fastify; 0017 — docs in English (the judge reads them), except the human-only spec;
+0019 — every web network request has a deadline and cancellation, `fetch` only in four places (INV-14);
+0021 — site structure: landing, an app under `/app` built from pages, routing in our own code, no login.
+Numbers 0008, 0010, 0012, 0014, 0018 and 0020 do not exist.

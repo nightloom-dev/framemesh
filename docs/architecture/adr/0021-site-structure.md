@@ -1,67 +1,67 @@
-# ADR-0021: Структура сайта — лендинг на `/`, приложение под `/app`
+# ADR-0021: Site structure — landing page at `/`, app under `/app`
 
-- Статус: accepted; маршруты и оболочка заменены ADR-0023
-- Дата: 2026-12-16
-- Машина/автор: naezo (модуль web); решение человека naezo 16.12 15:30Z
-- Задачи: framemesh-ykp (сдача 18.12)
+- Status: accepted; routes and shell replaced by ADR-0023
+- Date: 2026-12-16
+- Machine/author: naezo (web module); human decision by naezo 16.12 15:30Z
+- Tasks: framemesh-ykp (submission 18.12)
 
-## Контекст
+## Context
 
-Studio — одна страница: восемь областей SPEC §9.1 одинаковыми панелями. Нет главного действия, джоб не
-объект со своим адресом, офлайн-стенд рисует восемь выключенных панелей, Live и Replay — пункты меню.
-Человек решил: сайту нужна структура продукта (лендинг и приложение), вход без логина. У backend нет
-пользователей и списка джобов, coordinator до фриза не меняем.
+Studio is one page: the eight areas of SPEC §9.1 as identical panels. No main action, a job is not an
+object with its own URL, the offline stand draws eight disabled panels, Live and Replay are menu items.
+The human decided: the site needs a product structure (landing page and app), entry without login. The backend has no
+users and no job list; coordinator is not changed before the freeze.
 
-## Варианты
+## Options
 
-1. Оставить одну страницу, переставить панели.
-2. Лендинг и приложение из страниц, маршруты своим кодом (ADR-0007: без библиотек).
-3. То же с библиотекой роутера и настоящим входом — новая зависимость и правка чужого модуля.
+1. Keep one page, rearrange the panels.
+2. Landing page and a multi-page app, routing in our own code (ADR-0007: no libraries).
+3. The same with a router library and real login: a new dependency and an edit to the neighbour machine's module.
 
-## Решение
+## Decision
 
-Вариант 2.
+Option 2.
 
-Маршруты (`src/routes.ts`, чистая `matchRoute(pathname)`; неизвестный путь — страница Not found):
+Routes (`src/routes.ts`, pure `matchRoute(pathname)`; an unknown path shows a Not found page):
 
-| Путь | Страница |
+| Path | Page |
 | --- | --- |
-| `/` | лендинг: что это, кнопка «Launch app», запись, `/guide` |
-| `/guide` | как сейчас; шаги ведут на страницы приложения |
-| `/app` | Overview: состояние стенда, баланс канала Artist, чеклист судьи, последние рендеры |
-| `/app/new` | New render: сцена или `.blend`, цена и оценка до старта |
-| `/app/renders` | рендеры этого браузера и записи Replay |
-| `/app/renders/:id` | джоб (Live) |
-| `/app/replay`, `/app/replay/:run` | та же страница джоба на записи; `?speed=` как раньше |
-| `/app/network` | Topology целиком |
-| `/app/addon` | add-on: файл и шаги установки |
+| `/` | landing page: what it is, "Launch app" button, recording, `/guide` |
+| `/guide` | as now; steps lead to app pages |
+| `/app` | Overview: stand state, Artist channel balance, judge checklist, recent renders |
+| `/app/new` | New render: scene or `.blend`, price and estimate before start |
+| `/app/renders` | this browser's renders and Replay recordings |
+| `/app/renders/:id` | job (Live) |
+| `/app/replay`, `/app/replay/:run` | the same job page on a recording; `?speed=` as before |
+| `/app/network` | full Topology |
+| `/app/addon` | add-on: file and install steps |
 
-- Старые ссылки: `/?mode=replay[&run=][&speed=]` и `/?job=<id>` заменяются (`location.replace`) новым адресом.
-- Переходы внутри сайта — `history.pushState` (`src/nav.tsx`: `navigate`, `useRoute`, один перехватчик
-  кликов по своим ссылкам): оболочка и кэш проверок кадров (`checkStore`) переживают смену страницы.
-- Оболочка `/app/*` (`src/shell/`): меню разделов, значок режима и сети (прежние `mode-badge`,
-  `network-badge`), баланс Artist, аккаунт «Demo artist · simulated» с node id ноды Artist. Логина нет:
-  сторона художника симулирована (SPEC §11), поле входа было бы подделкой.
-- Сеть — `NetworkProvider` (`src/network.tsx`) на уровне приложения: `GET /api/network` с прежним повтором.
-  На `/app/replay*` он выключен: Replay по-прежнему не шлёт запросов к `/api` и `/ws` (AC-26).
-- `JobSessionProvider` монтирует только страница джоба и получает `mode`, `jobId` или `run`, `speed`
-  параметрами, а не из `location.search`. `startLive` и `resetJob` уходят: джоб создаёт `/app/new` и
-  переходит на `/app/renders/:id`.
-- Список рендеров: `src/renders-history.ts` — id джобов, созданных в этом браузере (`localStorage`), и
-  записи из `/replay/index.json`. Страница так и подписана: списка на сервере нет.
-- Страница джоба: шапка (статус, прогресс, действия только доступные), баннер CB, полоса сети (5 нод,
-  балансы, отрезанный воркер), кадры, платежи, результат; Inspector — боковая панель по выбору кадра,
-  закрывается; атаки — блок «Demo controls», только Live; в Replay вместо управления джобом — «Play again»
-  и скорость. Офлайн, очередь и «джоб не найден» — состояния страницы, а не выключенные панели.
-- `data-testid` прежних областей и их полей сохраняются: e2e меняет адреса и шаги, не проверки.
-- Каждая страница — `src/pages/<Name>.tsx` и свой css; общие стили — `styles.css`.
+- Old links: `/?mode=replay[&run=][&speed=]` and `/?job=<id>` → the new URL via `location.replace`.
+- In-site navigation uses `history.pushState` (`src/nav.tsx`: `navigate`, `useRoute`, one interceptor for
+  clicks on own links): the shell and the frame-check cache (`checkStore`) survive page changes.
+- `/app/*` shell (`src/shell/`): section menu, mode and network badges (former `mode-badge`,
+  `network-badge`), Artist balance, the "Demo artist · simulated" account with the Artist node id. No login:
+  the artist side is simulated (SPEC §11), a login field would be fake.
+- Network: `NetworkProvider` (`src/network.tsx`) at app level: `GET /api/network` with the existing retry.
+  It is off on `/app/replay*`: Replay still sends no requests to `/api` or `/ws` (AC-26).
+- Only the job page mounts `JobSessionProvider`, which gets `mode`, `jobId` or `run`, `speed` as
+  parameters, not from `location.search`. `startLive` and `resetJob` go away: `/app/new` creates the job and
+  navigates to `/app/renders/:id`.
+- Render list: `src/renders-history.ts`, ids of jobs created in this browser (`localStorage`) plus
+  recordings from `/replay/index.json`. The page says so: no server-side list.
+- Job page: header (status, progress, only available actions), CB banner, network strip (5 nodes,
+  balances, cut-off worker), frames, payments, result; Inspector is a closable side panel for the selected frame;
+  attacks are a "Demo controls" block, Live only; in Replay, "Play again" and speed replace job controls.
+  Offline, queued and "job not found" are page states, not disabled panels.
+- `data-testid` of the former areas and their fields are kept: e2e changes URLs and steps, not assertions.
+- Each page is `src/pages/<Name>.tsx` with its own css; shared styles: `styles.css`.
 
-## Последствия
+## Consequences
 
-- Инварианты: новых нет. INV-14 в силе: новых мест с `fetch` нет, страницы ходят через `api.ts` и `source/`.
-- Зависимости: новых нет.
-- SPEC §9.1 описывает один экран — допущение A-13: элементы §9.1 остаются, но на разных страницах.
-- `ACCEPTANCE.md`: AC-23, AC-24, AC-26, AC-29 — новые адреса и состав областей; новый AC-33 (структура).
-- Заметка `docs/modules/web-site.md` (английский, ADR-0017): маршруты, оболочка, страницы; `web.md` —
-  сессия, источники, проверка.
-- README и MILESTONES: адрес Replay — `/app/replay`; старый продолжает работать.
+- Invariants: none new. INV-14 holds: no new `fetch` call sites; pages go through `api.ts` and `source/`.
+- Dependencies: none new.
+- SPEC §9.1 describes a single screen; assumption A-13: the §9.1 elements remain, but on different pages.
+- `ACCEPTANCE.md`: AC-23, AC-24, AC-26, AC-29 get new URLs and area sets; new AC-33 (structure).
+- Note `docs/modules/web-site.md` (English, ADR-0017): routes, shell, pages; `web.md`:
+  session, sources, checking.
+- README and MILESTONES: Replay URL is `/app/replay`; the old one still works.

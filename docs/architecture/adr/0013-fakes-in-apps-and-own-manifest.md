@@ -1,40 +1,40 @@
-# ADR-0013: Двойники в `apps/*` — тоже тестовый код; внешний пакет — только из своего манифеста
+# ADR-0013: Fakes in `apps/*` are test code too; an external package only from the workspace's own manifest
 
-- Статус: accepted
-- Дата: 2026-12-14
-- Машина/автор: naezo (корень монорепо)
-- Задачи: арх-аудит M2/M3 (отчёт в `docs/state/MILESTONES.md`)
+- Status: accepted
+- Date: 2026-12-14
+- Machine/author: naezo (monorepo root)
+- Tasks: M2/M3 architecture audit (report in `docs/state/MILESTONES.md`)
 
-## Контекст
+## Context
 
-Арх-аудит M2/M3 проверил правила dependency-cruiser запрещёнными импортами в копии репо. Два пробела:
+The M2/M3 architecture audit tested the dependency-cruiser rules with forbidden imports in a copy of the repo. Two gaps:
 
-1. INV-9 считал двойниками только `fake*.ts` и `fixtures.ts` в `packages/*/src/`. В M2 двойник появился в
-   приложении (`apps/coordinator/src/l1/fake-l1.ts`): его импорт из `apps/coordinator/src/main.ts` проходил
-   проверку, то есть прод мог молча работать с поддельным L1. Это второй пробел INV-9 (первый — каталоги
-   `test/`, ADR-0011).
-2. ADR-0004 разрешает `ws` и `@ckb-ccc/ccc` только coordinator и worker, но проверки не было: npm поднимает
-   пакеты в корневой `node_modules`, и импорт `@ckb-ccc/ccc` из `apps/worker/src`, `ws` из
-   `packages/protocol/src` и из `apps/web/src` проходил и `npm run arch`, и `scripts/verify`
-   (`deps-allowlist` смотрит только в манифесты).
+1. INV-9 treated only `fake*.ts` and `fixtures.ts` in `packages/*/src/` as fakes. In M2 a fake appeared in an
+   app (`apps/coordinator/src/l1/fake-l1.ts`): importing it from `apps/coordinator/src/main.ts` passed the
+   check, so production could silently run against a fake L1. This is the second INV-9 gap (the first was
+   `test/` directories, ADR-0011).
+2. ADR-0004 allows `ws` and `@ckb-ccc/ccc` only in coordinator and worker, but nothing checked it: npm hoists
+   packages into the root `node_modules`, and importing `@ckb-ccc/ccc` from `apps/worker/src`, or `ws` from
+   `packages/protocol/src` and `apps/web/src`, passed both `npm run arch` and `scripts/verify`
+   (`deps-allowlist` looks only at manifests).
 
-## Решение
+## Decision
 
-1. INV-9 (`no-test-imports-in-src`): двойник — файл `fake*.ts` или `fixtures.ts` на любой глубине `src/`
-   любого workspace (`apps/*` и `packages/*`). Двойники по-прежнему импортируют друг друга и тесты их.
-2. Новое правило `deps-in-own-manifest` (INV-13): прод-код workspace (`src/`, `scripts/`, кроме `*.test.*`)
-   импортирует внешний пакет, только если тот записан в `package.json` этого workspace (типы зависимостей
-   `npm-no-pkg`, `npm-unknown` запрещены).
+1. INV-9 (`no-test-imports-in-src`): a fake is a `fake*.ts` or `fixtures.ts` file at any depth of `src/`
+   in any workspace (`apps/*` and `packages/*`). Fakes may still import each other, and tests may import them.
+2. New rule `deps-in-own-manifest` (INV-13): workspace production code (`src/`, `scripts/`, excluding `*.test.*`)
+   imports an external package only if it is listed in that workspace's `package.json` (dependency types
+   `npm-no-pkg` and `npm-unknown` are forbidden).
 
-## Отклонено
+## Rejected
 
-- Вынести двойники из `src/` в `test/` — правка модулей соседа и путей экспорта `@framemesh/*/fixtures`
-  (ADR-0009) за три дня до код-фриза; правило по имени файла закрывает пробел без переноса.
-- Отключить поднятие пакетов (`install-strategy=nested`) — меняет установку для всех, дольше `npm ci`.
+- Move fakes from `src/` to `test/`: means editing the neighbour machine's modules and the `@framemesh/*/fixtures`
+  export paths (ADR-0009) three days before code freeze; a file-name rule closes the gap without moving files.
+- Disable hoisting (`install-strategy=nested`): changes installation for everyone and slows `npm ci`.
 
-## Последствия
+## Consequences
 
-Новый двойник называется `fake*.ts` или `fixtures.ts` — иначе правило его не видит. Workspace, которому нужен
-внешний пакет, записывает его в свой `package.json` (и в `deps.allow` через ADR). Проверено в копии: на main
-оба правила зелёные; красные — импорт `fake-l1.ts` из `main.ts`, `@ckb-ccc/ccc` из `apps/worker/src`, `ws` из
-`packages/protocol/src` и `apps/web/src`.
+A new fake is named `fake*.ts` or `fixtures.ts`, otherwise the rule does not see it. A workspace that needs an
+external package lists it in its own `package.json` (and in `deps.allow` via an ADR). Verified in a copy: on main
+both rules are green; red are importing `fake-l1.ts` from `main.ts`, `@ckb-ccc/ccc` from `apps/worker/src`, and `ws` from
+`packages/protocol/src` and `apps/web/src`.

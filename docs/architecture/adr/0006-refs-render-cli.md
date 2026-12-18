@@ -1,47 +1,47 @@
-# ADR-0006: Coordinator рендерит эталоны через вход командной строки модуля worker
+# ADR-0006: Coordinator renders reference renders via the worker module's command-line entry
 
-- Статус: accepted
-- Дата: 2026-12-14
-- Машина/автор: unwinned (модули coordinator, worker)
-- Задача: framemesh-920.30 (привязка эталонов к Blender), тред framemesh-wisp-8t9
+- Status: accepted
+- Date: 2026-12-14
+- Machine/author: unwinned (modules coordinator, worker)
+- Task: framemesh-920.30 (binding reference renders to Blender), thread framemesh-wisp-8t9
 
-## Контекст
+## Context
 
-SPEC §3 и §4.1: coordinator рендерит эталон и тайл тем же Blender и в той же песочнице, что воркеры. Раннер
-Blender (командная строка, группа процессов, остановка по таймауту, белый список окружения, срезание
-метаданных PNG) написан в `apps/worker` (framemesh-920.22). Правило `no-cross-module` запрещает
-`apps/coordinator` импортировать `apps/worker`, а копировать раннер нельзя (AGENTS.md, правило 8).
+SPEC §3 and §4.1: the coordinator renders the reference render and tile with the same Blender and in the same sandbox as workers. The
+Blender runner (command line, process group, stop on timeout, environment whitelist, stripping PNG
+metadata) lives in `apps/worker` (framemesh-920.22). The `no-cross-module` rule forbids
+`apps/coordinator` from importing `apps/worker`, and copying the runner is not allowed (AGENTS.md, rule 8).
 
-## Варианты
+## Options
 
-1. Общий пакет `packages/blender`: нужны правки корневого `.dependency-cruiser.cjs` и `OWNERS` (файлы другой
-   машины и людей).
-2. Функция сборки командной строки в `@framemesh/protocol`: смена контракта, а управление процессом всё равно
-   остаётся в двух местах.
-3. Раннер остаётся в `apps/worker`; у модуля появляется вход командной строки для одного рендера, coordinator
-   запускает его дочерним процессом. Импорта между модулями нет, правила и `OWNERS` не меняются.
+1. A shared package `packages/blender`: needs changes to the root `.dependency-cruiser.cjs` and `OWNERS` (files of
+   another machine and of humans).
+2. A command-line builder function in `@framemesh/protocol`: a contract change, and process control still
+   lives in two places.
+3. The runner stays in `apps/worker`; the module gets a command-line entry for a single render, and the coordinator
+   runs it as a child process. No cross-module import; rules and `OWNERS` do not change.
 
-## Решение
+## Decision
 
-Вариант 3.
+Option 3.
 
-- `apps/worker` получает вход `node apps/worker/src/render-cli.ts`: один запрос рендера в JSON на stdin (сцена,
-  кадр, seed, samples, размер, denoise, необязательная рамка), PNG на stdout, код выхода 0. Ошибка — код не 0 и
-  короткий фиксированный текст в stderr. Вход зовёт тот же раннер, что и воркер; токенов, ключей и сети у него
-  нет, сцену он читает только из локального каталога.
-- `apps/coordinator` реализует `SceneRenderer` поверх этого входа: один рендер за раз, свой таймаут; остановка по
-  таймауту и отмене — SIGTERM входу и ожидание его выхода (вход сам гасит группу процессов Blender; kill группы
-  входа до Blender не доходит, SIGKILL входу — крайняя мера: Blender остаётся без лимита; уточнено 14.12 по
-  ревью framemesh-920.35), предел размера ответа, проверка ответа `decodePng` контракта. Пути к входу, Blender и
-  сценам берутся из конфигурации процесса, не от клиента.
-- Образ coordinator содержит исходники `apps/worker` и Blender (framemesh-920.25).
+- `apps/worker` gets the entry `node apps/worker/src/render-cli.ts`: one render request as JSON on stdin (scene,
+  frame, seed, samples, size, denoise, optional border), PNG on stdout, exit code 0. On error: non-zero code and
+  a short fixed text on stderr. The entry calls the same runner as the worker; it has no tokens, keys or network,
+  and reads the scene only from a local directory.
+- `apps/coordinator` implements `SceneRenderer` on top of this entry: one render at a time, its own timeout; stop on
+  timeout and cancel = SIGTERM to the entry and waiting for its exit (the entry itself kills the Blender process group; killing the
+  entry's group does not reach Blender; SIGKILL to the entry is a last resort: Blender is left unbounded; clarified on 14.12 per
+  review framemesh-920.35), a response size limit, response check via the contract's `decodePng`. Paths to the entry, Blender and
+  scenes come from process configuration, not from the client.
+- The coordinator image contains the `apps/worker` sources and Blender (framemesh-920.25).
 
-## Последствия
+## Consequences
 
-- Инварианты: новых нет; `no-cross-module` не меняется (импорта между apps нет).
-- Зависимости (`deps.allow`): новых нет.
-- Затронутые модули и контракты: `apps/worker` (новый вход), `apps/coordinator` (адаптер); контракт
-  `@framemesh/protocol` не меняется.
-- Цена: лишний старт Node на каждый рендер эталона. Если замеры framemesh-f9q.8 покажут заметный выигрыш у
-  долгоживущего процесса, вход получит режим «несколько запросов за один запуск» без смены этого решения.
-- Вариант 1 или 2 можно принять позже отдельным ADR: адаптер в coordinator — единственное место замены.
+- Invariants: none new; `no-cross-module` does not change (no imports between apps).
+- Dependencies (`deps.allow`): none new.
+- Affected modules and contracts: `apps/worker` (new entry), `apps/coordinator` (adapter); the
+  `@framemesh/protocol` contract does not change.
+- Cost: an extra Node start per reference render. If framemesh-f9q.8 measurements show a noticeable gain from
+  a long-lived process, the entry gets a "several requests per launch" mode without changing this decision.
+- Option 1 or 2 can be adopted later in a separate ADR: the coordinator adapter is the only place to swap.

@@ -1,20 +1,20 @@
-# ADR-0001: Решения фиксируем в ADR
+# ADR-0001: Decisions are recorded in ADRs
 
-- Статус: accepted
-- Дата: 2026-12-13
-- Машина/автор: шаблон Longhaul
+- Status: accepted
+- Date: 2026-12-13
+- Machine/author: Longhaul template
 
-## Контекст
+## Context
 
-Агенты забывают решения после компакта и принимают противоречащие. Состояние должно жить в файлах.
+Agents forget decisions after compaction and make contradictory ones. State must live in files.
 
-## Решение
+## Decision
 
-Каждое архитектурное решение — файл `adr/NNNN-slug.md` по шаблону `0000-template.md`.
-Воркер решений не принимает: создаёт задачу `decision`, лид пишет ADR (скилл `write-adr`).
-Правило становится инвариантом, только если у него есть машинная проверка (`check:`).
+Every architectural decision is a file `adr/NNNN-slug.md` following the `0000-template.md` template.
+A worker makes no decisions: it creates a `decision` task, and the lead writes the ADR (skill `write-adr`).
+A rule becomes an invariant only if it has a machine check (`check:`).
 
-## Последствия
+## Consequences
 
-- `hydrate` показывает лиду заголовки всех ADR, воркеру — ADR, упомянутые в задаче.
-- Новая зависимость и смена контракта требуют ADR.
+- `hydrate` shows the lead the titles of all ADRs, and a worker the ADRs mentioned in its task.
+- A new dependency or a contract change requires an ADR.

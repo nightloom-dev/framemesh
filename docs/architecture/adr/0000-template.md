@@ -1,20 +1,20 @@
-# ADR-NNNN: <решение>
+# ADR-NNNN: <decision>
 
-- Статус: proposed | accepted | superseded by ADR-XXXX
-- Дата: YYYY-MM-DD
-- Машина/автор: <машина>
-- Задача: <bd id decision>
+- Status: proposed | accepted | superseded by ADR-XXXX
+- Date: YYYY-MM-DD
+- Machine/author: <machine>
+- Task: <bd id of the decision>
 
-## Контекст
+## Context
 
-## Варианты
+## Options
 
 1. ...
 
-## Решение
+## Decision
 
-## Последствия
+## Consequences
 
-- Инварианты (добавить в INVARIANTS.md с `check:`):
-- Зависимости (добавить в deps.allow):
-- Затронутые модули и контракты:
+- Invariants (add to INVARIANTS.md with `check:`):
+- Dependencies (add to deps.allow):
+- Affected modules and contracts:

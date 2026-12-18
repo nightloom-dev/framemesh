@@ -1,14 +1,15 @@
-# Фаза 0 и старт: FrameMesh
+# Phase 0 and start: FrameMesh
 
-Задание лидам `naezo` и `unwinned` от человека. ТЗ сведено: `docs/spec/{SPEC,BRIEF,INDEX,ACCEPTANCE,CONFLICTS}.md`,
-исходники — `docs/spec/sources/`. Читать BRIEF, дальше — разделы по INDEX. Исходные допущения стоят в SPEC
-с пометкой «(допущение)»; в `ASSUMPTIONS.md` — только новые.
+Assignment from the human (owner) to the leads `naezo` and `unwinned`. The spec is consolidated in
+`docs/spec/{SPEC,BRIEF,INDEX,ACCEPTANCE,CONFLICTS}.md`, sources are in `docs/spec/sources/`. Read BRIEF, then the
+sections listed in INDEX. The initial assumptions are in SPEC, marked "(assumption)"; `ASSUMPTIONS.md` holds only
+new ones.
 
-## 1. Модули и OWNERS
+## 1. Modules and OWNERS
 
-`verify` считает чужим любой путь под путём соседа, поэтому пути не вкладываются: клиент `fnn` — отдельный
-пакет `packages/fnn`, а не папка в `protocol`. В `scripts/` лежат и файлы Longhaul (`verify`, `hydrate`,
-`bd`, `land` — не трогать), поэтому наши скрипты перечислены пофайлово.
+`verify` treats any path under the neighbour machine's path as foreign, so paths are not nested: the `fnn` client
+is a separate package `packages/fnn`, not a folder inside `protocol`. `scripts/` also holds Longhaul files
+(`verify`, `hydrate`, `bd`, `land` — do not touch), so our scripts are listed file by file.
 
 ```
 root         naezo  package.json tsconfig.base.json eslint.config.js .github/ .longhaul/verify.toml
@@ -23,110 +24,114 @@ worker       unwinned  apps/worker/
 infra        unwinned  infra/ scripts/setup-channels.ts scripts/register-workers.ts scripts/rebalance.ts
 ```
 
-Общие: `e2e/` (Playwright, пишет naezo), `docs/`, `package-lock.json`, `.env.example`, `README.md`.
-`npm run …` для всех скриптов SPEC §3.2 naezo заводит в корневом `package.json` в M0. Номера ADR: naezo —
-нечётные с 0003, unwinned — чётные с 0004.
+Shared: `e2e/` (Playwright, written by naezo), `docs/`, `package-lock.json`, `.env.example`, `README.md`.
+naezo adds `npm run …` for all SPEC §3.2 scripts to the root `package.json` in M0. ADR numbers: naezo —
+odd, from 0003; unwinned — even, from 0004.
 
-## 2. Деление работы
+## 2. Splitting the work
 
-Оценка — агент-часы (ач): сессии воркеров с ревью, без работы лида.
+Estimates are in agent-hours (ah): worker sessions including review, excluding lead work.
 
-| # | Кусок | Модуль | Веха | ач |
+| # | Piece | Module | Milestone | ah |
 | --- | --- | --- | --- | --- |
-| N1 | Корень: workspaces, TS, lint, vitest, Playwright, `verify.toml`, CI | root | M0 | 3 |
-| N2 | Контракт v0: типы SPEC §6, фикстуры, `aad`, blob, crypto, заглушка `verifyFrame` | protocol | M0 | 5 |
-| N3 | Верификатор: PNG decode, SSIM, тайл, Laplacian (AC-2, AC-3) | protocol | M1 | 5 |
-| N4 | Studio: WS, Topology Bar, сцены и upload, таймлайн, расшифровка; Replay-движок как мок | web | M1 | 10 |
-| N5 | 3 демо-сцены, 1,5–3 с на кадр | scenes | M1 | 4 |
-| N6 | Живой e2e: AC-7, AC-8 (M1), AC-9…AC-15 (M2) | acceptance | M1–M2 | 5 |
-| N7 | Inspector, атаки, CB, тайлы рядом, Pause, балансы, финал, anchor | web | M2 | 8 |
+| N1 | Root: workspaces, TS, lint, vitest, Playwright, `verify.toml`, CI | root | M0 | 3 |
+| N2 | Contract v0: SPEC §6 types, fixtures, `aad`, blob, crypto, `verifyFrame` stub | protocol | M0 | 5 |
+| N3 | Verifier: PNG decode, SSIM, tile, Laplacian (AC-2, AC-3) | protocol | M1 | 5 |
+| N4 | Studio: WS, Topology Bar, scenes and upload, timeline, decryption; Replay engine as a mock | web | M1 | 10 |
+| N5 | 3 demo scenes, 1.5–3 s per frame | scenes | M1 | 4 |
+| N6 | Live e2e: AC-7, AC-8 (M1), AC-9…AC-15 (M2) | acceptance | M1–M2 | 5 |
+| N7 | Inspector, attacks, CB, tiles side by side, Pause, balances, finale, anchor | web | M2 | 8 |
 | N8 | Playwright: AC-22…AC-29 | acceptance | M2–M3 | 4 |
-| N9 | `/guide`, таблица SPEC §11, `export-replay.ts`, Replay без backend | web, acceptance | M3 | 5 |
+| N9 | `/guide`, SPEC §11 table, `export-replay.ts`, Replay without backend | web, acceptance | M3 | 5 |
 | N10 | Add-on (AC-30) | addon | M3 | 4 |
-| N11 | Полировка UI, калибровка порогов по записи, `metrics.ts` | web, protocol, acceptance | M3 | 5 |
-| A1 | Проба `fnn` (п. 5), клиент `packages/fnn`, `fnn-rpc.md`, фикстуры | fnn | M0 | 4 |
-| A2 | Пробы Blender и `@ckb-ccc/ccc` (п. 5) | worker, coordinator | M0 | 2 |
-| A3 | Compose: 5 нод, сети SPEC §3.3, Caddy, healthcheck, деплой | infra | M0–M1 | 6 |
+| N11 | UI polish, threshold calibration from a recording, `metrics.ts` | web, protocol, acceptance | M3 | 5 |
+| A1 | `fnn` probe (item 5), `packages/fnn` client, `fnn-rpc.md`, fixtures | fnn | M0 | 4 |
+| A2 | Blender and `@ckb-ccc/ccc` probes (item 5) | worker, coordinator | M0 | 2 |
+| A3 | Compose: 5 nodes, SPEC §3.3 networks, Caddy, healthcheck, deploy | infra | M0–M1 | 6 |
 | A4 | `setup-channels.ts`, `network.json` | infra | M1 | 3 |
-| A5 | Воркер: WS, Blender-раннер, AES-GCM, `new_invoice`, `PUT` blob | worker | M1 | 6 |
-| A6 | Coordinator: джобы, очередь, lock, HTTP, WS, история событий | coordinator | M1–M2 | 7 |
-| A7 | Эталоны и тайлы | coordinator | M1 | 3 |
-| A8 | artist-agent: проверки инвойса, оплата, вердикт (AC-4) | coordinator | M1 | 4 |
-| A9 | CB, бан, новый тайл, Pause/Resume/Cancel (AC-5, AC-6) | coordinator | M2 | 3 |
-| A10 | Атаки воркера; песочница и загрузка `.blend` (AC-19…AC-21) | worker, coordinator | M2 | 5 |
-| A11 | L1: `register-workers.ts`, anchor и их очередь | infra, coordinator | M2 | 5 |
-| A12 | Replay-запись, `metrics.jsonl`, health, network, `output.zip/mp4` | coordinator | M1–M2 | 6 |
-| A13 | Ребаланс; стенд к судейству: 30 кадров, Replay, 5 вкладок, чистый clone | infra | M3 | 3 |
+| A5 | Worker: WS, Blender runner, AES-GCM, `new_invoice`, blob `PUT` | worker | M1 | 6 |
+| A6 | Coordinator: jobs, queue, lock, HTTP, WS, event history | coordinator | M1–M2 | 7 |
+| A7 | Reference renders and tiles | coordinator | M1 | 3 |
+| A8 | artist-agent: invoice checks, payment, verdict (AC-4) | coordinator | M1 | 4 |
+| A9 | CB, ban, new tile, Pause/Resume/Cancel (AC-5, AC-6) | coordinator | M2 | 3 |
+| A10 | Worker attacks; sandbox and `.blend` upload (AC-19…AC-21) | worker, coordinator | M2 | 5 |
+| A11 | L1: `register-workers.ts`, anchors and their queue | infra, coordinator | M2 | 5 |
+| A12 | Replay recording, `metrics.jsonl`, health, network, `output.zip/mp4` | coordinator | M1–M2 | 6 |
+| A13 | Rebalancing; stand ready for judging: 30 frames, Replay, 5 tabs, clean clone | infra | M3 | 3 |
 
-| Половина | M0 | M1 | M2 | M3 | Итого |
+| Half | M0 | M1 | M2 | M3 | Total |
 | --- | --- | --- | --- | --- | --- |
 | naezo: root, protocol, web, addon, scenes, acceptance | 8 | 20 | 14 | 16 | **58** |
 | unwinned: fnn, coordinator, worker, infra | 9 | 27 | 18 | 3 | **57** |
 
-По образцу прошлого проекта (naezo — фронт и общее, unwinned — бэкенд и инфра) выходило 47 против 68. naezo
-забрал куски, которые касаются сервера только через контракт: демо-сцены (N5), живой e2e (N6), `metrics.ts`
-и экспорт Replay. Граница: **naezo — всё, что видит человек, контракт и независимая приёмка** (e2e пишет не
-тот, кто делает сервер); **unwinned — всё, что на сервере двигает деньги и пиксели**: ноды, каналы, воркеры,
-Blender, coordinator с artist-agent и L1. Стыки — HTTP и WS coordinator, blob, `network.json`, `replays/<run>/`;
-их типы — в `protocol`. Перекос по вехам намеренный: путь unwinned критичный, лёгкий M3 — запас на сюрпризы
-`fnn` и Pudge; не понадобится — unwinned берёт баги из e2e.
+Following the previous project's pattern (naezo — frontend and shared parts, unwinned — backend and infra) the
+split came out 47 versus 68. naezo took the pieces that touch the server only through the contract: demo scenes
+(N5), live e2e (N6), `metrics.ts` and Replay export. The boundary: **naezo — everything people see, the contract
+and independent acceptance** (e2e is not written by whoever builds the server); **unwinned — everything on the
+server that moves money and pixels**: nodes, channels, workers, Blender, the coordinator with artist-agent, and L1.
+The seams are the coordinator's HTTP and WS, blob, `network.json`, `replays/<run>/`; their types live in
+`protocol`. The skew across milestones is intentional: unwinned's path is critical, and the light M3 is a reserve
+for `fnn` and Pudge surprises; if it is not needed, unwinned takes bugs from e2e.
 
-## 3. Контракт `packages/protocol`
+## 3. The `packages/protocol` contract
 
-Владелец — naezo. Изменение экспортов (типы API, WS и воркера, blob, `aad`, причины FAIL, сигнатура
-`verifyFrame`, типы Replay и метрик) — ADR naezo и approve unwinned в PR; unwinned просит правку задачей на naezo.
-Внутренности (SSIM, декодер) — без approve, если сигнатуры и тест-векторы те же. `packages/fnn` — unwinned,
-типы зеркалят `docs/architecture/contracts/fnn-rpc.md`.
+Owner — naezo. Changing the exports (API, WS and worker types, blob, `aad`, FAIL reasons, the `verifyFrame`
+signature, Replay and metrics types) requires an ADR by naezo and an approve from unwinned in the PR; unwinned
+requests a change through a task for naezo. Internals (SSIM, decoder) need no approve as long as the signatures
+and test vectors stay the same. `packages/fnn` belongs to unwinned; its types mirror
+`docs/architecture/contracts/fnn-rpc.md`.
 
-## 4. Параллельный старт
+## 4. Parallel start
 
-Первые 3–4 часа M0 naezo выпускает protocol v0: типы SPEC §6.1–6.3, JSON-фикстуры на каждое событие и DTO,
-`encodeAad`, `encryptFrame`/`decryptFrame`, `verifyFrame` с настоящим уровнем 0 и заглушкой уровней 1–2.
-unwinned в это время делает пробы и compose, им контракт не нужен. Дальше:
-- web мокает coordinator движком Replay на синтетической записи (события из фикстур, настоящие шифротексты
-  от `protocol`); на живой стенд — когда зелёный AC-8 (конец M1);
-- acceptance пишет e2e по фикстурам со `skip`, снимает его, когда зелёный AC-7;
-- coordinator работает с заглушкой верификатора до мержа N3, с тестовой сценой из пробы до мержа N5, в unit —
-  с фейковым `fnn` на фикстурах пробы;
-- add-on сразу против живого стенда (M3).
+In the first 3–4 hours of M0 naezo ships protocol v0: SPEC §6.1–6.3 types, JSON fixtures for every event and DTO,
+`encodeAad`, `encryptFrame`/`decryptFrame`, `verifyFrame` with a real level 0 and a stub for levels 1–2.
+Meanwhile unwinned does the probes and compose, which do not need the contract. Then:
+- web mocks the coordinator with the Replay engine on a synthetic recording (events from the fixtures, real
+  ciphertexts from `protocol`); it moves to the live stand once AC-8 is green (end of M1);
+- acceptance writes e2e against the fixtures with `skip` and removes it once AC-7 is green;
+- the coordinator works with the verifier stub until N3 is merged, with the test scene from the probe until N5 is
+  merged, and in unit tests with a fake `fnn` on the probe fixtures;
+- the add-on goes straight against the live stand (M3).
 
-## 5. M0 (до 14.12 06:00 UTC)
+## 5. M0 (until 14.12 06:00 UTC)
 
-**naezo:** N1, N2. Пробы: одинаковые AES-GCM и SHA-256 в Node 22 и Chromium; чистый JS PNG-декодер (ADR,
-`deps.allow`); регистрация панели add-on в `blender -b` версии, которую фиксирует unwinned; `routeWebSocket` в
-Playwright (для AC-25). Итоги — ADR и `docs/architecture/contracts/protocol.md`.
+**naezo:** N1, N2. Probes: identical AES-GCM and SHA-256 in Node 22 and Chromium; a pure-JS PNG decoder (ADR,
+`deps.allow`); add-on panel registration in `blender -b` of the version unwinned pins; `routeWebSocket` in
+Playwright (for AC-25). Results go into ADRs and `docs/architecture/contracts/protocol.md`.
 
 **unwinned:**
-- `fnn v0.10.1` (релиз `nervosnetwork/fiber`, сверить checksum), 2–3 ноды на Pudge. Вызвать каждый RPC
-  SPEC §2.3: `node_info`, `connect_peer`, `list_peers`, `open_channel` (`accept_channel`, если нужен),
-  `list_channels`, `update_channel`, `new_invoice` с `payment_preimage` и `sha256`, `parse_invoice`,
-  `send_payment` через хоп с комиссией, `get_payment`. Запросы и ответы — в `fnn-rpc.md` и фикстуры. Ответить:
-  числа hex? есть ли в инвойсе ключ получателя? есть ли `payment_preimage` в `get_payment`? берёт ли Hub
-  50000 ppm? принимает ли нода канал сама? минимальная сумма канала?
-- Blender: зафиксировать версию 4.x (официальный tarball); флаги и порядок SPEC §8.1; совпадает ли border-тайл
-  с кропом полного рендера (CPU, тот же seed, denoise off); время кадра; блокировка autoexec → `blender.md`.
-- `@ckb-ccc/ccc`: ячейка с data, Type ID, пересоздание, `get_transaction`, комиссии и capacity → `l1.md`.
-- Compose с 5 нодами и сетями (каналы — в M1). Людям — адреса нод и coordinator для пополнения, без ключей.
+- `fnn v0.10.1` (`nervosnetwork/fiber` release, verify the checksum), 2–3 nodes on Pudge. Call every RPC in
+  SPEC §2.3: `node_info`, `connect_peer`, `list_peers`, `open_channel` (`accept_channel`, if needed),
+  `list_channels`, `update_channel`, `new_invoice` with `payment_preimage` and `sha256`, `parse_invoice`,
+  `send_payment` through a hop with a fee, `get_payment`. Requests and responses go into `fnn-rpc.md` and fixtures.
+  Answer: are numbers hex? does the invoice contain the payee's key? is `payment_preimage` in `get_payment`? does
+  the Hub take 50000 ppm? does a node accept a channel on its own? what is the minimum channel amount?
+- Blender: pin version 4.x (official tarball); flags and order per SPEC §8.1; does the border tile match a crop of
+  the full render (CPU, same seed, denoise off); frame time; autoexec blocking → `blender.md`.
+- `@ckb-ccc/ccc`: a cell with data, Type ID, re-creation, `get_transaction`, fees and capacity → `l1.md`.
+- Compose with 5 nodes and networks (channels in M1). Give the humans the node and coordinator addresses for
+  funding, without keys.
 
-Done M0: AC-0.1–AC-0.3, заметки трёх проб в `docs/architecture/contracts/`, сообщение людям.
+Done M0: AC-0.1–AC-0.3, notes from the three probes in `docs/architecture/contracts/`, a message to the humans.
 
-## 6. Вехи
+## 6. Milestones
 
-| Веха | Срок (UTC) | Суть | Приёмка |
+| Milestone | Deadline (UTC) | Essence | Acceptance |
 | --- | --- | --- | --- |
-| M0 | 14.12 06:00 | монорепо, контракт v0, пробы, compose | AC-0.1–AC-0.3 |
-| M1 | 15.12 12:00 | один джоб насквозь на Pudge, кадры расшифровываются в Studio | AC-1…AC-4, AC-7, AC-8, AC-31, AC-32 |
-| M2 | 16.12 18:00 | атаки и CB, пауза, L1, загрузка, песочница | AC-5, AC-6, AC-9…AC-15, AC-19…AC-22, AC-24, AC-25 |
-| M3 | 17.12 20:00, фриз | Replay, `/guide`, add-on, метрики, ребаланс, вёрстка | AC-16…AC-18, AC-23, AC-26…AC-30 |
+| M0 | 14.12 06:00 | monorepo, contract v0, probes, compose | AC-0.1–AC-0.3 |
+| M1 | 15.12 12:00 | one job end to end on Pudge, frames are decrypted in Studio | AC-1…AC-4, AC-7, AC-8, AC-31, AC-32 |
+| M2 | 16.12 18:00 | attacks and CB, pause, L1, upload, sandbox | AC-5, AC-6, AC-9…AC-15, AC-19…AC-22, AC-24, AC-25 |
+| M3 | 17.12 20:00, freeze | Replay, `/guide`, add-on, metrics, rebalancing, UI layout | AC-16…AC-18, AC-23, AC-26…AC-30 |
 
-После фриза — только багфиксы; люди до 18.12 23:59 — видео, README, бизнес-тексты, CKBoost. Режим хакатона:
-`gates = false`, вехи подряд, демо — сообщением `to:human`. Нужно что-то от людей или соседа — задачу в
-`blocked` с сообщением и дальше, против мока контракта.
+After the freeze — bug fixes only; until 18.12 23:59 the humans do the video, README, business texts, CKBoost.
+Hackathon mode: `gates = false`, milestones run back to back, the demo is a `to:human` message. If something is
+needed from the humans or the neighbour machine, move the task to `blocked` with a message and carry on against the
+contract mock.
 
-## 7. Нужно от людей до конца M0
+## 7. Needed from the humans before the end of M0
 
-1. VPS для стенда (ориентир 8 vCPU, 16 ГБ), домен, ssh для unwinned; подтвердить, что это не `longhaul-vps`.
-2. Тестовые CKB с Pudge Faucet на адреса от unwinned, ориентир ~5000 CKB (каналы, стейки, Reputation Cell,
-   комиссии); уточнится пробой.
-3. Подтвердить решения `CONFLICTS.md`, OWNERS и деление, цену 0,15 CKB, английский UI, отказ от USD.
-4. Репозиторий (приватный — ок) и доступ судьям к сдаче.
+1. A VPS for the stand (target 8 vCPU, 16 GB), a domain, ssh for unwinned; confirm it is not `longhaul-vps`.
+2. Test CKB from the Pudge Faucet to addresses from unwinned, target ~5000 CKB (channels, stakes, Reputation Cell,
+   fees); the probe will refine this.
+3. Confirm the `CONFLICTS.md` decisions, OWNERS and the split, the 0.15 CKB price, the English UI, dropping USD.
+4. A repository (private is OK) and access for the judges to the submission.

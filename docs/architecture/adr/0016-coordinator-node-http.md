@@ -1,56 +1,56 @@
-# ADR-0016: HTTP-оболочка coordinator на `node:http`, без Fastify
+# ADR-0016: Coordinator HTTP shell on `node:http`, without Fastify
 
-- Статус: accepted
-- Дата: 2026-12-14
-- Машина/автор: unwinned (модуль coordinator)
-- Задача: framemesh-920.62 (арх-аудит M1); код — framemesh-920.19
+- Status: accepted
+- Date: 2026-12-14
+- Machine/author: unwinned (coordinator module)
+- Task: framemesh-920.62 (M1 architecture audit); code: framemesh-920.19
 
-## Контекст
+## Context
 
-SPEC §3.1 в строке Backend называет «Node 22 + TypeScript, Fastify + `ws`». Оболочка coordinator
-(`apps/coordinator/src/server.ts`, framemesh-920.19) написана на `node:http`; Fastify нет ни в манифестах, ни в
-`deps.allow`. ADR-0004 решил только `ws` и `@ckb-ccc/ccc`; отказ от Fastify нигде записан не был — это нашёл
-арх-аудит M1. Правило SPEC §1.2: простой код без лишних зависимостей. Поверхность HTTP мала и целиком задана
-контрактом `@framemesh/protocol`: около десятка путей `/api/...` и два сокета.
+SPEC §3.1, in the Backend row, names "Node 22 + TypeScript, Fastify + `ws`". The coordinator shell
+(`apps/coordinator/src/server.ts`, framemesh-920.19) is written on `node:http`; Fastify is in neither the manifests nor
+`deps.allow`. ADR-0004 decided only `ws` and `@ckb-ccc/ccc`; dropping Fastify was never recorded, as the
+M1 architecture audit found. SPEC §1.2 rule: simple code without needless dependencies. The HTTP surface is small and fully
+defined by the `@framemesh/protocol` contract: about ten `/api/...` paths and two sockets.
 
-## Варианты
+## Options
 
-1. Fastify, как в SPEC: роутер, разбор JSON, предел тела и схемы из коробки. Цена — новая зависимость с
-   транзитивными (скачивание и строка в `deps.allow`), плагин `@fastify/multipart` ради одного маршрута, а
-   сокеты `ws` всё равно вешаются на тот же сервер руками.
-2. `node:http` и свой тонкий слой: таблица путей, чтение тела с пределом, проверка полей руками.
+1. Fastify, as in SPEC: router, JSON parsing, body limit and schemas out of the box. Cost: a new dependency with
+   transitive ones (download and a line in `deps.allow`), the `@fastify/multipart` plugin for a single route, and
+   the `ws` sockets still have to be attached to the same server by hand.
+2. `node:http` plus our own thin layer: a path table, body reading with a limit, hand-written field checks.
 
-## Решение
+## Decision
 
-Вариант 2. Coordinator остаётся на `node:http`; Fastify в проект не добавляется. Это запись уже принятого в
-framemesh-920.19 решения, код этим ADR не меняется. SPEC меняет только человек: строка §3.1 остаётся как есть,
-расхождение записано здесь и в `ARCHITECTURE.md` (стек).
+Option 2. Coordinator stays on `node:http`; Fastify is not added to the project. This records a decision already made in
+framemesh-920.19; this ADR changes no code. Only a human changes SPEC: the §3.1 row stays as is,
+the discrepancy is recorded here and in `ARCHITECTURE.md` (stack).
 
-## Последствия
+## Consequences
 
-То, что дал бы Fastify, coordinator делает сам; тесты — `server.test.ts`, `upload.test.ts`, `limits.test.ts`, без
-теста пока предел длины адреса, таймауты сервера и отсутствие CORS-заголовков:
+Coordinator does itself what Fastify would provide; tests are `server.test.ts`, `upload.test.ts`, `limits.test.ts`;
+the URL length limit, server timeouts and the absence of CORS headers have no test yet:
 
-- Роутинг — таблица `allRoutes` в `server.ts`: регулярное выражение пути → обработчики по методам. Нет пути — 404,
-  нет метода — 405 с заголовком `Allow`. Адрес длиннее 2048 символов — 400.
-- Предел тела — `readBody(req, limit)` в `server.ts`: JSON до 4 КиБ (`MAX_JSON_BYTES`), шифротекст кадра до
-  `MAX_BLOB_BYTES`; сверх предела чтение останавливается, ответ 413.
-- Проверка тела — руками: поля и диапазоны, у `POST /api/jobs` точный набор полей
-  (`docs/modules/coordinator-http.md`). Схем и генерации типов нет; формы ответов — типы контракта через `satisfies`.
-- Multipart (загрузка `.blend`) — `upload.ts`: тело читает `readCapped` с пределом (сначала `content-length`,
-  потом счёт байт; сверх предела 413; тело не пришло за 60 с — соединение рвётся), части проверяются до разбора,
-  разбор — встроенным `Request.formData()` Node 22, без пакета.
-- Ограничение частоты — `limits.ts` (окно на ключ клиента).
-- Таймауты сервера — `requestTimeout` 60 с и `headersTimeout` 15 с в `createServer`.
-- Ошибки — `HttpError` со статусом; всё прочее — 500 без подробностей наружу и строка в журнале.
-- CORS-заголовков нет: Studio и API отдаёт один адрес через Caddy.
+- Routing: the `allRoutes` table in `server.ts`, path regex → handlers by method. No path: 404;
+  no method: 405 with an `Allow` header. URL longer than 2048 characters: 400.
+- Body limit: `readBody(req, limit)` in `server.ts`: JSON up to 4 KiB (`MAX_JSON_BYTES`), frame ciphertext up to
+  `MAX_BLOB_BYTES`; past the limit reading stops and the response is 413.
+- Body validation: by hand, fields and ranges; `POST /api/jobs` has an exact field set
+  (`docs/modules/coordinator-http.md`). No schemas or type generation; response shapes are contract types via `satisfies`.
+- Multipart (`.blend` upload): `upload.ts`; the body is read by `readCapped` with a limit (first `content-length`,
+  then a byte count; past the limit 413; body not received within 60 s: the connection is dropped), parts are checked before parsing,
+  parsing uses Node 22's built-in `Request.formData()`, no package.
+- Rate limiting: `limits.ts` (a window per client key).
+- Server timeouts: `requestTimeout` 60 s and `headersTimeout` 15 s in `createServer`.
+- Errors: `HttpError` with a status; anything else is a 500 with no details exposed and a log line.
+- No CORS headers: Caddy serves Studio and the API from one origin.
 
-Остальное:
+Other:
 
-- Инварианты: новых нет.
-- Зависимости (`deps.allow`): без изменений.
-- Затронутые модули и контракты: только `apps/coordinator`; контракт `@framemesh/protocol` не меняется.
-- Новый маршрут — строка в таблице и свой предел тела: сейчас тело читается только через `readBody` (`server.ts`)
-  или `readCapped` (`upload.ts`), у обоих предел — обязательный аргумент; проверки, что новый код не читает `req`
-  сам, нет.
-- Вернуться к Fastify — отдельный ADR; повод — если число маршрутов или правил проверки вырастет заметно.
+- Invariants: none new.
+- Dependencies (`deps.allow`): unchanged.
+- Affected modules and contracts: only `apps/coordinator`; the `@framemesh/protocol` contract does not change.
+- A new route is a table row with its own body limit: today the body is read only via `readBody` (`server.ts`)
+  or `readCapped` (`upload.ts`), and both take the limit as a required argument; nothing checks that new code does not read `req`
+  itself.
+- Going back to Fastify needs a separate ADR; the trigger is a noticeable growth in routes or validation rules.

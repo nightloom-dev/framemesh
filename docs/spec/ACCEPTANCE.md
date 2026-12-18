@@ -1,287 +1,287 @@
-# Сценарии приёмки
+# Acceptance scenarios
 
-> Воркерам только на чтение. Только то, что проверяет машина; видео, слепой прогон, user validation и
-> квесты сюда не входят. Пока сценарий не реализован, тест лежит со `skip` — снимает лид в PR закрытия вехи.
+> Read-only for workers. Only what a machine checks; video, the blind run, user validation and
+> quests are not included. Until a scenario is implemented, its test stays `skip` — the lead removes it in the milestone-closing PR.
 >
-> Типы проверки:
-> - **e2e** — `npm run test:e2e` (`scripts/verify-e2e.ts`): HTTP, WS и CKB RPC против живого стенда на Pudge;
-> - **playwright** — `e2e/*.spec.ts`, Chromium, против стенда (`BASE_URL`) или режима Replay;
-> - **unit** — vitest в пакете; для coordinator — фейковый `fnn` на фикстурах из пробы M0;
-> - **blender** — скрипт `blender -b` того же образа, что у воркеров;
-> - **static** — проверка репо и конфигов в CI.
+> Check types:
+> - **e2e** — `npm run test:e2e` (`scripts/verify-e2e.ts`): HTTP, WS and CKB RPC against the live stand on Pudge;
+> - **playwright** — `e2e/*.spec.ts`, Chromium, against the stand (`BASE_URL`) or Replay mode;
+> - **unit** — vitest in the package; for coordinator — a fake `fnn` on fixtures from the M0 probe;
+> - **blender** — a `blender -b` script on the same image as the workers;
+> - **static** — repo and config checks in CI.
 
-## M0 — фундамент
+## M0 — foundation
 
-### AC-0.1 Гейт зелёный
-Шаги: свежий `main` → `scripts/verify` локально и в CI.
-Ожидаемое: код 0; npm workspaces собираются, typecheck, lint, unit проходят.
-Проверка: static.
+### AC-0.1 Gate is green
+Steps: fresh `main` → `scripts/verify` locally and in CI.
+Expected: exit code 0; npm workspaces build, typecheck, lint and unit pass.
+Check: static.
 SPEC: §3.1, §3.2.
 
-### AC-0.2 Пробы записаны
-Шаги: открыть `docs/architecture/contracts/fnn-rpc.md`, фикстуры `packages/fnn`, заметки проб Blender и ccc.
-Ожидаемое: для каждого RPC из §2.3 есть реальный запрос и ответ с Pudge (`v0.10.1`); тест проверяет, что
-фикстура каждого метода существует и парсится типами `packages/fnn`.
-Проверка: unit (`packages/fnn`).
+### AC-0.2 Probes recorded
+Steps: open `docs/architecture/contracts/fnn-rpc.md`, the `packages/fnn` fixtures, the Blender and ccc probe notes.
+Expected: every RPC from §2.3 has a real request and response from Pudge (`v0.10.1`); a test checks that each
+method's fixture exists and parses with the `packages/fnn` types.
+Check: unit (`packages/fnn`).
 SPEC: §2.2, §2.3.
 
-### AC-0.3 Контракт protocol v0
-Шаги: фикстуры всех DTO §6.1, событий §6.2 и сообщений §6.3 → typecheck с `satisfies` по типам `protocol`.
-Ожидаемое: все фикстуры валидны; моки web и тесты coordinator используют эти же фикстуры.
-Проверка: unit (`packages/protocol`).
+### AC-0.3 Contract protocol v0
+Steps: fixtures for all DTOs of §6.1, events of §6.2 and messages of §6.3 → typecheck with `satisfies` against the `protocol` types.
+Expected: all fixtures are valid; web mocks and coordinator tests use these same fixtures.
+Check: unit (`packages/protocol`).
 SPEC: §4.7, §6.
 
-## Протокол и верификатор
+## Protocol and verifier
 
-### AC-1 Крипто кадра
-Шаги: зашифровать PNG по §4.3 → расшифровать тем же ключом; затем ключом ≠ preimage; затем с `aad` другого
-`k` и другого `node_id`; `SHA-256(preimage)` из фикстуры `new_invoice`.
-Ожидаемое: расшифровка совпадает побайтно; остальные случаи → `GCM_AUTH_FAIL`; `SHA-256(preimage)` равен
-`payment_hash` реального инвойса; кодирование `aad` совпадает с тест-векторами §4.7.
-Проверка: unit (`packages/protocol`).
+### AC-1 Frame crypto
+Steps: encrypt a PNG per §4.3 → decrypt with the same key; then with a key ≠ preimage; then with the `aad` of another
+`k` and another `node_id`; `SHA-256(preimage)` from the `new_invoice` fixture.
+Expected: decryption matches byte for byte; the other cases → `GCM_AUTH_FAIL`; `SHA-256(preimage)` equals the
+`payment_hash` of the real invoice; `aad` encoding matches the §4.7 test vectors.
+Check: unit (`packages/protocol`).
 SPEC: §4.3, §4.7.
 
-### AC-2 Тест-векторы верификатора
-Шаги: кадры трёх демо-сцен с эталонами и тайлами → `verifyFrame`; подделки: чёрный кадр, шум, кадр `k+5`,
-апскейл 1/8 при 4 spp, полное разрешение при 4 spp.
-Ожидаемое: честные → `PASS`; чёрный, шум, чужой → `SSIM_FAIL`; апскейл → `TILE_FAIL` при `ssim ≥ SSIM_MIN`;
+### AC-2 Verifier test vectors
+Steps: frames of the three demo scenes with reference renders and tiles → `verifyFrame`; forgeries: black frame, noise, frame `k+5`,
+1/8 upscale at 4 spp, full resolution at 4 spp.
+Expected: honest → `PASS`; black, noise, foreign → `SSIM_FAIL`; upscale → `TILE_FAIL` with `ssim ≥ SSIM_MIN`;
 4 spp → `TILE_FAIL`.
-Проверка: unit (`packages/protocol`).
+Check: unit (`packages/protocol`).
 SPEC: §5.1, §5.2.
 
-### AC-3 Браузер и Node дают одинаковый вердикт
-Шаги: те же векторы, что в AC-2, прогнать в Chromium (страница грузит бандл `protocol`) и в Node.
-Ожидаемое: вердикты совпадают, `ssim`, `tile_score`, `laplace_ratio` отличаются не больше чем на 1e-9.
-Проверка: playwright.
+### AC-3 Browser and Node give the same verdict
+Steps: run the same vectors as in AC-2 in Chromium (the page loads the `protocol` bundle) and in Node.
+Expected: verdicts match; `ssim`, `tile_score`, `laplace_ratio` differ by at most 1e-9.
+Check: playwright.
 SPEC: §4.5.
 
-### AC-4 Проверки инвойса
-Шаги: artist-agent получает инвойс с неверной суммой; payee другого воркера; `hash_algorithm` `ckb_hash`;
-уже встречавшийся `payment_hash`; чужой `description`; `get_payment` = `Success` без `payment_preimage`.
-Ожидаемое: в первых пяти случаях `send_payment` не вызывается, CB `INVOICE_FAIL`, `loss` = 0; в шестом кадр
-не проверяется и не попадает в таймлайн.
-Проверка: unit (coordinator, фейковый `fnn`).
+### AC-4 Invoice checks
+Steps: artist-agent receives an invoice with a wrong amount; another worker's payee; `hash_algorithm` `ckb_hash`;
+an already seen `payment_hash`; a foreign `description`; `get_payment` = `Success` without `payment_preimage`.
+Expected: in the first five cases `send_payment` is not called, CB `INVOICE_FAIL`, `loss` = 0; in the sixth the frame
+is not verified and does not reach the timeline.
+Check: unit (coordinator, fake `fnn`).
 SPEC: §4.4.
 
-### AC-5 Один кадр в полёте, бан, новый тайл
-Шаги: джоб на 10 кадров с тремя фейковыми воркерами; один отдаёт плохой кадр.
-Ожидаемое: ни один воркер не получает `assign` до вердикта по своему предыдущему кадру; после FAIL
-забаненный не получает заданий до конца джоба; переназначенный кадр получает новые `(x_k, y_k)`.
-Проверка: unit (coordinator).
+### AC-5 One frame in flight, ban, new tile
+Steps: a 10-frame job with three fake workers; one returns a bad frame.
+Expected: no worker gets `assign` before the verdict on its previous frame; after FAIL the
+banned worker gets no assignments until the job ends; the reassigned frame gets new `(x_k, y_k)`.
+Check: unit (coordinator).
 SPEC: §4.6, §5.3.
 
-### AC-6 Тайл не утекает
-Шаги: записать все сообщения coordinator → worker за джоб; до `frame_paid(k)` запросить `GET /api/jobs/:id/refs/:k`.
-Ожидаемое: в сообщениях воркеру только поля `assign` из §6.3, координат, эталонов и тайлов нет; refs до
-оплаты → 404, после → 200.
-Проверка: unit (coordinator) + e2e.
+### AC-6 Tile does not leak
+Steps: record all coordinator → worker messages during a job; before `frame_paid(k)` request `GET /api/jobs/:id/refs/:k`.
+Expected: messages to the worker contain only the `assign` fields from §6.3, with no coordinates, reference renders or tiles; refs before
+payment → 404, after → 200.
+Check: unit (coordinator) + e2e.
 SPEC: §4.6, §6.1.
 
-## Живой стенд
+## Live stand
 
-### AC-7 Стенд готов
-Шаги: `GET /api/health`, `GET /api/network`; каждую funding tx — в CKB RPC `get_transaction`.
-Ожидаемое: health 200; 5 нод с `node_id`; каналы Artist→Hub и Hub→W1..3 в `ChannelReady`; у Hub в пирах
-публичная нода Pudge; funding tx найдены; ссылки вида `https://pudge.explorer.nervos.org/transaction/0x…`.
-Проверка: e2e.
+### AC-7 Stand is ready
+Steps: `GET /api/health`, `GET /api/network`; look up each funding tx via CKB RPC `get_transaction`.
+Expected: health 200; 5 nodes with `node_id`; Artist→Hub and Hub→W1..3 channels in `ChannelReady`; Hub's peers include
+the public Pudge node; funding txs are found; links of the form `https://pudge.explorer.nervos.org/transaction/0x…`.
+Check: e2e.
 SPEC: §3.3, §6.1.
 
-### AC-8 Джоб из 10 кадров
-Шаги: снять балансы (`/api/network`), запустить джоб на 10 кадров демо-сцены, дождаться `job_done`, снять балансы.
-Ожидаемое: 10 × `PASS`; у каждого кадра `SHA-256(preimage) = payment_hash`; `Δartist = Δworker + hub_fee`
-до shannon; `hub_fee` = 5% суммы с точностью до округления; заработали только воркеры, получавшие кадры.
-Проверка: e2e.
+### AC-8 10-frame job
+Steps: take balances (`/api/network`), start a 10-frame job on a demo scene, wait for `job_done`, take balances.
+Expected: 10 × `PASS`; for every frame `SHA-256(preimage) = payment_hash`; `Δartist = Δworker + hub_fee`
+to the shannon; `hub_fee` = 5% of the amount up to rounding; only workers that received frames earned.
+Check: e2e.
 SPEC: §3.3, §4.
 
-### AC-9 Атака `wrong_key`
-Шаги: `POST /api/demo/rogue {worker: "W2", mode: "wrong_key"}`, джоб на 10 кадров.
-Ожидаемое: `circuit_breaker` с `GCM_AUTH_FAIL`, `loss` = цена кадра + комиссия; Δartist = 11 × (цена + комиссия);
-кадр переназначен W1 или W3 и прошёл; W2 до конца джоба без `frame_assigned`; режим после CB сброшен.
-Проверка: e2e.
+### AC-9 `wrong_key` attack
+Steps: `POST /api/demo/rogue {worker: "W2", mode: "wrong_key"}`, a 10-frame job.
+Expected: `circuit_breaker` with `GCM_AUTH_FAIL`, `loss` = frame price + fee; Δartist = 11 × (price + fee);
+the frame is reassigned to W1 or W3 and passes; W2 gets no `frame_assigned` until the job ends; the mode is reset after the CB.
+Check: e2e.
 SPEC: §5.3, §5.4.
 
-### AC-10 Атака `garbage`
-Шаги: как AC-9 с `mode: "garbage"`.
-Ожидаемое: `SSIM_FAIL`, потеря 1 кадр, кадр переназначен и прошёл, все 10 кадров `PASS`.
-Проверка: e2e.
+### AC-10 `garbage` attack
+Steps: as AC-9 with `mode: "garbage"`.
+Expected: `SSIM_FAIL`, loss of 1 frame, the frame is reassigned and passes, all 10 frames `PASS`.
+Check: e2e.
 SPEC: §5.1, §5.4.
 
-### AC-11 Атака `upscale`
-Шаги: как AC-9 с `mode: "upscale"`.
-Ожидаемое: `TILE_FAIL` при `ssim ≥ SSIM_MIN` у этого кадра; потеря 1 кадр; кадр переназначен и прошёл.
-Проверка: e2e.
+### AC-11 `upscale` attack
+Steps: as AC-9 with `mode: "upscale"`.
+Expected: `TILE_FAIL` with `ssim ≥ SSIM_MIN` for that frame; loss of 1 frame; the frame is reassigned and passes.
+Check: e2e.
 SPEC: §5.1, §5.4.
 
 ### AC-12 Pause, Resume, Cancel
-Шаги: джоб на 24 кадра; после третьего `frame_paid` — Pause; ждать 10 с; Resume; во втором джобе — Cancel.
-Ожидаемое: за 10 с после ответа на Pause нет новых `frame_paid`, а `local_balance` Artist не меняется после
-завершения платежей в полёте; после Resume все кадры `PASS`; после Cancel lock снят, новый джоб стартует сразу.
-Проверка: e2e.
+Steps: a 24-frame job; after the third `frame_paid` — Pause; wait 10 s; Resume; in a second job — Cancel.
+Expected: for 10 s after the Pause response there are no new `frame_paid`, and Artist's `local_balance` does not change once
+in-flight payments complete; after Resume all frames `PASS`; after Cancel the lock is released and a new job starts immediately.
+Check: e2e.
 SPEC: §6.4.
 
-### AC-13 Anchor на L1
-Шаги: после AC-8 — `POST /api/jobs/:id/anchor` дважды; затем anchor другого джоба.
-Ожидаемое: `tx_hash` находится через `get_transaction`; новая Reputation Cell с тем же Type ID, её data —
-receipt с `job_id`, `verified`, `failed`, `cb_trips` и `merkle_root`, равным локально посчитанному по
-`payment_hash` джоба; повторный anchor — тот же `tx_hash`; следующий anchor тратит выход предыдущего.
-Проверка: e2e.
+### AC-13 Anchor on L1
+Steps: after AC-8 — `POST /api/jobs/:id/anchor` twice; then anchor another job.
+Expected: `tx_hash` is found via `get_transaction`; a new Reputation Cell with the same Type ID, whose data is a
+receipt with `job_id`, `verified`, `failed`, `cb_trips` and a `merkle_root` equal to the one computed locally from the
+job's `payment_hash` values; a repeat anchor returns the same `tx_hash`; the next anchor spends the previous one's output.
+Check: e2e.
 SPEC: §7.2.
 
 ### AC-14 Stake Cells
-Шаги: через индексатор CKB найти ячейки по lock каждого воркера; повторно запустить `register-workers.ts`.
-Ожидаемое: у W1–W3 по одной Stake Cell, `fnn_node_id` в data равен `node_id` из `node_info`; повторный запуск
-новых ячеек не создаёт.
-Проверка: e2e.
+Steps: via the CKB indexer find cells by each worker's lock; run `register-workers.ts` again.
+Expected: W1–W3 have one Stake Cell each, `fnn_node_id` in data equals `node_id` from `node_info`; the rerun
+creates no new cells.
+Check: e2e.
 SPEC: §7.1.
 
-### AC-15 Очередь и rate limit
-Шаги: запустить джоб; сразу второй; затем серия `POST /api/jobs` с одного IP сверх лимита.
-Ожидаемое: второй джоб `queued` с `eta_s`, стартует после первого, двух `running` одновременно нет; сверх
-лимита — 429.
-Проверка: e2e.
+### AC-15 Queue and rate limit
+Steps: start a job; immediately a second one; then a series of `POST /api/jobs` from one IP above the limit.
+Expected: the second job is `queued` with `eta_s` and starts after the first; never two `running` at once; above the
+limit — 429.
+Check: e2e.
 SPEC: §6.4.
 
-### AC-16 RPC закрыт снаружи
-Шаги: с внешнего хоста TCP-подключение к публичному адресу стенда на порты RPC `fnn`; разбор
+### AC-16 RPC closed from outside
+Steps: from an external host, open TCP connections to the stand's public address on the `fnn` RPC ports; parse
 `infra/docker-compose.yml`.
-Ожидаемое: снаружи открыты только 80 и 443; в compose `ports:` есть только у Caddy.
-Проверка: e2e (внешний хост) + static.
+Expected: only 80 and 443 are open from outside; in compose only Caddy has `ports:`.
+Check: e2e (external host) + static.
 SPEC: §3.3, §10.5.
 
-### AC-17 Метрики на 30 кадрах
-Шаги: джоб на 30 кадров → `scripts/metrics.ts` по его `metrics.jsonl`.
-Ожидаемое: 30 строк со всеми полями §10.3; таблица p50 и p95 `payment_ms` и `verify_ms`, success rate 30/30,
+### AC-17 Metrics on 30 frames
+Steps: a 30-frame job → `scripts/metrics.ts` on its `metrics.jsonl`.
+Expected: 30 lines with all §10.3 fields; a table of p50 and p95 for `payment_ms` and `verify_ms`, success rate 30/30,
 `blob_bytes`, `fee`.
-Проверка: e2e.
+Check: e2e.
 SPEC: §10.3.
 
-### AC-18 Ребаланс
-Шаги: выставить `ARTIST_MIN_BALANCE_SHANNONS` выше текущего баланса Artist, запустить ребаланс; повторить во
-время live-джоба.
-Ожидаемое: без джоба баланс Artist поднимается выше порога платежами W→Hub→Artist; во время джоба ребаланс
-не идёт.
-Проверка: e2e.
+### AC-18 Rebalance
+Steps: set `ARTIST_MIN_BALANCE_SHANNONS` above Artist's current balance, run the rebalance; repeat during
+a live job.
+Expected: with no job, Artist's balance rises above the threshold through W→Hub→Artist payments; during a job the rebalance
+does not run.
+Check: e2e.
 SPEC: §10.2.
 
-## Blender и загрузка
+## Blender and upload
 
-### AC-19 Скрипты внутри `.blend` не выполняются
-Шаги: `.blend` с авто-запускаемым текстовым скриптом и драйвером-выражением, которые пишут файл-маркер →
-рендер воркером.
-Ожидаемое: рендер успешен, маркера нет; в argv процесса Blender есть `--disable-autoexec`.
-Проверка: blender + unit (сборка argv).
+### AC-19 Scripts inside `.blend` do not run
+Steps: a `.blend` with an auto-run text script and a driver expression that write a marker file →
+rendered by a worker.
+Expected: the render succeeds, no marker; the Blender process argv contains `--disable-autoexec`.
+Check: blender + unit (argv assembly).
 SPEC: §8.1, §8.2.
 
-### AC-20 Лимиты песочницы
-Шаги: сцена с огромным spp; из контейнера воркера `curl https://example.com` и запрос к RPC `fnn-artist`;
-разбор compose.
-Ожидаемое: процесс убит через 60 с, `frame_error`, воркер жив; argv содержит `-t 2`; сеть наружу и RPC Artist
-недоступны; у воркеров заданы лимиты памяти и CPU, `read_only: true`, tmpfs `/tmp`.
-Проверка: blender + e2e (на стенде) + static.
+### AC-20 Sandbox limits
+Steps: a scene with huge spp; from the worker container, `curl https://example.com` and a request to the `fnn-artist` RPC;
+parse compose.
+Expected: the process is killed after 60 s, `frame_error`, the worker stays alive; argv contains `-t 2`; the outside network and Artist RPC
+are unreachable; workers have memory and CPU limits, `read_only: true`, tmpfs `/tmp`.
+Check: blender + e2e (on the stand) + static.
 SPEC: §8.2, §3.3.
 
-### AC-21 Проверка загружаемого файла
-Шаги: `POST /api/jobs` с PNG, переименованным в `.blend`; с файлом 26 МБ; с `.blend` в gzip и в zstd; с
-gzip-архивом не-Blender файла; с обычным `.blend`.
-Ожидаемое: 400; 413; принят; принят; 400; принят.
-Проверка: unit (coordinator) + e2e.
+### AC-21 Uploaded file validation
+Steps: `POST /api/jobs` with a PNG renamed to `.blend`; with a 26 MB file; with a `.blend` in gzip and in zstd; with a
+gzip archive of a non-Blender file; with a plain `.blend`.
+Expected: 400; 413; accepted; accepted; 400; accepted.
+Check: unit (coordinator) + e2e.
 SPEC: §8.3.
 
 ## UI
 
-### AC-22 До оплаты по сети только шифротекст
-Шаги: Playwright пишет все HTTP-ответы и WS-кадры за живой джоб.
-Ожидаемое: для каждого `k` до `frame_paid(k)`: ответы `/api/frames/:job/:k` — `application/octet-stream`,
-не начинаются с сигнатуры PNG `89 50 4E 47`, энтропия ≥ 7,9 бит на байт; `refs/k` не отдавались с 200;
-preimage кадра `k` в WS не встречается. После оплаты: длина blob = длина расшифрованного PNG + 16, canvas
-кадра непустой.
-Проверка: playwright.
+### AC-22 Only ciphertext on the network before payment
+Steps: Playwright records all HTTP responses and WS frames during a live job.
+Expected: for each `k` before `frame_paid(k)`: `/api/frames/:job/:k` responses are `application/octet-stream`,
+do not start with the PNG signature `89 50 4E 47`, entropy ≥ 7.9 bits per byte; `refs/k` was never served with 200;
+frame `k`'s preimage does not appear in WS. After payment: blob length = decrypted PNG length + 16, the frame
+canvas is non-empty.
+Check: playwright.
 SPEC: §4.6, §9.1.
 
-### AC-23 Живой флоу в UI
-Шаги: на свободном стенде открыть `/network`, затем `/studio`, запустить сцену, дождаться конца в
-Studio, открыть кадр в Inspector, нажать Anchor.
-Ожидаемое: первый `frame_assigned` ≤ 5 с после клика; на `/network` Topology — 5 нод, балансы, ссылки на
-funding tx; после старта адрес — `/studio/<id>`; кадр сначала мозаика, затем изображение; в Inspector все поля §9.1 и `SHA-256 match ✓`; видео играет
-(`duration` > 0); ZIP содержит все PNG; после Anchor — ссылка на Explorer с `tx_hash`.
-Проверка: playwright.
+### AC-23 Live flow in the UI
+Steps: on an idle stand open `/network`, then `/studio`, start a scene, wait for it to finish in
+Studio, open a frame in Inspector, press Anchor.
+Expected: first `frame_assigned` ≤ 5 s after the click; on `/network` Topology shows 5 nodes, balances, links to
+funding txs; after start the URL is `/studio/<id>`; the frame is first a mosaic, then an image; Inspector shows all §9.1 fields and `SHA-256 match ✓`; the video plays
+(`duration` > 0); the ZIP contains all PNGs; after Anchor — an Explorer link with `tx_hash`.
+Check: playwright.
 SPEC: §9.1, §6.2; ADR-0023.
 
-### AC-24 Атаки и Pause в UI
-Шаги: для каждого из трёх режимов — джоб с `/studio` и Chaos test во вкладке Workers; отдельно —
-Pause на середине.
-Ожидаемое: красный баннер CB с причиной своего режима и потерей; W2 помечен отрезанным во вкладке Workers; джоб доходит до 100%;
-для `upscale` видны два непустых увеличенных тайла. На паузе показан остаток Artist, новых оплаченных кадров
-в логе 10 с нет.
-Проверка: playwright.
+### AC-24 Attacks and Pause in the UI
+Steps: for each of the three modes — a job from `/studio` and Chaos test in the Workers tab; separately —
+Pause midway.
+Expected: a red CB banner with its mode's reason and the loss; W2 is marked as cut off in the Workers tab; the job reaches 100%;
+for `upscale`, two non-empty enlarged tiles are visible. While paused, Artist's remaining balance is shown, and no new paid frames
+appear in the log for 10 s.
+Check: playwright.
 SPEC: §9.1, §5.4.
 
-### AC-25 Расхождение вердиктов видно
-Шаги: Playwright подменяет в WS `verdict` одного `frame_verified` на противоположный.
-Ожидаемое: на этом кадре предупреждение о расхождении браузера и сервера.
-Проверка: playwright.
+### AC-25 Verdict mismatch is visible
+Steps: Playwright replaces the `verdict` of one `frame_verified` in WS with the opposite.
+Expected: that frame shows a browser/server mismatch warning.
+Check: playwright.
 SPEC: §4.5.
 
-### AC-26 Replay работает без сервера и с настоящей криптой
-Шаги: открыть `/recording`; заблокировать все запросы к `/api` и `/ws`; проиграть запись; затем подменить
-один байт в blob одного кадра записи.
-Ожидаемое: в шапке значок записи (Recording); запись проигрывается целиком, включая CB и Inspector с `SHA-256 match ✓`; кадр с
-подменённым байтом → `GCM_AUTH_FAIL`.
-Проверка: playwright.
+### AC-26 Replay works without a server and with real crypto
+Steps: open `/recording`; block all requests to `/api` and `/ws`; play the recording; then alter
+one byte in the blob of one recorded frame.
+Expected: the header shows the recording badge (Recording); the recording plays in full, including CB and Inspector with `SHA-256 match ✓`; the frame with
+the altered byte → `GCM_AUTH_FAIL`.
+Check: playwright.
 SPEC: §9.4.
 
-### AC-27 Страница `/guide`
-Шаги: открыть `/guide`.
-Ожидаемое: 5 шагов с чекбоксами (§9.2); таблица со всеми строками §11; таблица метрик; ссылка на add-on
-отдаёт `.py` с кодом 200.
-Проверка: playwright.
+### AC-27 `/guide` page
+Steps: open `/guide`.
+Expected: 5 steps with checkboxes (§9.2); a table with all §11 rows; a metrics table; the add-on link
+serves the `.py` with code 200.
+Check: playwright.
 SPEC: §9.2, §11.
 
-### AC-28 Ноль ошибок в Console
-Шаги: AC-23 и AC-26 со сбором `console` и `pageerror`.
-Ожидаемое: 0 ошибок.
-Проверка: playwright.
+### AC-28 Zero errors in Console
+Steps: AC-23 and AC-26 while collecting `console` and `pageerror`.
+Expected: 0 errors.
+Check: playwright.
 SPEC: §9.3.
 
-### AC-29 Вёрстка
-Шаги: Studio на записи (`/recording`, запись проиграна, кадр выбран), `/studio`, `/renders`, `/network`,
-`/addon` и `/guide` на 1440×900, 1280×720, 375×812; скриншоты в артефакты.
-Ожидаемое: нет горизонтального скролла ни на одной странице; в Studio на 1440×900 и 1280×720 три колонки
-(управление рендером, кадр с сеткой, Inspector) видимы и не пересекаются; у элементов с
-числами и хэшами `scrollWidth ≤ clientWidth`.
-Проверка: playwright.
+### AC-29 Layout
+Steps: Studio on a recording (`/recording`, recording played, frame selected), `/studio`, `/renders`, `/network`,
+`/addon` and `/guide` at 1440×900, 1280×720, 375×812; screenshots go to artifacts.
+Expected: no horizontal scroll on any page; in Studio at 1440×900 and 1280×720 the three columns
+(render controls, frame with grid, Inspector) are visible and do not overlap; elements with
+numbers and hashes have `scrollWidth ≤ clientWidth`.
+Check: playwright.
 SPEC: §9.3; ADR-0023.
 
-### AC-33 Структура сайта
-Шаги: открыть `/`; пройти по вкладкам шапки и кнопке Guide; открыть `/?mode=replay`, `/?job=<id>`, старые
-`/app`, `/app/renders/<id>`, `/app/replay` и несуществующий путь; открыть `/studio` при недоступном `/api`.
-Ожидаемое: `/` → `/studio`; вкладки Studio, Renders, Fleet & Network, Add-on и Guide открываются без
-перезагрузки страницы (шапка — тот же элемент DOM); `/?mode=replay` и `/app/replay` → `/recording`,
-`/?job=<id>` и `/app/renders/<id>` → `/studio/<id>`, `/app` → `/studio`; несуществующий путь — «Not found»
-со ссылкой в Studio; при недоступном `/api` на `/studio` одно состояние «стенд недоступен» со ссылкой на
-запись, без выключенных панелей; `/framemesh_addon.py` со страницы `/addon` отдаётся с кодом 200; на
-`/recording` запросов к `/api` и `/ws` нет.
-Проверка: playwright.
+### AC-33 Site structure
+Steps: open `/`; go through the header tabs and the Guide button; open `/?mode=replay`, `/?job=<id>`, the old
+`/app`, `/app/renders/<id>`, `/app/replay` and a non-existent path; open `/studio` with `/api` unavailable.
+Expected: `/` → `/studio`; the Studio, Renders, Fleet & Network, Add-on and Guide tabs open without
+a page reload (the header is the same DOM element); `/?mode=replay` and `/app/replay` → `/recording`,
+`/?job=<id>` and `/app/renders/<id>` → `/studio/<id>`, `/app` → `/studio`; a non-existent path shows "Not found"
+with a link to Studio; with `/api` unavailable, `/studio` shows a single "stand unavailable" state with a link to the
+recording and no disabled panels; `/framemesh_addon.py` from the `/addon` page is served with code 200; on
+`/recording` there are no requests to `/api` and `/ws`.
+Check: playwright.
 SPEC: §9.1; ADR-0023.
 
-## Add-on и репо
+## Add-on and repo
 
 ### AC-30 Add-on
-Шаги: `blender -b` ставит и включает `framemesh_addon.py`, вызывает оператор «Render on FrameMesh» против стенда.
-Ожидаемое: панель FrameMesh зарегистрирована в Render Properties; создан джоб; в `scene.render.filepath`
-скачаны PNG всех кадров.
-Проверка: blender.
+Steps: `blender -b` installs and enables `framemesh_addon.py`, calls the "Render on FrameMesh" operator against the stand.
+Expected: the FrameMesh panel is registered in Render Properties; a job is created; PNGs of all frames are downloaded to
+`scene.render.filepath`.
+Check: blender.
 SPEC: §8.5.
 
-### AC-31 Чистый clone
-Шаги: CI клонирует репо в пустой каталог и выполняет команды из README: `npm ci`, сборка, unit; `docker compose
-config` с `.env.example`.
-Ожидаемое: всё без ручных правок, код 0.
-Проверка: static.
+### AC-31 Clean clone
+Steps: CI clones the repo into an empty directory and runs the README commands: `npm ci`, build, unit; `docker compose
+config` with `.env.example`.
+Expected: everything works without manual edits, exit code 0.
+Check: static.
 SPEC: §1.2.
 
-### AC-32 Секреты и env
-Шаги: gitleaks по репо; поиск `process.env.*` в коде.
-Ожидаемое: секретов нет; каждая переменная из кода есть в `.env.example`.
-Проверка: static.
+### AC-32 Secrets and env
+Steps: gitleaks over the repo; search for `process.env.*` in the code.
+Expected: no secrets; every variable used in the code is in `.env.example`.
+Check: static.
 SPEC: §10.4, §10.5.

@@ -1,4 +1,4 @@
 # tests
 
-Unit и integration (vitest): `tests/<модуль>/*.test.ts` или рядом с кодом `src/**/*.test.ts`.
-Число тестов не должно падать относительно main (`verify:test-count`).
+Unit and integration (vitest): `tests/<module>/*.test.ts` or next to the code in `src/**/*.test.ts`.
+The test count must not drop relative to main (`verify:test-count`).

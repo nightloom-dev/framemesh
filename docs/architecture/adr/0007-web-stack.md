@@ -1,37 +1,37 @@
-# ADR-0007: Стек web — React + Vite без лишних библиотек
+# ADR-0007: Web stack: React + Vite without extra libraries
 
-- Статус: accepted
-- Дата: 2026-12-13
-- Машина/автор: naezo (модуль web)
-- Задача: M1, PHASE0 N4
+- Status: accepted
+- Date: 2026-12-13
+- Machine/author: naezo (web module)
+- Task: M1, PHASE0 N4
 
-## Контекст
+## Context
 
-SPEC §3.1: React + Vite + TS, WebCrypto, Canvas. Две страницы (`/`, `/guide`), состояние — поток событий
-джоба (SPEC §6.2) и Replay (§9.4); правило «простой код без лишних зависимостей» (§1.2).
+SPEC §3.1: React + Vite + TS, WebCrypto, Canvas. Two pages (`/`, `/guide`); state is the job event stream
+(SPEC §6.2) and Replay (§9.4); the rule "simple code without needless dependencies" (§1.2).
 
-## Варианты
+## Options
 
-1. React + Vite + роутер + стейт-менеджер + UI-кит.
-2. React + Vite, остальное — платформа: `location.pathname`, `useReducer`, CSS-переменные, `<video>`, Canvas.
+1. React + Vite + router + state manager + UI kit.
+2. React + Vite, the rest from the platform: `location.pathname`, `useReducer`, CSS variables, `<video>`, Canvas.
 
-## Решение
+## Decision
 
-Вариант 2.
-- Зависимости `apps/web`: `react`, `react-dom`; dev — `vite`, `@types/react`, `@types/react-dom`.
-  `@vitejs/plugin-react` не нужен: Vite 8 сам компилирует TSX (`jsx: react-jsx` в tsconfig), Fast Refresh
-  не критичен.
-- Маршруты — по `location.pathname` (`/`, `/guide`); состояние джоба — чистый редьюсер над `JobEvent`
-  (тестируется vitest без DOM); стили — переменные тёмной темы в `styles.css`, CSS области — файлом рядом с её
-  компонентом; моноширинный шрифт системный.
-- Источник событий один интерфейс: live (`/ws/jobs/:id` + `/api`) и Replay (`/replay/<run>/…` статикой,
-  формат `ReplayManifest`). Проверка кадра — `verifyFrame` из `@framemesh/protocol` в браузере.
-- Dev: `vite` проксирует `/api` и `/ws` на `COORDINATOR_URL` (по умолчанию `http://localhost:8080`).
-- AC-3: e2e собирает `@framemesh/protocol` через `vite build` (lib, в память) и грузит в страницу —
-  тестовый код не попадает в продукт.
+Option 2.
+- `apps/web` dependencies: `react`, `react-dom`; dev: `vite`, `@types/react`, `@types/react-dom`.
+  `@vitejs/plugin-react` is not needed: Vite 8 compiles TSX itself (`jsx: react-jsx` in tsconfig); Fast Refresh
+  is not critical.
+- Routes by `location.pathname` (`/`, `/guide`); job state is a pure reducer over `JobEvent`
+  (tested by vitest without DOM); styles: dark theme variables in `styles.css`, an area's CSS in a file next to its
+  component; system monospace font.
+- The event source is one interface: live (`/ws/jobs/:id` + `/api`) and Replay (`/replay/<run>/…` as static files,
+  `ReplayManifest` format). Frame check: `verifyFrame` from `@framemesh/protocol` in the browser.
+- Dev: `vite` proxies `/api` and `/ws` to `COORDINATOR_URL` (default `http://localhost:8080`).
+- AC-3: e2e builds `@framemesh/protocol` with `vite build` (lib, in memory) and loads it into the page;
+  test code does not ship in the product.
 
-## Последствия
+## Consequences
 
 - `deps.allow`: react, react-dom, vite, @types/react, @types/react-dom → ADR-0007.
-- `apps/web/tsconfig.json` переопределяет `module/moduleResolution: Bundler`, `jsx: react-jsx`.
-- Новые UI-библиотеки — только новым ADR.
+- `apps/web/tsconfig.json` overrides `module/moduleResolution: Bundler`, `jsx: react-jsx`.
+- New UI libraries only via a new ADR.
