@@ -26,9 +26,9 @@ The site around the job page: routes, navigation, the shell (header), the networ
 
 ## Theme
 
-`src/styles.css`: dark Radix Colors scales (values copied, no package — ADR-0007) and the roles built on them (`--bg`, `--panel`, `--fill`, `--border`, `--border-control`, `--text`, `--muted`, `--accent`, `--ok`, `--danger`, …). Area and page css use roles only: no hex, no scale steps. Colour goes to the status dot and to a deviation (a failed frame, a cut-off worker); text of a normal state stays plain; blue is for focus and selection. `.num` is tabular figures in the body font; monospace (`--mono`) is for hashes and addresses. One main action per screen: `button.primary` / `a.button.primary`.
+`src/styles.css`: dark Radix Colors scales (copied, no package — ADR-0007) and roles on them (`--bg`, `--panel`, `--text`, `--muted`, `--accent`, `--ok`, `--danger`, …); area and page css use roles only. Colour marks the status dot and deviations; blue is focus and selection. `.num` is tabular figures, `--mono` is for hashes and addresses. One main action per screen: `.primary`.
 
-Shared pieces (classes in `styles.css`, components in `src/ui/`): `Status` + `statusTone` (`.status[data-tone]`: a dot and the word as it came, css capitalises it), `.stats` (a strip of numbers), `Notice` (title, one line, actions; `tone="warn"` for the offline stand), `.table` with `.r` for numeric columns, `.row-list`, `.segmented`, `.section-head`, `.copy-field` + `CopyButton`, `icons.tsx` (inline SVG, no library), `NewRenderLink` (to `/studio`; disabled while the stand is down).
+Shared pieces (`styles.css`, `src/ui/`): `Status` + `statusTone` (`.status[data-tone]`), `.stats`, `Notice` (`tone="warn"` for the offline stand), `.table` (`.r` numeric), `.row-list`, `.segmented`, `.section-head`, `.copy-field` + `CopyButton`, `icons.tsx` (inline SVG), `NewRenderLink` (to `/studio`; disabled while the stand is down).
 
 ## Pages
 
