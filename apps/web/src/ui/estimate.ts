@@ -7,7 +7,7 @@ export function estimate(frames: number, price: Shannons, feePpm: number): Shann
 }
 
 /** Наибольший fee_ppm каналов hub→w; сети нет или таких каналов нет — null (оценка без комиссии). */
-export function maxFeePpm(network: NetworkInfo | null): number | null {
+export function maxFeePpm(network: Pick<NetworkInfo, 'channels'> | null): number | null {
   const fees = network?.channels.filter((c) => c.from === 'hub').map((c) => c.fee_ppm) ?? [];
   return fees.length ? Math.max(...fees) : null;
 }

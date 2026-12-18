@@ -50,7 +50,7 @@ Each page is `src/pages/<Name>.tsx` + `<name>.css`; the root is `<main data-test
 `/app/renders/:id` (Live) and `/app/replay[/:run]` (`?speed=`), `page-job`. Mounts `JobSessionProvider` (new `key` per job or recording) around one column: JobControls (crumb, title, actions, a line of `job-status` and `jobSummary`), CbBanner, `network-strip` (NetworkStrip), RoguePanel (Live), Timeline with Inspector, PaymentLog, JobOutput. State (`pageState` in `ui/controls.ts`): `queue-info` (position, ETA, `watch-replay`; shown right after the job is created, from `JobInfo`), `session-error`, `job-reset` ("Start a new render") when the job is unknown, `stand-offline`.
 
 ### Network
-`/app/network`, `page-network`. `network-kind` next to the title, the TopologyBar (`topology-bar`: `node-<role>`, `channel-<from>-<to>`, `funding-link`, `hub-peers` as plain rows); tables turn into cards under 600 px; no session.
+`/app/network`, `page-network`: `network-kind` (price + Hub fee on top, network), `workers-table` (`workerRows`), TopologyBar (`topology-bar`, `node-<role>`, `channel-<from>-<to>`, `funding-link`, `hub-peers`); one column under 600 px; no session.
 
 ### Addon
 `/app/addon`, `page-addon`. `AddonInstall` (`src/guide/`, shared with `/guide`): `addon-steps` around `addon-link` (`/framemesh_addon.py`, `download`), the steps (`addonSteps`), `addon-origin` and `addon-copy`.
