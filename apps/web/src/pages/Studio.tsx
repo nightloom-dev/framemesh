@@ -186,7 +186,8 @@ function RightTabs() {
 function Open() {
   const { view, mode, jobId, error, jobNotFound, networkDown } = useJobSession();
   const state = pageState({ mode, status: view.status, error, jobNotFound, networkDown, jobId });
-  useEffect(() => { if (mode === 'live' && jobId && view.breakers.length) setTrips(localStorage, jobId, view.breakers.length); }, [mode, jobId, view.breakers.length]);
+  const trips = view.breakers.filter((b) => b.loss > 0).length; // INVOICE_FAIL: loss 0, оплаты не было
+  useEffect(() => { if (mode === 'live' && jobId && trips) setTrips(localStorage, jobId, trips); }, [mode, jobId, trips]);
   if (state === 'error' || state === 'offline') {
     return <Frame mode={mode} center={<><JobTitle />{state === 'offline' ? <StandOffline /> : <JobState state="error" />}</>} />;
   }

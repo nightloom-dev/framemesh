@@ -161,4 +161,7 @@ describe('trips из истории (CB), pending anchor, cancelled/failed', () 
     expect(rows.slice(1, 3).map((r) => r.anchorAfter)).toEqual([null, null]);
     expect(rows[3]!.anchorAfter).toBe('after 5 / 5');
   });
+  it('trips без статуса (Loading, forgotten, down): Lost пусто', () => {
+    for (const [st, down] of [[{}, false], [{ a: { kind: 'forgotten' } as StatusResult }, false], [{}, true]] as const) expect(buildRows([{ ...entry('a'), trips: 2 }], st, down)[0]!.lost).toBeNull();
+  });
 });

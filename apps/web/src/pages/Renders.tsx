@@ -16,7 +16,7 @@ import { buildRows, filterCounts, matchesFilter, summarize, watchStatuses, type 
 import './renders.css';
 
 /** История браузера и статусы с стенда; при `down` статусы не запрашиваются. */
-export function useRenderRows() {
+function useRenderRows() {
   const { network, down } = useNetwork();
   const [history, setHistory] = useState<RenderEntry[]>(() => loadRenders(localStorage));
   const [statuses, setStatuses] = useState<Record<string, StatusResult>>({});

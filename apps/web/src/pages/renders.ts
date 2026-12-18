@@ -67,7 +67,7 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, Statu
     const bad = ok ? ok.verdicts.filter((v) => v.verdict !== 'PASS') : [];
     const workers = [...new Set(bad.map((v) => workerLabel(v.worker)))];
     // verdicts хранит последний вердикт на кадр: после CB кадр пересчитан и стал PASS, срабатывание помнит только история (trips)
-    const lostCount = Math.max(e.trips ?? 0, bad.length);
+    const lostCount = ok ? Math.max(e.trips ?? 0, bad.length) : 0;
     const paidShannons = ok ? (ok.verdicts.length + lostCount - bad.length) * ok.price : 0;
     const lostShannons = ok ? lostCount * ok.price : 0;
     return {
