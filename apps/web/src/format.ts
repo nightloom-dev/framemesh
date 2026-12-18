@@ -59,3 +59,9 @@ export function paymentTotals(rows: { fee?: Shannons }[], price: Shannons | null
   const fee = rows.reduce((sum, r) => sum + (r.fee ?? 0), 0);
   return { frames: rows.length, paid: price == null ? null : price * rows.length + fee, fee };
 }
+
+/** Секунды как «0:12» (минуты:секунды). */
+export function formatClock(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}

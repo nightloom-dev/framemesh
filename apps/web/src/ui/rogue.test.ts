@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROGUE_MODES, type CircuitBreakerEvent } from '@framemesh/protocol';
 import { isNotFound } from '../api.ts';
-import { activeMode, arm, CB_REASON_TEXT, lossParts, postRogue, ROGUE_OPTIONS } from './rogue.ts';
+import { activeMode, arm, CB_REASON_TEXT, chaosNote, lossParts, postRogue, ROGUE_OPTIONS } from './rogue.ts';
 
 describe('rogue', () => {
   it('кнопки покрывают все ROGUE_MODES protocol без повторов', () => {
@@ -29,7 +29,7 @@ describe('rogue', () => {
     expect((e409 as Error).message).toBe('no worker');
   });
   it('подписи', () => {
-    expect(ROGUE_OPTIONS.map((m) => m.label)).toEqual(['Corrupted / Garbage Frame', 'Low-Sample / Upscale Cheat', 'Wrong AES Key']);
+    expect(ROGUE_OPTIONS.map((m) => m.label)).toEqual(['Garbage frame', 'Low-sample upscale', 'Wrong AES key']);
     expect(CB_REASON_TEXT.INVOICE_FAIL).toBe('Invalid Invoice');
   });
   it('режим действует до первого CB на W2 после включения, в том числе через смену джоба', () => {
@@ -58,5 +58,16 @@ describe('lossParts', () => {
     expect(lossParts(0, 15_000_000)).toBeNull();
     expect(lossParts(15_750_000, null)).toBeNull();
     expect(lossParts(1_000_000, 15_000_000)).toBeNull();
+  });
+});
+
+describe('chaosNote', () => {
+  it('ошибка главнее; включённый режим называется словами; иначе «ничего не включено»', () => {
+    expect(chaosNote('garbage', 'boom')).toBe('boom');
+    expect(chaosNote('upscale', null)).toContain('low-sample upscale');
+    expect(chaosNote(null, null)).toMatch(/^Nothing armed/);
+  });
+  it('у каждого режима есть подсказка, что проверка скажет', () => {
+    for (const o of ROGUE_OPTIONS) expect(o.hint).not.toBe('');
   });
 });

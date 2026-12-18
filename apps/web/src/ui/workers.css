@@ -1,0 +1,3 @@
+.workers .table th[scope='row'] { display: flex; flex-direction: column; gap: 2px; }
+.workers > a.button { margin-top: 16px; }
+.workers > p { margin: 16px 0 0; }

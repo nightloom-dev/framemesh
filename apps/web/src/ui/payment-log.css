@@ -16,7 +16,10 @@
 .payment-log .bad { color: var(--danger); }
 .payment-log td button, .payment-log td button:hover { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--border-hover); text-underline-offset: 3px; cursor: pointer; }
 .payment-log .show-all { margin-top: 12px; }
-/* телефон: комиссия, время и метрики — в Inspector кадра */
-@media (max-width: 599px) {
-  .payment-log .wide { display: none; }
-}
+.payment-log td { white-space: normal; }
+.payment-log td:first-child { width: 1%; white-space: nowrap; color: var(--muted); }
+.payment-log .ev-main { display: block; text-align: left; }
+.payment-log .ev-sub { display: block; color: var(--muted); font-size: 12px; }
+.payment-log .tag { display: inline-block; min-width: 64px; margin-right: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.payment-log .tag[data-tag='VERIFIED'] { color: var(--ok); }
+.payment-log .tag[data-tag='CB'], .payment-log .tag[data-tag='FAIL'] { color: var(--danger); }
