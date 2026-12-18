@@ -37,6 +37,7 @@ describe('jobReducer', () => {
         payment_hash: ev.frame_encrypted.payment_hash,
         nonce: ev.frame_encrypted.nonce,
         aad: ev.frame_encrypted.aad,
+        encrypted_ts: ev.frame_encrypted.ts,
         preimage: ev.frame_paid.preimage,
         fee: 15_000,
         payment_ms: 120,
