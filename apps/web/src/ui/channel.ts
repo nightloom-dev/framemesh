@@ -1,7 +1,6 @@
 import type { Hex, NetworkChannel, NetworkInfo, Shannons } from '@framemesh/protocol';
 import { workerLabel } from '../format.ts';
 import type { Balances } from '../state/job.ts';
-import { maxFeePpm } from './estimate.ts';
 
 /** Баланс канала всегда со стороны «to»-конца (Hub→Wi: Wi; Artist→Hub: Artist): до события — из сети, после — из balances. */
 export function channelBalance(c: NetworkChannel, b: Balances | null): { owner: string; shannons: Shannons } {
@@ -30,24 +29,20 @@ export interface ChannelPopover {
   capacity: Shannons;
   /** доля стороны Artist в канале, 0…100 (полоса) */
   share: number;
-  /** комиссия Hub из fee_ppm каналов hub→worker, «5%»; нет таких каналов — null */
-  feePct: string | null;
   nodeId: Hex | null;
   fundingTx: Hex;
 }
 
-/** Данные поповера чипа Channel: стороны канала Artist→Hub, ёмкость, комиссия, node id Artist и funding tx; сети или канала нет — null. */
+/** Данные поповера чипа Channel: стороны канала Artist→Hub, ёмкость, node id Artist и funding tx; сети или канала нет — null. */
 export function channelPopover(network: NetworkInfo | null): ChannelPopover | null {
   const { channel, balance } = artistChannel(network);
   if (!network || !channel || balance === null) return null;
   const total = balance + channel.remote_balance;
-  const ppm = maxFeePpm(network);
   return {
     yours: balance,
     hub: channel.remote_balance,
     capacity: channel.capacity,
     share: total > 0 ? (balance / total) * 100 : 0,
-    feePct: ppm === null ? null : `${+(ppm / 10_000).toFixed(2)}%`,
     nodeId: network.nodes.find((n) => n.role === 'artist')?.node_id ?? null,
     fundingTx: channel.funding_tx,
   };

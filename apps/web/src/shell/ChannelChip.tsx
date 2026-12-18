@@ -3,6 +3,7 @@ import { explorerTxUrl } from '../api.ts';
 import { formatCkb, formatCkbShort, shortHex } from '../format.ts';
 import { useNetwork } from '../network.tsx';
 import { channelPopover } from '../ui/channel.ts';
+import { hubFee } from '../ui/topology.ts';
 import { CopyButton } from '../ui/CopyButton.tsx';
 import { ExternalIcon } from '../ui/icons.tsx';
 
@@ -12,6 +13,7 @@ export function ChannelChip() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const info = channelPopover(network);
+  const fee = network ? hubFee(network) : null;
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -43,7 +45,7 @@ export function ChannelChip() {
               <div className="channel-bar" aria-hidden="true"><div style={{ width: `${info.share}%` }} /></div>
               <dl>
                 <dt>Capacity</dt><dd className="num">{formatCkb(info.capacity)} CKB</dd>
-                <dt>Hub fee</dt><dd className="num">{info.feePct ? `${info.feePct}, taken inside the route` : '—'}</dd>
+                <dt>Hub fee</dt><dd className="num">{fee ? `${fee}, taken inside the route` : '—'}</dd>
                 <dt>Node</dt>
                 <dd>{info.nodeId ? <><span className="num" title={info.nodeId}>{shortHex(info.nodeId)}</span><CopyButton value={info.nodeId} label="Copy the node id" /></> : '—'}</dd>
                 <dt>Funding tx</dt>

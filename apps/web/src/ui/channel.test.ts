@@ -48,11 +48,11 @@ describe('channelPopover', () => {
     explorer_tx_url: 'https://x/{tx}',
   };
   it('стороны, ёмкость, комиссия, node id и funding tx', () => {
-    expect(channelPopover(net)).toEqual({ yours: 75, hub: 25, capacity: 100, share: 75, feePct: '5%', nodeId: '0xaa', fundingTx: '0xf1' });
+    expect(channelPopover(net)).toEqual({ yours: 75, hub: 25, capacity: 100, share: 75, nodeId: '0xaa', fundingTx: '0xf1' });
   });
   it('нет комиссии или node id — null; нет сети или канала — null', () => {
     const bare = { ...net, nodes: [], channels: [net.channels[0]!] };
-    expect(channelPopover(bare)).toMatchObject({ feePct: null, nodeId: null });
+    expect(channelPopover(bare)).toMatchObject({ nodeId: null });
     expect(channelPopover({ ...net, channels: [] })).toBeNull();
     expect(channelPopover(null)).toBeNull();
   });
