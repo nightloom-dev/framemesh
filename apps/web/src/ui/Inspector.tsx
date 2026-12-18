@@ -58,12 +58,18 @@ function LongValue({ value, testid, label, head = 10 }: { value: string; testid:
 }
 
 /** Метрика и её порог рядом: значение ниже порога — цветом отказа. */
-function Metric({ label, value, min, testid }: { label?: string; value: number | null | undefined; min: number; testid: string }) {
+function Metric({ label, value, min, testid, bar }: { label?: string; value: number | null | undefined; min: number; testid: string; bar?: boolean }) {
   return (
     <span className="metric">
       {label && <span className="muted">{label} </span>}
       <span data-testid={testid} className={value != null && value < min ? 'bad' : undefined}>{n(value)}</span>
       <span className="threshold"> from {min.toFixed(2)}</span>
+      {bar && (
+        <span className="bar" aria-hidden="true" data-fail={value != null && value < min ? 'true' : undefined}>
+          <i style={{ width: `${Math.round(Math.min(1, Math.max(0, value ?? 0)) * 100)}%` }} />
+          <b style={{ left: `${Math.round(min * 100)}%` }} />
+        </span>
+      )}
     </span>
   );
 }
@@ -129,7 +135,6 @@ export function Inspector() {
       <p className="inspector-sub num muted">
         <span data-testid="inspector-worker">{workerLabel(a.worker)}</span>
         {list.length > 1 && <> · attempt {i + 1} of {list.length}</>}
-        <span data-testid="inspector-payment-ms">{a.payment_ms == null ? '' : ` · ${formatMs(a.payment_ms)} ms`}</span>
       </p>
       {note && (
         <p className="inspector-note" data-testid="inspector-note">
@@ -156,10 +161,10 @@ export function Inspector() {
               <span className="check-val num">
                 {c.id === 'sha' && <span data-testid="inspector-sha-match" className={shaOk === false ? 'bad' : undefined}>{sha}</span>}
                 {c.id === 'gcm' && (c.state === 'skip' ? c.note : c.state === 'pass' ? 'OK' : <span className="bad">authentication failed</span>)}
-                {c.id === 'ssim' && <Metric value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" />}
+                {c.id === 'ssim' && <Metric value={r ? r.ssim : a.ssim} min={th.ssim_min} testid="inspector-ssim" bar />}
                 {c.id === 'tile' && (
                   <>
-                    <Metric label="SSIM" value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" />
+                    <Metric label="SSIM" value={r ? r.tile_score : a.tile_score} min={th.tile_ssim_min} testid="inspector-tile-score" bar />
                     <Metric label="sharpness" value={r ? r.laplace_ratio : a.laplace_ratio} min={th.laplace_ratio_min} testid="inspector-laplace" />
                   </>
                 )}
@@ -187,9 +192,11 @@ export function Inspector() {
           <dt>Artist pays</dt><dd data-testid="inspector-artist-pays">{price == null ? '—' : `${formatPaid(price, fee)} CKB`}</dd>
           <dt>Hub fee</dt><dd data-testid="inspector-fee">{fee == null ? '—' : `${formatCkb(fee)} CKB`}</dd>
           <dt>{workerLabel(a.worker)} receives</dt><dd data-testid="inspector-worker-gets">{price == null ? '—' : `${formatCkb(price)} CKB`}</dd>
+          <dt>Settled</dt><dd data-testid="inspector-payment-ms">{a.payment_ms == null ? '—' : `${formatMs(a.payment_ms)} ms`}</dd>
           <dt>Invoice</dt>{a.invoice ? <LongValue key={a.invoice} value={a.invoice} testid="inspector-invoice" label="Invoice" head={12} /> : <dd data-testid="inspector-invoice">—</dd>}
           <dt>Payment hash</dt>{a.payment_hash ? <LongValue key={a.payment_hash} value={a.payment_hash} testid="inspector-payment-hash" label="Payment hash" /> : <dd data-testid="inspector-payment-hash">—</dd>}
           <dt>Preimage (AES key)</dt>{a.preimage ? <LongValue key={a.preimage} value={a.preimage} testid="inspector-preimage" label="Preimage" /> : <dd data-testid="inspector-preimage">not paid yet</dd>}
+          <dt>SHA-256 of the preimage</dt><dd>{sha}</dd>
         </dl>
       </details>
     </section>

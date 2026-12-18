@@ -19,6 +19,10 @@ export interface Attempt {
   laplace_ratio?: number | null;
   verify_ms?: number;
   cb?: { reason: CbReason; loss: Shannons };
+  /** ts событий frame_paid / frame_verified / circuit_breaker (мс с эпохи): время строк Log */
+  paid_ts?: number;
+  verified_ts?: number;
+  cb_ts?: number;
 }
 
 export interface Balances {
@@ -97,11 +101,12 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
         e.worker,
       );
     case 'frame_paid':
-      return patchLast(view, e.k, (a) => ({ ...a, preimage: e.preimage, fee: e.fee, payment_ms: e.payment_ms }));
+      return patchLast(view, e.k, (a) => ({ ...a, preimage: e.preimage, fee: e.fee, payment_ms: e.payment_ms, paid_ts: e.ts }));
     case 'frame_verified':
       return patchLast(view, e.k, (a) => ({
         ...a,
         verdict: e.verdict,
+        verified_ts: e.ts,
         ssim: e.ssim,
         tile_score: e.tile_score,
         laplace_ratio: e.laplace_ratio,
@@ -109,7 +114,7 @@ export function jobReducer(view: JobView, e: SourceEvent): JobView {
       }));
     case 'circuit_breaker':
       return {
-        ...patchLast(view, e.k, (a) => ({ ...a, cb: { reason: e.reason, loss: e.loss } }), e.worker),
+        ...patchLast(view, e.k, (a) => ({ ...a, cb: { reason: e.reason, loss: e.loss }, cb_ts: e.ts }), e.worker),
         breakers: [...view.breakers, e],
       };
     case 'balances': {

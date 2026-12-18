@@ -33,7 +33,7 @@ export function PaymentLog() {
               <tbody>
                 {rows.map((r, i) => {
                   const current = r.k === selectedK;
-                  const l = logLine(r, view.frames, price);
+                  const l = logLine(r, view.frames, price, view.started_ts);
                   return (
                   // свёрнутые строки остаются в DOM: счёт оплат не зависит от того, раскрыт ли список;
                   // строка выбранного кадра видна и в свёрнутом списке — она связывает лог с Timeline и Inspector

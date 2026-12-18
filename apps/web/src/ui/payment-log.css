@@ -22,4 +22,4 @@
 .payment-log .ev-sub { display: block; color: var(--muted); font-size: 12px; }
 .payment-log .tag { display: inline-block; min-width: 64px; margin-right: 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .payment-log .tag[data-tag='VERIFIED'] { color: var(--ok); }
-.payment-log .tag[data-tag='CB'] { color: var(--danger); }
+.payment-log .tag[data-tag='CB'], .payment-log .tag[data-tag='FAIL'] { color: var(--danger); }

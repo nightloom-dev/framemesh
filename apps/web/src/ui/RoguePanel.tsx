@@ -41,7 +41,7 @@ export function RoguePanel() {
         <h3>Chaos test <span className="badge">DEV</span></h3>
         <span className="muted">targets W2</span>
       </header>
-      <fieldset disabled={off}>
+      <fieldset disabled={off || active !== null}>
         <legend>What W2 does on its next frame</legend>
         {ROGUE_OPTIONS.map(({ mode, label, hint }) => (
           <label key={mode}>
@@ -54,8 +54,9 @@ export function RoguePanel() {
         Inject on W2's next frame
       </button>
       <p className="muted small" role="status" data-testid="rogue-note">
-        {finished ? 'The render has finished. Start a new render to try an attack.' : unavailable ? '' : chaosNote(active, err)}
+        {finished ? 'The render has finished. Start a new render to try an attack.' : unavailable ? '' : chaosNote(active, null)}
       </p>
+      {err && !unavailable && <p className="rogue-error" role="alert" data-testid="rogue-error">{err}</p>}
       {unavailable && <p className="rogue-error" data-testid="rogue-unavailable">{ROGUE_UNAVAILABLE}</p>}
     </section>
   );
