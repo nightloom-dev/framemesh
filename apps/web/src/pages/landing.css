@@ -1,4 +1,4 @@
-/* Лендинг (/): перенос макета «FrameMesh: hero». Свои цвета макета; вне оболочки приложения. */
+/* Landing page (/): port of the "FrameMesh: hero" mockup. Uses the mockup's own colours; outside the app shell. */
 html:has(.landing) { scroll-behavior: smooth; }
 
 .landing {
@@ -19,7 +19,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .l-note { font-size: 13px; color: var(--l-ink-3); }
 .l-text { max-width: 460px; font-size: 17px; color: var(--l-ink-2); }
 
-/* кнопки макета: светлая (на первом проверенном кадре — розовая), тёмная, ссылка с чертой */
+/* mockup buttons: light (pink on the first verified frame), dark, underlined link */
 .landing .l-cta { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 7px; background: var(--l-ink); color: #111111; font-weight: 600; transition: background 300ms var(--ease); }
 .landing[data-lit] .l-cta, .landing[data-lit] .l-btn-main { background: var(--l-pink); }
 .landing .l-cta:hover { color: #111111; }
@@ -30,7 +30,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .landing .l-btn-second, .landing .l-btn-link { background: #1D1D1D; color: var(--l-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4); }
 .landing .l-btn-link { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 7px; }
 
-/* первый экран */
+/* hero */
 .l-first { min-height: min(100vh, 900px); display: flex; flex-direction: column; }
 .l-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 20px 48px; }
 .landing .l-logo { display: flex; align-items: center; gap: 10px; margin-right: 16px; color: var(--l-ink); font-weight: 600; font-size: 17px; }
@@ -52,7 +52,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .l-band-box canvas, .l-frame canvas, .l-path canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .landing .l-replay { position: absolute; right: 16px; bottom: 16px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 7px; background: rgb(5 5 5 / 0.82); color: var(--l-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
 
-/* оплати один кадр */
+/* pay for one frame */
 .l-try { padding: 120px 48px 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px 64px; }
 .l-try-text { flex: 1 1 340px; min-width: 0; max-width: 460px; display: flex; flex-direction: column; gap: 20px; }
 .l-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -71,7 +71,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .l-route-node { position: relative; padding: 8px 14px; border-radius: 7px; background: var(--l-bg); box-shadow: inset 0 0 0 1px var(--l-line); }
 .l-route-line { flex: 1; height: 1px; background: var(--l-line); }
 
-/* два хопа */
+/* two hops */
 .l-fiber { padding: 140px 48px 0; display: flex; flex-direction: column; gap: 40px; }
 .l-fiber-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 64px; }
 .l-scroll { overflow-x: auto; }
@@ -89,7 +89,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .l-stat { flex: 1 1 200px; }
 .l-big { font-size: clamp(38px, 4.4vw, 56px); font-weight: 300; line-height: 1.1; letter-spacing: -0.02em; }
 
-/* начать */
+/* get started */
 .l-start { padding: 140px 48px 0; display: flex; flex-wrap: wrap; gap: 56px 64px; }
 .l-start > div { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
 .l-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
@@ -97,7 +97,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .l-steps li { display: flex; gap: 14px; }
 .l-steps li > span:first-child { color: var(--l-ink); }
 
-/* подвал: квитанция за рендер наверху страницы */
+/* footer: the render receipt at the top of the page */
 .l-foot { margin-top: 140px; padding: 56px 48px 0; background: #030303; box-shadow: inset 0 1px 0 #171717; display: flex; flex-direction: column; gap: 48px; overflow: hidden; }
 .l-foot-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 48px 96px; }
 .l-receipt { flex: 1 1 380px; min-width: 0; max-width: 540px; display: flex; flex-direction: column; gap: 10px; }
@@ -116,7 +116,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .l-word-box { position: relative; isolation: isolate; margin: 0 -48px; background: #030303; }
 .l-word-under { position: absolute; inset: 2px 0 0; background: #1E1E1E; }
 .l-word-box canvas { position: absolute; inset: 2px 0 0; width: 100%; height: calc(100% - 2px); display: block; }
-/* слово белое на цвете подвала, darken: холст под ним виден только внутри букв */
+/* the word is white on the footer colour, darken: the canvas below shows only inside the letters */
 .l-word { position: relative; mix-blend-mode: darken; background: #030303; color: #FFFFFF; overflow: hidden; padding: 0.04em 48px 0; font-size: clamp(64px, 20.6vw, 300px); font-weight: 300; line-height: 0.78; letter-spacing: -0.06em; white-space: nowrap; user-select: none; }
 .l-word > div { margin: 0 0 -0.09em -0.05em; }
 

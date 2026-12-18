@@ -2,12 +2,12 @@ import { hexToBytes, sha256, type Hex, type RgbaImage, type VerifyResult } from 
 import type { Attempt } from '../state/job.ts';
 import { FAIL_TEXT } from './rogue.ts';
 
-/** Какую попытку показать: выбранную, если она есть, иначе актуальную (последнюю). */
+/** Which attempt to show: the selected one if it exists, otherwise the current (latest) one. */
 export function shownAttempt(list: Attempt[], picked: number | null): number {
   return picked !== null && picked >= 0 && picked < list.length ? picked : list.length - 1;
 }
 
-/** sha256(preimage) === payment_hash; считает браузер. Мусорный hex — не совпало. */
+/** sha256(preimage) === payment_hash, computed in the browser. Garbage hex counts as a mismatch. */
 export async function sha256Matches(preimage: Hex, payment_hash: Hex): Promise<boolean> {
   try {
     return (await sha256(hexToBytes(preimage))).toLowerCase() === payment_hash.toLowerCase();
@@ -16,7 +16,7 @@ export async function sha256Matches(preimage: Hex, payment_hash: Hex): Promise<b
   }
 }
 
-/** Вырезает size×size RGBA с левым верхним углом (x, y); за краем кадра — прозрачные пиксели. */
+/** Crops size×size RGBA with the top-left corner at (x, y); pixels beyond the frame edge are transparent. */
 export function cropRgba(img: RgbaImage, x: number, y: number, size: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(size * size * 4);
   for (let row = 0; row < size; row++) {
@@ -30,12 +30,12 @@ export function cropRgba(img: RgbaImage, x: number, y: number, size: number): Ui
   return out;
 }
 
-/** Браузерный результат показываем только для оплаченной попытки (кэш живёт между проигрываниями). */
+/** Show the browser result only for a paid attempt (the cache outlives playbacks). */
 export function paidResult(a: Attempt | undefined, result: VerifyResult | undefined): VerifyResult | undefined {
   return a?.preimage ? result : undefined;
 }
 
-/** Escape закрывает панель. */
+/** Escape closes the panel. */
 export const isEscape = (e: { key: string }): boolean => e.key === 'Escape';
 
 export type CheckId = 'gcm' | 'sha' | 'ssim' | 'tile';
@@ -43,11 +43,11 @@ export interface Check {
   id: CheckId;
   name: string;
   state: 'pass' | 'fail' | 'skip';
-  /** для skip: «Skipped: …» */
+  /** for skip: "Skipped: …" */
   note?: string;
 }
 
-/** Порядок проверок в verifyFrame: SHA-256 → AES-GCM → SSIM → секретный тайл; в списке — порядок показа. code — вердикт провала. */
+/** Check order in verifyFrame: SHA-256 → AES-GCM → SSIM → secret tile; the list is in display order. code is the failure verdict. */
 const STAGES: { id: CheckId; name: string; code: keyof typeof FAIL_TEXT }[] = [
   { id: 'sha', name: 'SHA-256(preimage) = payment hash', code: 'HASH_MISMATCH' },
   { id: 'gcm', name: 'Decryption, AES-256-GCM', code: 'GCM_AUTH_FAIL' },
@@ -57,8 +57,8 @@ const STAGES: { id: CheckId; name: string; code: keyof typeof FAIL_TEXT }[] = [
 const FAIL_STAGE: Record<string, number> = { HASH_MISMATCH: 0, GCM_AUTH_FAIL: 1, SSIM_FAIL: 2, TILE_FAIL: 3, PASS: 4 };
 
 /**
- * Проверки кадра. verdict — браузерный, пока нет — серверный; shaOk — прямой подсчёт SHA-256 (главнее вердикта).
- * Проверка после первой провалившейся — skip («Skipped: <кто провалился> failed»); без вердикта все skip.
+ * Frame checks. verdict is the browser one, or the server one until it exists; shaOk is a direct SHA-256 computation
+ * (overrides the verdict). Checks after the first failure are skip ("Skipped: <failed check> failed"); without a verdict all skip.
  */
 export function frameChecks(verdict: string | undefined, shaOk: boolean | null, paid: boolean): Check[] {
   const stage = verdict === undefined ? -1 : (FAIL_STAGE[verdict] ?? 4);
@@ -74,8 +74,8 @@ export function frameChecks(verdict: string | undefined, shaOk: boolean | null, 
 }
 
 /**
- * Строка итога проверок, без терминов протокола: «All checks passed», «1 of 4 passed», «Checking…», «Not paid yet».
- * reason — отказ словами («wrong key»): его показывает шапка Inspector рядом с номером кадра.
+ * Check summary line without protocol terms: "All checks passed", "1 of 4 passed", "Checking…", "Not paid yet".
+ * reason is the rejection in words ("wrong key"), shown in the Inspector header next to the frame number.
  */
 export function checksSummary(c: Check[], paid: boolean): { state: Check['state']; text: string; reason?: string } {
   const fail = c.find((x) => x.state === 'fail');
@@ -85,7 +85,7 @@ export function checksSummary(c: Check[], paid: boolean): { state: Check['state'
   return { state: 'skip', text: paid ? 'Checking…' : 'Not paid yet' };
 }
 
-/** Заметка про пересчёт кадра: на какую попытку перейти. null — попытка единственная. */
+/** Note about a frame re-render: which attempt to jump to. null when there is only one attempt. */
 export function attemptNote(list: Attempt[], i: number): { text: string; target: number; button: string } | null {
   if (list.length < 2 || !list[i]) return null;
   const w = (j: number) => list[j]!.worker.toUpperCase();

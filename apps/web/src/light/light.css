@@ -1,9 +1,9 @@
 /*
- * Токены (SPEC §3), шрифт и зерно. Свет условный и всегда сверху, ничего не считается: рельеф статичный (styles.css).
- * Модуль light ставит на <html> только --accent (цвет из кадра) и --grain (плитка шума).
+ * Tokens (SPEC §3), font and grain. The light is notional and always from above, nothing is computed: the relief is static (styles.css).
+ * The light module sets only --accent (frame color) and --grain (noise tile) on <html>.
  */
 @font-face {
-  /* Hanken Grotesk, SIL OFL 1.1 (fonts/OFL.txt); вариативный, латиница */
+  /* Hanken Grotesk, SIL OFL 1.1 (fonts/OFL.txt); variable, Latin subset */
   font-family: 'Hanken Grotesk';
   src: url('./fonts/HankenGrotesk-latin.woff2') format('woff2');
   font-weight: 100 900;
@@ -12,25 +12,25 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* акцент — зарегистрированный цвет: смена на :root идёт переходом у всех, кто его читает */
+/* the accent is a registered color: a change on :root transitions for everyone who reads it */
 @property --accent { syntax: '<color>'; inherits: true; initial-value: oklch(0.93 0 0); }
 
 :root {
-  --floor:      oklch(0.10 0 0);  /* швы между панелями */
-  --niche:      oklch(0.13 0 0);  /* дно утопленных */
-  --surface-1:  oklch(0.18 0 0);  /* панели */
-  --surface-2:  oklch(0.23 0 0);  /* выступающие */
+  --floor:      oklch(0.10 0 0);  /* seams between panels */
+  --niche:      oklch(0.13 0 0);  /* floor of recessed areas */
+  --surface-1:  oklch(0.18 0 0);  /* panels */
+  --surface-2:  oklch(0.23 0 0);  /* raised */
 
-  --ink:        oklch(0.93 0 0);  /* основной текст */
-  --ink-2:      oklch(0.70 0 0);  /* вторичный текст */
+  --ink:        oklch(0.93 0 0);  /* primary text */
+  --ink-2:      oklch(0.70 0 0);  /* secondary text */
   --error:      oklch(0.65 0.24 28);
 
-  --accent:     oklch(0.93 0 0);  /* белый, пока нет подтверждённых кадров */
-  --accent-ink: oklch(0.15 0 0);  /* текст на акценте */
+  --accent:     oklch(0.93 0 0);  /* white until there are verified frames */
+  --accent-ink: oklch(0.15 0 0);  /* text on the accent */
 
   --seam: 3px;
-  --radius: 4px;          /* панели и ниши */
-  --radius-control: 7px;  /* кнопки, вкладки, поля */
+  --radius: 4px;          /* panels and niches */
+  --radius-control: 7px;  /* buttons, tabs, fields */
   --grid: 8px;
 
   --t-press: 120ms;
@@ -38,15 +38,15 @@
   --t-panel: 300ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
-  /* типографика §5: один гротеск, четыре размера; тонкое начертание только у --fs-main */
+  /* typography §5: one grotesque, four sizes; thin weight only for --fs-main */
   --sans: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --fs-main: 40px;     --lh-main: 48px;     /* счётчик, номер кадра */
-  --fs-head: 20px;     --lh-head: 28px;     /* заголовок */
-  --fs-text: 14px;     --lh-text: 20px;     /* текст */
-  --fs-caption: 12px;  --lh-caption: 16px;  /* подпись */
+  --fs-main: 40px;     --lh-main: 48px;     /* counter, frame number */
+  --fs-head: 20px;     --lh-head: 28px;     /* heading */
+  --fs-text: 14px;     --lh-text: 20px;     /* text */
+  --fs-caption: 12px;  --lh-caption: 16px;  /* caption */
 
-  /* алиасы версии со светом, пока владельцы областей не перепишут свой css; потом удалить */
+  /* aliases from the lighting version until area owners rewrite their css; remove afterwards */
   --dx: 0;
   --dy: 1;
   --dk: 1;
@@ -60,7 +60,7 @@
   transition: --accent var(--t-panel) var(--ease);
 }
 
-/* зерно: один статичный слой поверх всего (фонового движения нет), плитка шума 128×128 (--grain) */
+/* grain: one static layer on top of everything (no background motion), 128×128 noise tile (--grain) */
 .grain { position: fixed; inset: 0; z-index: 100; pointer-events: none; mix-blend-mode: overlay; opacity: 0.04; background: var(--grain) 0 0 / 128px 128px; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-// PNG-кодек без зависимостей и node:* (ADR-0005): без interlace, цвет 0/2/4/6, глубина 8/16.
+// PNG codec with no dependencies and no node:* (ADR-0005): no interlace, color types 0/2/4/6, bit depth 8/16.
 import { MAX_FRAME_PIXELS, MAX_FRAME_SIDE } from './constants.ts';
 import type { RgbaImage } from './types.ts';
 
@@ -18,7 +18,7 @@ function crc32(b: Uint8Array): number {
 
 async function pipe(stream: { writable: WritableStream; readable: ReadableStream<Uint8Array> }, input: Uint8Array, max: number): Promise<Uint8Array> {
   const w = stream.writable.getWriter();
-  // копия только ради типов: Uint8Array<ArrayBufferLike> не BufferSource в lib.dom
+  // copy only for the types: Uint8Array<ArrayBufferLike> is not a BufferSource in lib.dom
   w.write(new Uint8Array(input)).catch(() => {});
   w.close().catch(() => {});
   const parts: Uint8Array[] = [];
@@ -43,8 +43,8 @@ async function pipe(stream: { writable: WritableStream; readable: ReadableStream
   return out;
 }
 
-// ADR-0009: только IHDR IDAT IEND — их пишет Blender и оставляет stripPng. Всё прочее (eXIf, pHYs, APNG, gAMA...)
-// браузер или ffmpeg показал бы иначе, чем проверка; PLTE не читаем, tRNS Chromium применяет и к цвету 0/2.
+// ADR-0009: only IHDR IDAT IEND, which Blender writes and stripPng keeps. Anything else (eXIf, pHYs, APNG, gAMA...)
+// a browser or ffmpeg could display differently from what was checked; PLTE is not read, Chromium applies tRNS even to color types 0/2.
 const CHUNKS = new Set('IHDR IDAT IEND'.split(' '));
 
 export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): Promise<RgbaImage> {
@@ -67,7 +67,7 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
       if (ihdr) throw new Error('png: second IHDR');
       ihdr = body;
     } else if (type === 'IDAT') {
-      idat.push(body); // IDAT идут подряд: любой чанк между ними (второй IHDR, IEND с данными после него, чанк не из списка) бросает выше
+      idat.push(body); // IDATs are consecutive: any chunk between them (a second IHDR, IEND followed by data, a chunk not in the list) throws above
     } else {
       if (len) throw new Error('png: IEND is not empty');
       iend = true;
@@ -126,19 +126,19 @@ export async function decodePng(png: Uint8Array, maxPixels = MAX_FRAME_PIXELS): 
   }
 
   const data = new Uint8ClampedArray(width * height * 4);
-  const step = depth! / 8; // 16 бит → старший байт
+  const step = depth! / 8; // 16 bit → high byte
   for (let n = 0; n < width * height; n++) {
     const s = n * bpp;
     const o = n * 4;
-    // прозрачность отклоняем: Studio рисует альфу на чёрном, ffmpeg (yuv420p) её отбрасывает — одной яркости на оба показа нет
-    // 16 бит: полный отсчёт альфы (оба байта) должен быть 65535
+    // transparency is rejected: Studio draws alpha over black, ffmpeg (yuv420p) drops it, so the two views would not share one luma
+    // 16 bit: the full alpha sample (both bytes) must be 65535
     if (ch === 2 || ch === 4) for (let j = 0; j < step; j++) if (rows[s + (ch - 1) * step + j] !== 255) throw new Error('png: transparency not accepted');
     const r = rows[s]!;
-    const gy = ch < 3; // серый (0/4): G и B = первый канал
+    const gy = ch < 3; // gray (0/4): G and B = first channel
     data[o] = r;
     data[o + 1] = gy ? r : rows[s + step]!;
     data[o + 2] = gy ? r : rows[s + 2 * step]!;
-    data[o + 3] = 255; // прозрачность отклонена выше
+    data[o + 3] = 255; // transparency rejected above
   }
   return { width, height, data };
 }
@@ -159,7 +159,7 @@ export async function encodePng(img: RgbaImage): Promise<Uint8Array> {
   if (!side(width) || !side(height)) throw new Error(`png: invalid size ${width}x${height}`);
   if (data.length !== width * height * 4) throw new Error('png: data does not match the size');
   const stride = width * 4;
-  const raw = new Uint8Array(height * (1 + stride)); // байт фильтра 0 уже нулевой
+  const raw = new Uint8Array(height * (1 + stride)); // filter byte 0 is already zero
   for (let y = 0; y < height; y++) raw.set(data.subarray(y * stride, (y + 1) * stride), y * (1 + stride) + 1);
   const z = await pipe(new CompressionStream('deflate'), raw, Infinity);
   const ihdr = new Uint8Array(13);

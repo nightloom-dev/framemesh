@@ -55,7 +55,7 @@ describe('explorerTxUrl', () => {
 });
 
 describe('getJson / HttpError', () => {
-  it('GET без тела, 4xx -> ApiError.error со статусом, 429 и сеть — читаемый текст', async () => {
+  it('GET without a body, 4xx -> ApiError.error with status, 429 and network -> readable text', async () => {
     const f = vi.fn().mockResolvedValue(ok({ job_id: 'j' }));
     stub(f);
     expect(await getJson('/api/jobs/j')).toEqual({ job_id: 'j' });
@@ -70,7 +70,7 @@ describe('getJson / HttpError', () => {
 });
 
 describe('isNotFound', () => {
-  it('только 404 от coordinator-а; сбой сети, таймаут и 5xx — нет', () => {
+  it('only a coordinator 404; not a network failure, timeout or 5xx', () => {
     expect(isNotFound(new HttpError('Job not found', 404))).toBe(true);
     expect(isNotFound(new HttpError('Request failed (HTTP 502).', 502))).toBe(false);
     expect(isNotFound(new HttpError('Too many requests.', 429))).toBe(false);
@@ -80,7 +80,7 @@ describe('isNotFound', () => {
   });
 });
 
-describe('срок POST', () => {
+describe('POST timeout', () => {
   const MSG = 'No answer from the coordinator. Check the job status before trying again.';
   const hang = (seen: { signal?: AbortSignal }) => vi.fn((_url: string, init: RequestInit) => ((seen.signal = init.signal!), new Promise<never>(() => {})));
   const outcome = (p: Promise<unknown>) => {
@@ -89,7 +89,7 @@ describe('срок POST', () => {
     return r;
   };
 
-  it('зависший POST без тела: ошибка через 30 с, не раньше, сигнал прерван, повтора нет', async () => {
+  it('hung POST without a body: error after 30 s, not earlier, signal aborted, no retry', async () => {
     vi.useFakeTimers();
     try {
       const seen: { signal?: AbortSignal } = {};
@@ -108,7 +108,7 @@ describe('срок POST', () => {
     }
   });
 
-  it('зависшая загрузка FormData: ошибка через 5 мин, не раньше', async () => {
+  it('hung FormData upload: error after 5 min, not earlier', async () => {
     vi.useFakeTimers();
     try {
       stub(hang({}));
@@ -122,7 +122,7 @@ describe('срок POST', () => {
     }
   });
 
-  it('anchor: срок ANCHOR_TIMEOUT_MS, не 30 с', async () => {
+  it('anchor: timeout is ANCHOR_TIMEOUT_MS, not 30 s', async () => {
     vi.useFakeTimers();
     try {
       stub(hang({}));
@@ -136,7 +136,7 @@ describe('срок POST', () => {
     }
   });
 
-  it('быстрый ответ — без ошибки; обрыв сети — прежний текст', async () => {
+  it('fast reply: no error; network drop: same text as before', async () => {
     stub(vi.fn().mockResolvedValue(ok({ ok: true })));
     expect(await postJson('/x')).toEqual({ ok: true });
     stub(vi.fn().mockRejectedValue(new TypeError('x')));

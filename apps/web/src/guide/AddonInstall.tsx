@@ -3,7 +3,7 @@ import { DownloadIcon } from '../ui/icons.tsx';
 import { ADDON_LIMITS, ADDON_STEPS } from './guide.ts';
 import './addon-install.css';
 
-/** Установка add-on: три шага (файл, установка, адрес стенда для Coordinator URL) и пределы стенда. Главное — кнопка скачивания. */
+/** Add-on install: three steps (file, install, stand address for Coordinator URL) and the stand's limits. The download button is the main action. */
 export function AddonInstall() {
   const origin = window.location.origin;
   return (

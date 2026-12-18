@@ -1,5 +1,5 @@
-// npm run metrics -- [run] — таблица метрик прогона (SPEC §10.3) для README и /guide: только замеренные цифры.
-// Ищет metrics.jsonl в replays/<run>/, затем в apps/web/public/replay/<run>/; без аргумента — запись по умолчанию.
+// npm run metrics -- [run] — run metrics table (SPEC §10.3) for README and /guide: measured numbers only.
+// Looks for metrics.jsonl in replays/<run>/, then in apps/web/public/replay/<run>/; no argument = the default recording.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { summarizeMetrics } from '@framemesh/protocol';
@@ -15,9 +15,9 @@ export function readMetrics(file: string): FrameMetrics[] {
     .map((l) => JSON.parse(l) as FrameMetrics);
 }
 
-/** Markdown-таблица: её же вставляют в README. */
+/** Markdown table, pasted as-is into README. */
 export function metricsTable(s: MetricsSummary): string {
-  // coordinator пишет 0, когда замера нет (воркер его не прислал): показываем прочерк, а не ноль
+  // coordinator writes 0 when there is no measurement (the worker did not send one): show a dash, not zero
   const ms = (v: { p50: number; p95: number }) => (v.p95 === 0 ? '— | —' : `${Math.round(v.p50)} | ${Math.round(v.p95)}`);
   return [
     '| Metric | p50 | p95 |',
@@ -36,7 +36,7 @@ if (import.meta.main) {
   const run = process.argv[2] ?? (JSON.parse(readFileSync(join(PUBLIC, 'index.json'), 'utf8')) as { default: string }).default;
   const file = [join(ROOT, 'replays', run), join(PUBLIC, run)].map((d) => join(d, 'metrics.jsonl')).find((f) => existsSync(f));
   if (!file) {
-    console.error(`metrics.jsonl для прогона «${run}» не найден ни в replays/, ни в apps/web/public/replay/`);
+    console.error(`metrics.jsonl for run "${run}" not found in replays/ or apps/web/public/replay/`);
     process.exit(1);
   }
   console.log(metricsTable(summarizeMetrics(readMetrics(file))));

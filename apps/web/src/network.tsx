@@ -1,4 +1,4 @@
-// Сеть стенда на уровне приложения: GET /api/network с повтором (ADR-0021). Replay её не запрашивает (AC-26).
+// App-level stand network: GET /api/network with retry (ADR-0021). Replay does not request it (AC-26).
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { NetworkInfo } from '@framemesh/protocol';
 import { getJson } from './api.ts';
@@ -7,17 +7,17 @@ import { INFO_TIMEOUT_MS, withTimeout } from './source/types.ts';
 
 export interface NetworkState {
   network: NetworkInfo | null;
-  /** /api/network недоступен (повтор с ростом интервала 5…30 с, пока не ответит) */
+  /** /api/network is unavailable (retried with a growing interval of 5…30 s until it answers) */
   down: boolean;
 }
 
 const Ctx = createContext<NetworkState>({ network: null, down: false });
 
-/** Ответ похож на NetworkInfo: копия сайта без backend отдаёт html/пусто с кодом 200 — это сбой, а не сеть. */
+/** The response looks like NetworkInfo: a site copy without a backend returns html/empty with 200, which is a failure, not a network. */
 export const isNetworkInfo = (x: unknown): x is NetworkInfo =>
   typeof x === 'object' && x !== null && Array.isArray((x as NetworkInfo).nodes) && Array.isArray((x as NetworkInfo).channels);
 
-/** Запрашивает сеть, пока не ответит; сбой (в том числе ответ не той формы) — `down` и повтор `networkRetryMs`. Возвращает остановку. */
+/** Requests the network until it answers; a failure (including a malformed response) sets `down` and retries after `networkRetryMs`. Returns a stop function. */
 export function pollNetwork(get: (signal: AbortSignal) => Promise<unknown>, set: (update: (s: NetworkState) => NetworkState) => void): () => void {
   let timer: ReturnType<typeof setTimeout>;
   let stopped = false;

@@ -1,5 +1,5 @@
-// Цвет из кадров рендера: анализ подтверждённых кадров (палитра, доминирующий, акцент, гистограмма) и акцент интерфейса.
-// Единственный экземпляр и его API; интерфейс работает и без анализа: ни функция, ни статус от него не зависят.
+// Color from render frames: analysis of verified frames (palette, dominant, accent, histogram) and the UI accent.
+// The single instance and its API; the UI works without analysis too: neither function nor status depends on it.
 import { useSyncExternalStore } from 'react';
 import { analyze, type FrameColor } from './analyze.ts';
 import type { AnalyzeRequest, AnalyzeResponse } from './analyze.worker.ts';
@@ -10,7 +10,7 @@ import { createStore, type Finale } from './store.ts';
 export type { FrameColor } from './analyze.ts';
 export type { Finale } from './store.ts';
 
-/** Плитка шума для зерна: создаётся один раз. */
+/** Noise tile for the grain: created once. */
 function noiseTile(size: number): string {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -27,7 +27,7 @@ function noiseTile(size: number): string {
 
 type Job = { frameId: number; rgba: Uint8ClampedArray; resolve: (fc: FrameColor) => void };
 
-/** Анализ в воркере; воркера нет или он упал — тот же расчёт в главном потоке. */
+/** Analysis in a Web Worker; if there is none or it crashed, the same computation runs on the main thread. */
 function createAnalyzer() {
   const { w, h } = CFG.analysis;
   const pending = new Map<number, Job>();
@@ -60,7 +60,7 @@ function createAnalyzer() {
     return worker;
   };
 
-  /** Уменьшение до 64×36 — здесь, расчёт — в воркере. */
+  /** Downscaling to 64×36 happens here, the computation in the worker. */
   return (frameId: number, bitmap: ImageBitmap): Promise<FrameColor> => {
     if (!ctx) {
       const canvas = document.createElement('canvas');
@@ -87,13 +87,13 @@ function createAnalyzer() {
 function createLight() {
   const store = createStore();
   let run: ReturnType<typeof createAnalyzer> | null = null;
-  /** растёт на reset(): анализ, начатый до него, в кэш не попадает */
+  /** incremented on reset(): an analysis started before it does not enter the cache */
   let epoch = 0;
   let accent: string | null = null;
 
   if (typeof document !== 'undefined') {
     document.documentElement.style.setProperty('--grain', noiseTile(CFG.grain.size));
-    // акцент — из кадра-источника; без цвета свойство снимается, и действует белый токен (переход 300 мс — в css)
+    // the accent comes from the source frame; with no color the property is removed and the white token applies (the 300 ms transition is in css)
     store.subscribe(() => {
       const k = store.source();
       const fc = k === null ? undefined : store.get(k);
@@ -107,7 +107,7 @@ function createLight() {
   }
 
   return {
-    /** Анализ кадра в воркере; результат кэшируется по frameId до reset(). */
+    /** Analyzes a frame in the worker; the result is cached by frameId until reset(). */
     async ingest(frameId: number, bitmap: ImageBitmap): Promise<FrameColor> {
       const cached = store.get(frameId);
       if (cached) return cached;
@@ -116,16 +116,16 @@ function createLight() {
       if (at === epoch) store.put(fc);
       return fc;
     },
-    /** Выбранный кадр: акцент берётся из него, иначе из последнего подтверждённого. */
+    /** Selected frame: the accent comes from it, otherwise from the last verified one. */
     setSource: (frameId: number | null): void => store.select(frameId),
-    /** `quiet` — событие из истории рендера; на цвет не влияет, оставлен для совместимости вызовов. */
+    /** `quiet` marks an event from the render history; it does not affect color and is kept for call compatibility. */
     event(kind: 'verified' | 'rejected' | 'complete', frameId: number): void {
       if (kind === 'verified') store.verify(frameId);
       else if (kind === 'complete') store.setFinale('done');
     },
-    /** Наведение на штрихкод двигает плейхед (и акцент); null — отпустить. */
+    /** Hovering the barcode moves the playhead (and the accent); null releases it. */
     scrub: (frameId: number | null): void => store.setPlayhead(frameId),
-    /** Смена рендера: кэш забыт, акцент снова белый. */
+    /** Render change: the cache is dropped and the accent is white again. */
     reset(): void {
       epoch++;
       store.reset();
@@ -140,8 +140,8 @@ function createLight() {
 
 export const light = createLight();
 
-/** Кадр под курсором на штрихкоде; null — плейхед свободен. */
+/** Frame under the cursor on the barcode; null means the playhead is free. */
 export const usePlayhead = (): number | null => useSyncExternalStore(light.subscribe, light.playhead);
-/** Перерисовка на любое изменение: новый FrameColor, выбор, плейхед. */
+/** Redraw on any change: new FrameColor, selection, playhead. */
 export const useLightVersion = (): number => useSyncExternalStore(light.subscribe, light.version);
 export const useFinale = (): Finale => useSyncExternalStore(light.subscribe, light.finale);

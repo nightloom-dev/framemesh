@@ -30,7 +30,7 @@ describe('postJobAction', () => {
 });
 
 describe('jobTitle', () => {
-  it('читаемое имя: сцена из истории, загрузка, без записи; запись', () => {
+  it('readable name: scene from history, upload, no history entry; recording', () => {
     expect(jobTitle('live', 'neon-fiber-crystal')).toBe('Neon Fiber Crystal');
     expect(jobTitle('live', 'upload')).toBe('Custom .blend');
     expect(jobTitle('live', null)).toBe('Render');
@@ -56,30 +56,30 @@ describe('pageState', () => {
   ] as const)('%s', (_n, over, expected) => expect(pageState({ ...base, ...over })).toBe(expected));
 });
 
-it('isFinished: только done, cancelled, failed', () => {
+it('isFinished: only done, cancelled, failed', () => {
   expect((['queued', 'running', 'paused', 'done', 'cancelled', 'failed', null] as const).map(isFinished)).toEqual([false, false, false, true, true, true, false]);
 });
 
 describe('jobMoney', () => {
   const paid = { worker: 'w1' as const, assigned_ts: 0, payment_hash: '0x01' as const, preimage: '0x02' as const, fee: 5 };
-  it('оплачено = цена × оплаты + комиссии; потеряно — loss попыток с отказом', () => {
+  it('paid = price × payments + fees; lost = loss of rejected attempts', () => {
     const frames = { 0: [{ worker: 'w2' as const, assigned_ts: 0, cb: { reason: 'SSIM_FAIL' as const, loss: 15 } }, paid], 1: [paid] };
     expect(jobMoney(frames, 100)).toEqual({ spent: 210, lost: 15 });
   });
-  it('нет оплат или цены — оплачено null', () => {
+  it('no payments or price gives paid null', () => {
     expect(jobMoney({}, 100)).toEqual({ spent: null, lost: 0 });
     expect(jobMoney({ 0: [paid] }, null)).toEqual({ spent: null, lost: 0 });
   });
 });
 
 describe('paymentsFold', () => {
-  it('джоб идёт или стоит на паузе — лог не сворачивается: новые оплаты в конце списка остаются на виду', () => {
+  it('running or paused job: the log does not collapse, new payments at the end stay visible', () => {
     expect(paymentsFold(30, 'running')).toBeNull();
     expect(paymentsFold(30, 'paused')).toBeNull();
     expect(paymentsFold(30, null)).toBeNull();
   });
 
-  it('завершённый джоб: длинный список — первые 10; хвост до пяти строк не прячем', () => {
+  it('finished job: a long list shows the first 10; a tail of up to five rows is not hidden', () => {
     expect(paymentsFold(30, 'done')).toBe(10);
     expect(paymentsFold(16, 'cancelled')).toBe(10);
     expect(paymentsFold(15, 'done')).toBeNull();
@@ -92,12 +92,12 @@ describe('jobTiming', () => {
   const now = started + 4 * 60_000;
   const at = { label: 'Started', value: '4 min ago', title: '2026-12-15 05:24Z' };
 
-  it('завершённый джоб: когда запущен (относительно, точное — в title) и сколько шёл', () => {
+  it('finished job: when it started (relative, exact in title) and how long it ran', () => {
     expect(jobTiming({ status: 'done', started_ts: started, status_ts: started + 172_536 }, now)).toEqual([at, { label: 'Took', value: '2 min 53 s' }]);
     expect(jobTiming({ status: 'cancelled', started_ts: started, status_ts: started + 40_000 }, now)).toEqual([at, { label: 'Took', value: '40 s' }]);
   });
 
-  it('джоб идёт или на паузе — длительности нет; запуска в событиях нет — пусто', () => {
+  it('running or paused job has no duration; no start in events gives empty', () => {
     expect(jobTiming({ status: 'running', started_ts: started, status_ts: started }, now)).toEqual([at]);
     expect(jobTiming({ status: 'paused', started_ts: started, status_ts: started + 5000 }, now)).toEqual([at]);
     expect(jobTiming({ status: 'queued', started_ts: null, status_ts: started }, now)).toEqual([]);

@@ -1,4 +1,4 @@
-// Таблица маршрутов сайта (ADR-0023). Чистый модуль: без DOM, `matchRoute`, адреса и редиректы старых ссылок — отсюда.
+// Site route table (ADR-0023). Pure module, no DOM: `matchRoute`, URLs and legacy link redirects live here.
 import { JOB_ID_RE } from '@framemesh/protocol';
 
 export type Route =
@@ -22,7 +22,7 @@ const STATIC: Record<string, Route> = {
   '/addon': { name: 'addon' },
 };
 
-/** Сегмент пути после decodeURIComponent; пустой или битый — не сегмент. */
+/** Path segment after decodeURIComponent; empty or malformed is not a segment. */
 function segment(s: string): string | null {
   try {
     const v = decodeURIComponent(s);
@@ -34,7 +34,7 @@ function segment(s: string): string | null {
 
 const trim = (pathname: string) => (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname);
 
-/** Страница по пути. Завершающий `/` не важен; `:id` и `:run` не проверяются по JOB_ID_RE — это дело страницы. */
+/** Page for a path. A trailing `/` does not matter; `:id` and `:run` are not checked against JOB_ID_RE, that is up to the page. */
 export function matchRoute(pathname: string): Route {
   const p = trim(pathname);
   const fixed = STATIC[p];
@@ -45,7 +45,7 @@ export function matchRoute(pathname: string): Route {
   return m[1] === 'studio' ? { name: 'job', id: v } : { name: 'replay', run: v };
 }
 
-/** Экраны Studio: новый рендер, рендер, запись. */
+/** Studio screens: new render, render, recording. */
 export const isStudio = (r: Route): boolean => r.name === 'studio' || r.name === 'job' || r.name === 'replay';
 
 export const renderHref = (id: string) => `/studio/${encodeURIComponent(id)}`;
@@ -54,15 +54,15 @@ export const renderHref = (id: string) => `/studio/${encodeURIComponent(id)}`;
 export const replayHref = (run?: string | null, speed?: number | string | null) =>
   `/recording${run ? `/${encodeURIComponent(run)}` : ''}${speed != null && speed !== '' ? `?speed=${encodeURIComponent(String(speed))}` : ''}`;
 
-/** Годное имя записи или id рендера из сегмента; иначе null (ссылка уходит на список, не на страницу с ошибкой). */
+/** Valid recording name or render id from a segment; otherwise null (the link goes to the list, not to an error page). */
 const goodId = (s: string): string | null => {
   const v = segment(s);
   return v && JOB_ID_RE.test(v) ? v : null;
 };
 
 /**
- * Старые адреса (ADR-0021, `/?mode=replay`, `/?job=`) → новый адрес для `location.replace`; null — адрес не старый.
- * Вызывается для путей, которых нет в таблице, и для лендинга `/` (старые `?mode=replay`, `?job=`).
+ * Legacy URLs (ADR-0021, `/?mode=replay`, `/?job=`) → new URL for `location.replace`; null if the URL is not legacy.
+ * Called for paths missing from the table and for the landing page `/` (legacy `?mode=replay`, `?job=`).
  */
 export function legacyRedirect(pathname: string, search: string): string | null {
   const p = trim(pathname);
@@ -71,7 +71,7 @@ export function legacyRedirect(pathname: string, search: string): string | null 
     if (q.get('mode') === 'replay') return replayHref(q.get('run') && JOB_ID_RE.test(q.get('run')!) ? q.get('run') : null, q.get('speed'));
     const job = q.get('job');
     if (job) return JOB_ID_RE.test(job) ? renderHref(job) : '/renders';
-    return null; // голый корень — лендинг
+    return null; // bare root is the landing page
   }
   if (p === '/app' || p === '/app/new') return '/studio';
   if (p === '/app/renders' || p === '/app/network' || p === '/app/addon') return p.slice(4);

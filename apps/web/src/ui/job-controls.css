@@ -1,4 +1,4 @@
-/* Заголовок рендера и управление — левая колонка Studio (в ошибке — блок центра). Только токены и .raised/.inset. */
+/* Render header and controls: Studio's left column (the center block on error). Tokens and .raised/.inset only. */
 .job-title { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .job-title h1 { margin: 0; overflow-wrap: anywhere; }
 .job-id { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }

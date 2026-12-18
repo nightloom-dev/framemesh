@@ -24,7 +24,7 @@ function Canvas({ rgba, testid }: { rgba: Uint8ClampedArray | RgbaImage | null; 
   return <canvas ref={ref} data-testid={testid} />;
 }
 
-/** Эталонный тайл и кроп расшифрованного кадра в (x, y); только при TILE_FAIL. */
+/** Reference tile and the decrypted frame's crop at (x, y); only on TILE_FAIL. */
 function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
   const [tiles, setTiles] = useState<{ ref: RgbaImage; crop: Uint8ClampedArray } | null>(null);
   useEffect(() => {
@@ -45,7 +45,7 @@ function Tiles({ refs, png }: { refs: FrameRefs; png: Uint8Array }) {
 const y = (v: number) => (16 - (v / 255) * 16).toFixed(1);
 const steps = (h: Uint8Array) => Array.from(h, (v, i) => `V${y(v)}H${i + 1}`).join('');
 
-/** Гистограммы яркости внахлёст: эталон — нейтральной заливкой, кадр воркера — линией цвета акцента. */
+/** Overlaid luminance histograms: the reference render as a neutral fill, the worker's frame as an accent-colored line. */
 function Histograms({ refPng, png, hash }: { refPng: string; png: Uint8Array; hash: string }) {
   const [h, setH] = useState<{ ref: Uint8Array; got: Uint8Array } | null>(null);
   useEffect(() => {
@@ -70,7 +70,7 @@ function Histograms({ refPng, png, hash }: { refPng: string; png: Uint8Array; ha
   );
 }
 
-/** Хеш: начало…конец, полное значение — в title; копирование одной кнопкой. */
+/** Hash as start…end, full value in title; one-button copy. */
 function Hash({ value, testid, label }: { value: string; testid: string; label: string }) {
   return (
     <dd data-testid={testid} title={value} data-full={value}>
@@ -80,7 +80,7 @@ function Hash({ value, testid, label }: { value: string; testid: string; label: 
   );
 }
 
-/** Метрика и её порог рядом. */
+/** A metric next to its threshold. */
 function Metric({ label, value, min, testid }: { label?: string; value: number | null | undefined; min: number; testid: string }) {
   return (
     <span className="metric">
@@ -111,7 +111,7 @@ export function Inspector() {
     return () => void (live = false);
   }, [a?.preimage, a?.payment_hash]);
 
-  // кадр выбран, а попытки у него ещё нет (страница рисует Inspector только с выбранным кадром)
+  // frame is selected but has no attempt yet (the page renders Inspector only with a selected frame)
   if (!a || selectedK === null) {
     return (
       <section className="panel inspector" data-testid="inspector" data-status={view.status ?? ''}>
@@ -122,7 +122,7 @@ export function Inspector() {
   }
   const close = () => {
     select(null);
-    // фокус не теряется в body: возвращаем на ячейку кадра в сетке
+    // don't lose focus to body: return it to the frame's grid cell
     document.querySelector<HTMLElement>(`[data-testid="frame-${selectedK}"]`)?.focus();
   };
   const r = paidResult(a, check?.result);
@@ -145,7 +145,7 @@ export function Inspector() {
       data-status={view.status ?? ''}
       onKeyDown={(e) => isEscape(e) && close()}
     >
-      {/* номер кадра и состояние — одной строкой здесь, на крупном кадре только номер (§15.1) */}
+      {/* frame number and state on one line here; the large frame shows only the number (§15.1) */}
       <div className="inspector-head">
         <h2 className="num">
           F{selectedK} · <span data-testid="inspector-state" data-state={state}>{STATE_WORD[state]}{state === 'failed' && reason ? `: ${reason}` : ''}</span>
@@ -202,7 +202,7 @@ export function Inspector() {
         {r?.verdict === 'TILE_FAIL' && r.png && check?.refs && <Tiles refs={check.refs} png={r.png} />}
       </details>
       <div className="groove" />
-      {/* квитанция кадра: маршрут оплаты, суммы строками, хеши внизу */}
+      {/* frame receipt: payment route, amounts as rows, hashes at the bottom */}
       <div className="receipt" data-testid="inspector-receipt">
         <p className="route muted" aria-label={`Payment route: you, the hub, ${w}`}>You → Hub → <span data-testid="inspector-worker">{w}</span></p>
         <dl className="num">

@@ -1,4 +1,4 @@
-// AC-24: атаки и Pause в UI (SPEC §9.1, §5.4) — против стенда.
+// AC-24: attacks and Pause in the UI (SPEC §9.1, §5.4), against the stand.
 import { test, expect } from '@playwright/test';
 import { cancelLeftover, collectErrors, LIVE, NEEDS_STAND, painted, startJob, waitDone } from './live.ts';
 
@@ -11,13 +11,13 @@ const ATTACKS = [
 ] as const;
 
 for (const { mode, reason } of ATTACKS) {
-  test(`Inject Rogue Worker: ${mode} → баннер ${reason}, W2 отрезан, джоб доходит до конца`, async ({ page }) => {
+  test(`Inject Rogue Worker: ${mode} → ${reason} banner, W2 cut off, job runs to the end`, async ({ page }) => {
     test.skip(!LIVE, NEEDS_STAND);
     test.setTimeout(12 * 60_000);
     const errors = collectErrors(page);
     await page.goto('/studio');
-    // Атака включается, когда идёт уже наш джоб (как в демо): режим W2 действует на его следующий кадр чьего
-    // угодно джоба, и включённый заранее достался бы чужому джобу, если наш ещё в очереди.
+    // The attack is switched on once our job is running (as in the demo): the W2 mode applies to W2's next frame of
+    // any job, so switching it on early would hit someone else's job while ours is still queued.
     await startJob(page);
     await page.getByTestId('tab-workers').click();
     await page.getByTestId(`rogue-${mode}`).check();
@@ -27,26 +27,26 @@ for (const { mode, reason } of ATTACKS) {
     await expect(banner).toHaveAttribute('data-reason', reason, { timeout: 4 * 60_000 });
     await expect(page.getByTestId('cb-worker')).toContainText('W2');
     await expect(page.getByTestId('cb-loss')).toHaveText(/^\d+\.\d+$/);
-    // W2 отрезан: строка воркера во вкладке Workers
+    // W2 cut off: the worker row in the Workers tab
     await expect(page.getByTestId('worker-w2')).toHaveAttribute('data-state', 'cut');
 
     await waitDone(page);
 
     if (mode === 'upscale') {
-      // рядом два непустых увеличенных тайла: эталонный и вырезанный из расшифрованного кадра
+      // two non-empty enlarged tiles side by side: the reference one and the crop from the decrypted frame
       await page.locator('[data-testid^="frame-"]', { has: page.getByTestId('attempt-fail') }).first().click();
       await page.getByTestId('inspector-attempt-0').click();
-      const checks = page.getByTestId('inspector-checks'); // проверки свёрнуты в строку итога
+      const checks = page.getByTestId('inspector-checks'); // checks are collapsed into a summary line
       if ((await checks.getAttribute('open')) === null) await checks.locator('> summary').click();
       await expect(page.getByTestId('inspector-tiles')).toBeVisible();
       expect(await painted(page, 'tile-ref')).toBe(true);
       expect(await painted(page, 'tile-crop')).toBe(true);
     }
-    expect(errors, 'ошибки в Console').toEqual([]);
+    expect(errors, 'errors in Console').toEqual([]);
   });
 }
 
-test('Pause: остаток Artist показан, 10 с без новых оплат', async ({ page }) => {
+test('Pause: Artist remaining balance shown, 10 s without new payments', async ({ page }) => {
   test.skip(!LIVE, NEEDS_STAND);
   test.setTimeout(12 * 60_000);
   await page.goto('/studio');
@@ -57,7 +57,7 @@ test('Pause: остаток Artist показан, 10 с без новых оп�
   await page.getByTestId('job-pause').click();
   await expect(page.getByTestId('job-status')).toHaveText('paused');
   await expect(page.getByTestId('artist-remaining')).toHaveText(/\d+\.\d+/);
-  await page.waitForTimeout(2_000); // платежи в полёте завершаются
+  await page.waitForTimeout(2_000); // in-flight payments finish
   const paid = await rows.count();
   await page.waitForTimeout(10_000);
   expect(await rows.count()).toBe(paid);

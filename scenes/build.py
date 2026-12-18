@@ -1,7 +1,7 @@
-"""Собирает три демо-сцены FrameMesh (SPEC §8.4) процедурно, без внешних ассетов.
+"""Builds the three FrameMesh demo scenes (SPEC §8.4) procedurally, with no external assets.
 
-Запуск: blender -b --factory-startup --python scenes/build.py
-Результат: scenes/<scene_id>.blend. Числа SCENES держать равными DEMO_SCENES (packages/protocol/src/constants.ts).
+Run: blender -b --factory-startup --python scenes/build.py
+Output: scenes/<scene_id>.blend. Keep the SCENES numbers equal to DEMO_SCENES (packages/protocol/src/constants.ts).
 """
 import math
 import os
@@ -17,7 +17,7 @@ SCENES = {  # scene_id: (width, height, spp, frames)
 }
 
 
-# ---------- общие помощники ----------
+# ---------- shared helpers ----------
 def reset(width, height, spp, frames):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
@@ -39,7 +39,7 @@ def reset(width, height, spp, frames):
     sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = "PNG"
     sc.render.fps = 24
-    for n in dir(sc.render):  # use_stamp*: без tEXt-метаданных (путь, дата) в PNG
+    for n in dir(sc.render):  # use_stamp*: no tEXt metadata (path, date) in the PNG
         if n.startswith("use_stamp"):
             setattr(sc.render, n, False)
     sc.frame_start, sc.frame_end = 1, frames
@@ -70,7 +70,7 @@ def mat(name, color=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, emit=None, strength=0
 
 
 def tex_mat(name, kind, scale, c1, c2, rough=0.5, metal=0.0, bump=0.3, **kw):
-    """Материал с процедурной текстурой (noise/voronoi/brick/wave): цвет c1->c2 и bump."""
+    """Material with a procedural texture (noise/voronoi/brick/wave): colour c1->c2 and bump."""
     m = mat(name, rough=rough, metal=metal)
     nt, b = m.node_tree, m.node_tree.nodes["Principled BSDF"]
     t = nt.nodes.new(f"ShaderNodeTex{kind}")
@@ -123,7 +123,7 @@ def camera(loc, target=(0, 0, 0), lens=35):
 
 
 def orbit(cam, frames, radius, height, a0, a1):
-    """Камера по дуге: ключ на каждый кадр."""
+    """Camera along an arc: one key per frame."""
     for f in range(1, frames + 1):
         a = a0 + (a1 - a0) * (f - 1) / (frames - 1)
         key(cam, f, location=(radius * math.cos(a), radius * math.sin(a), height))
@@ -146,7 +146,7 @@ def save(sid):
     print("saved", path, os.path.getsize(path))
 
 
-# ---------- сцена 1: Neon Fiber Crystal ----------
+# ---------- scene 1: Neon Fiber Crystal ----------
 def neon_fiber_crystal(sid):
     w, h, spp, frames = SCENES[sid]
     reset(w, h, spp, frames)
@@ -158,7 +158,7 @@ def neon_fiber_crystal(sid):
     crystal = mat("Crystal", (0.1, 0.5, 0.9), rough=0.05, metal=0.9)
     neons = [mat(f"Neon{i}", (0, 0, 0), emit=c, strength=4) for i, c in
              enumerate([(0.1, 0.9, 1.0), (1.0, 0.1, 0.8), (0.5, 1.0, 0.2)])]
-    # кристаллический кластер: вытянутые призмы
+    # crystal cluster: elongated prisms
     cluster = bpy.data.objects.new("Cluster", None)
     bpy.context.collection.objects.link(cluster)
     for i in range(10):
@@ -169,7 +169,7 @@ def neon_fiber_crystal(sid):
                                         rotation=(tilt * math.sin(a), -tilt * math.cos(a), a))
         o = obj(bpy.context.object, crystal, smooth=False)
         o.parent = cluster
-    # неоновые волокна: тонкие дуги-торы вокруг кластера
+    # neon fibres: thin torus arcs around the cluster
     fibers = []
     for i in range(12):
         r = rnd.uniform(1.6, 3.4)
@@ -189,7 +189,7 @@ def neon_fiber_crystal(sid):
     save(sid)
 
 
-# ---------- сцена 2: Architectural Loft ----------
+# ---------- scene 2: Architectural Loft ----------
 def architectural_loft(sid):
     w, h, spp, frames = SCENES[sid]
     reset(w, h, spp, frames)
@@ -198,7 +198,7 @@ def architectural_loft(sid):
     nt, b = brick.node_tree, brick.node_tree.nodes["Principled BSDF"]
     t = nt.nodes.new("ShaderNodeTexBrick")
     t.inputs["Scale"].default_value = 1.2
-    mp = nt.nodes.new("ShaderNodeMapping")  # кладём кирпич в плоскость XZ (стена по Y)
+    mp = nt.nodes.new("ShaderNodeMapping")  # put the brick in the XZ plane (the wall faces Y)
     mp.inputs["Rotation"].default_value = (math.pi / 2, 0, 0)
     nt.links.new(nt.nodes.new("ShaderNodeTexCoord").outputs["Object"], mp.inputs["Vector"])
     nt.links.new(mp.outputs[0], t.inputs["Vector"])
@@ -219,21 +219,21 @@ def architectural_loft(sid):
 
     def box(loc, size, m, rot=(0, 0, 0)):
         bpy.ops.mesh.primitive_cube_add(location=loc, rotation=rot, scale=(size[0] / 2, size[1] / 2, size[2] / 2))
-        bpy.ops.object.transform_apply(scale=True)  # текстурные координаты в метрах
+        bpy.ops.object.transform_apply(scale=True)  # texture coordinates in metres
         return obj(bpy.context.object, m, smooth=False)
 
-    box((0, 0, -0.05), (10, 8, 0.1), wood)             # пол
-    box((0, 4.05, 1.5), (10, 0.1, 3.2), brick)         # кирпичная стена
-    box((-5.05, 0, 1.5), (0.1, 8, 3.2), concrete)      # левая стена
-    box((0.0, 1.5, 0.22), (3.2, 1.1, 0.45), fabric)    # диван
+    box((0, 0, -0.05), (10, 8, 0.1), wood)             # floor
+    box((0, 4.05, 1.5), (10, 0.1, 3.2), brick)         # brick wall
+    box((-5.05, 0, 1.5), (0.1, 8, 3.2), concrete)      # left wall
+    box((0.0, 1.5, 0.22), (3.2, 1.1, 0.45), fabric)    # sofa
     box((0.0, 1.95, 0.7), (3.2, 0.25, 0.55), fabric)
-    box((0.0, -0.3, 0.2), (1.6, 0.9, 0.04), steel)     # столик
+    box((0.0, -0.3, 0.2), (1.6, 0.9, 0.04), steel)     # coffee table
     for dx in (-0.7, 0.7):
         for dy in (-0.6, 0.0):
             box((dx, dy, 0.1), (0.05, 0.05, 0.2), steel)
-    for i in range(5):                                  # стеллаж
+    for i in range(5):                                  # shelving
         box((-4.4, 1.0, 0.5 + i * 0.55), (0.5, 2.6, 0.04), steel)
-    for i in range(3):                                  # подвесные лампы
+    for i in range(3):                                  # pendant lamps
         bpy.ops.mesh.primitive_ico_sphere_add(radius=0.2, subdivisions=3, location=(-2 + i * 2, -0.5, 2.3))
         obj(bpy.context.object, warm)
     window = light("AREA", (6, -0.5, 1.8), 2200, (1.0, 0.92, 0.8), size=3.5, rot=(0, math.radians(-90), 0))
@@ -248,7 +248,7 @@ def architectural_loft(sid):
     save(sid)
 
 
-# ---------- сцена 3: Low-Poly Cyber Rover ----------
+# ---------- scene 3: Low-Poly Cyber Rover ----------
 def low_poly_cyber_rover(sid):
     w, h, spp, frames = SCENES[sid]
     reset(w, h, spp, frames)
@@ -289,12 +289,12 @@ def low_poly_cyber_rover(sid):
                  rotation=(math.pi / 2, 0, 0))
             part("primitive_cube_add", neon, parent=wh, location=(0.0, 0.0, 0), scale=(0.1, 0.19, 0.4))
             wheels.append(wh)
-    # дорога движения по прямой, колёса крутятся
+    # drive in a straight line, wheels spinning
     for f, t in ((1, 0.0), (frames, 1.0)):
         key(rover, f, location=(-9 + t * 18, 0, 0.55))
         for wh in wheels:
             key(wh, f, rotation_euler=(0, t * 18 / 0.38, 0))
-    # камера едет рядом и поворачивается вокруг
+    # the camera rides alongside and turns around
     cam, tgt = camera((-5, -5, 2.5), (-9, 0, 1), 35)
     for f, t in ((1, 0.0), (frames, 1.0)):
         key(tgt, f, location=(-9 + t * 18, 0, 0.9))

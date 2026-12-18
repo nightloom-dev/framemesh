@@ -4,14 +4,14 @@
 .renders-err { display: block; }
 .renders-nomatch { margin: 16px 0; color: var(--ink-2); }
 .renders-table td { vertical-align: middle; }
-/* Render: штрихкод (знак рендера), имя-ссылка, под ним сокращённый id с копированием */
+/* Render: barcode (render mark), name link, shortened id with copy below it */
 .renders-table .who { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .renders-table .what { display: flex; flex-direction: column; min-width: 0; }
 .renders-table .render a { color: var(--ink); font-weight: 500; text-decoration: none; }
 .renders-table .render a:hover { text-decoration: underline; }
 .renders-table .rid { display: inline-flex; align-items: center; gap: 4px; }
 .renders-table .rid .icon-button { width: 24px; min-height: 24px; }
-/* штрихкод: столбик на кадр; проверенный — нейтральный светлый, провал — штриховка, без вердикта — дно ниши */
+/* barcode: one bar per frame; verified is neutral light, failed is hatched, no verdict is the niche floor */
 .renders-barcode { flex: none; display: flex; gap: 1px; width: 96px; height: 24px; padding: 4px; }
 .renders-barcode i { flex: 1 1 0; min-width: 1px; border-radius: 1px; }
 .renders-barcode i[data-state='verified'] { background: var(--ink-2); }
@@ -22,7 +22,7 @@
 .renders-table .icon-link { display: inline-flex; padding: 4px; color: var(--ink-2); }
 .renders-table .icon-link:hover { color: var(--ink); }
 .renders-table .icon-link svg { margin: 0; }
-/* телефон: строка в две колонки (рендер | состояние), подписи полей — из data-label, пустые ячейки скрыты */
+/* phone: two-column row (render | state), field labels from data-label, empty cells hidden */
 @media (max-width: 599px) {
   .renders-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .renders-table, .renders-table tbody { display: block; }

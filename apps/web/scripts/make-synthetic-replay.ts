@@ -1,7 +1,7 @@
-// Синтетическая запись Replay с настоящими шифротекстами (PHASE0 §4, формат — ReplayManifest в protocol).
-// Запуск: npm run replay:synthetic -w apps/web. Детерминирована: seed, ключи/nonce из PRNG, ts от фиксированной даты.
-// ssim/tile_score/laplace_ratio честных кадров — из настоящего verifyFrame; verify_ms — из PRNG (8–15 мс).
-// Сгенерировано на Node v24.15.0: сжатие zlib в encodePng зависит от версии Node, на другой записи побайтно не совпадут.
+// Synthetic Replay recording with real ciphertexts (PHASE0 §4, format: ReplayManifest in protocol).
+// Run: npm run replay:synthetic -w apps/web. Deterministic: seed, keys/nonces from a PRNG, ts from a fixed date.
+// ssim/tile_score/laplace_ratio of honest frames come from the real verifyFrame; verify_ms from the PRNG (8–15 ms).
+// Generated on Node v24.15.0: zlib compression in encodePng depends on the Node version, other versions will not match byte for byte.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import {
   REF_WIDTH, WORKER_IDS, bytesToHex, encodeAad, hexToBytes, encodePng, encryptFrame, invoiceDescription, sha256, toBase64, fromBase64, verifyFrame,
@@ -15,7 +15,7 @@ const W = 480;
 const H = 270;
 const FRAMES = 12;
 const PRICE: Shannons = 15_000_000;
-const FEE_PPM = 50_000; // комиссия Hub 5% (SPEC §4.7), как fee_ppm каналов
+const FEE_PPM = 50_000; // Hub fee 5% (SPEC §4.7), same as the channels' fee_ppm
 const FEE: Shannons = (PRICE * FEE_PPM) / 1_000_000;
 const BAD_K = 5;
 const BAD_WORKER: WorkerId = 'w2';
@@ -35,17 +35,17 @@ const between = (lo: number, hi: number) => lo + rnd() * (hi - lo);
 const ms = (lo: number, hi: number) => Math.round(between(lo, hi));
 const rbytes = (n: number) => bytesToHex(Uint8Array.from({ length: n }, () => Math.floor(rnd() * 256)));
 
-/** Центр движущейся фигуры кадра k. */
+/** Centre of the moving shape in frame k. */
 const shape = (k: number) => ({ cx: 90 + k * 28, cy: 135 + 70 * Math.sin(k * 0.6) });
 
-/** f(x,y,k): цвет в точке полного кадра (x,y в пикселях 480×270, дробные — для суперсэмплинга). */
+/** f(x,y,k): colour at a point of the full frame (x,y in 480×270 pixels, fractional for supersampling). */
 function f(x: number, y: number, k: number): [number, number, number] {
   let r = 90 + 80 * Math.sin(x / 150 + k * 0.25);
   let g = 70 + 60 * Math.sin(y / 90 + x / 300);
   let b = 150 + 70 * Math.cos((x + y) / 200 - k * 0.2);
   const { cx, cy } = shape(k);
   const d = Math.hypot(x - cx, y - cy);
-  const inside = Math.min(1, Math.max(0, (46 - d) / 2)); // край шириной 2 px
+  const inside = Math.min(1, Math.max(0, (46 - d) / 2)); // 2 px wide edge
   const tex = 40 * Math.sin(x * 0.9) * Math.sin(y * 0.7) + 25 * Math.sin((x + y) * 0.45);
   r += inside * (150 + tex - r);
   g += inside * (120 + tex * 0.8 - g);
@@ -53,7 +53,7 @@ function f(x: number, y: number, k: number): [number, number, number] {
   return [r, g, b];
 }
 
-/** Растр размера w×h: суперсэмплинг n×n на пиксель, координаты — в системе полного кадра. */
+/** w×h raster: n×n supersampling per pixel, coordinates in full-frame space. */
 function raster(w: number, h: number, k: number, n: number): RgbaImage {
   const data = new Uint8ClampedArray(w * h * 4);
   const s = W / w;
@@ -110,7 +110,7 @@ for (let k = 0; k < FRAMES; k++) {
   refRefs.push(toBase64(await encodePng(raster(REF_WIDTH, Math.round((H * REF_WIDTH) / W), k, 2))));
 }
 
-/** Тайл в зоне текстуры (круг фигуры); повторная попытка получает другое место (SPEC §5.3). */
+/** Tile inside the textured area (the shape's circle); a retry gets a different spot (SPEC §5.3). */
 async function tileFor(k: number, attempt: number) {
   const { cx, cy } = shape(k);
   const x = Math.min(W - 64, Math.max(0, Math.round(cx) - 32 + 16 * attempt));
@@ -137,7 +137,7 @@ async function renderFrame(k: number, worker: WorkerId, start: number, attempt: 
   const real = rogue ? null : await verifyFrame({
     ct, nonce, aad, payment_hash, preimage, ref_png: fromBase64(refRefs[k]!), tile_png: fromBase64(tile), x, y,
   });
-  if (real && real.verdict !== 'PASS') throw new Error(`k=${k}: честный кадр не прошёл verifyFrame: ${real.verdict}`);
+  if (real && real.verdict !== 'PASS') throw new Error(`k=${k}: honest frame failed verifyFrame: ${real.verdict}`);
 
   events.push({ type: 'frame_assigned', ts: start, k, worker });
   events.push({
@@ -182,9 +182,9 @@ for (let k = 0; k < FRAMES; k++) {
 const end = Math.max(...events.map((e) => e.ts)) + 50;
 events.push({ type: 'job_state', ts: end, status: 'done' });
 events.push({ type: 'job_done', ts: end + 1 });
-events.sort((a, b) => a.ts - b.ts); // стабильная: равные ts сохраняют порядок вставки
+events.sort((a, b) => a.ts - b.ts); // stable: equal ts keep insertion order
 
-// Балансы считаем по отсортированным событиям: снимок сразу после каждого frame_paid (A-3).
+// Balances are computed over the sorted events: a snapshot right after each frame_paid (A-3).
 const timeline: JobEvent[] = [];
 const snap = (ts: number): JobEvent => ({ type: 'balances', ts, artist: bal.artist, hub: bal.hub, workers: { ...bal.workers } });
 const encWorker = new Map<number, WorkerId>();
@@ -213,4 +213,4 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(new URL('blobs/', OUT), { recursive: true });
 mkdirSync(new URL('refs/', OUT), { recursive: true });
 for (const [name, body] of files) writeFileSync(new URL(name, OUT), body);
-console.log(`replay/synthetic: ${files.length} файлов`);
+console.log(`replay/synthetic: ${files.length} files`);

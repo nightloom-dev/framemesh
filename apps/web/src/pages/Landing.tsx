@@ -19,7 +19,7 @@ const INITIAL: FxState = {
   path: { paid: 0, hub: 0, w: [0, 0, 0] },
 };
 
-/** Лендинг на `/` — перенос макета «FrameMesh: hero»; вне оболочки приложения, запросов к /api не шлёт. Цифры — образец. */
+/** Landing page at `/`, ported from the "FrameMesh: hero" mockup; outside the app shell, sends no /api requests. Numbers are samples. */
 export function Landing() {
   const hero = useRef<HTMLCanvasElement>(null);
   const word = useRef<HTMLCanvasElement>(null);

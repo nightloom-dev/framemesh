@@ -1,4 +1,4 @@
-// AC-33: структура сайта (SPEC §9.1, ADR-0023) — на собранной Studio (vite preview) и подменном coordinator.
+// AC-33: site structure (SPEC §9.1, ADR-0023), on the built Studio (vite preview) and the fake coordinator.
 import { test, expect, type Page } from '@playwright/test';
 import { FAKE_JOB, HAS_RECORDING, fakeCoordinator, waitJobDone } from './fake-coordinator.ts';
 
@@ -9,8 +9,8 @@ const errorsOf = (page: Page) => {
   return errors;
 };
 
-test('/: лендинг, из него — Studio; вкладки шапки и Guide без перезагрузки страницы', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи');
+test('/: landing page, Studio from it; header tabs and Guide without a page reload', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   await fakeCoordinator(page);
   const errors = errorsOf(page);
   await page.goto('/');
@@ -19,7 +19,7 @@ test('/: лендинг, из него — Studio; вкладки шапки и 
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByTestId('page-studio')).toBeVisible();
 
-  // один и тот же элемент значка: страница не перезагружалась
+  // the same badge element: the page did not reload
   await page.getByTestId('mode-badge').evaluate((el) => ((el as unknown as { __same: boolean }).__same = true));
   const menu = page.getByTestId('app-nav');
   for (const [label, path, testid] of [
@@ -32,21 +32,21 @@ test('/: лендинг, из него — Studio; вкладки шапки и 
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByTestId(testid)).toBeVisible();
     await expect(menu.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
-    expect(await page.getByTestId('mode-badge').evaluate((el) => (el as unknown as { __same?: boolean }).__same), `${path}: значок режима — тот же элемент`).toBe(true);
+    expect(await page.getByTestId('mode-badge').evaluate((el) => (el as unknown as { __same?: boolean }).__same), `${path}: mode badge is the same element`).toBe(true);
   }
   await page.getByTestId('nav-guide').click();
   await expect(page).toHaveURL(/\/guide$/);
   await expect(page.getByTestId('guide')).toBeVisible();
-  expect(await page.getByTestId('mode-badge').evaluate((el) => (el as unknown as { __same?: boolean }).__same), '/guide: тот же элемент').toBe(true);
-  // назад по истории тоже без перезагрузки
+  expect(await page.getByTestId('mode-badge').evaluate((el) => (el as unknown as { __same?: boolean }).__same), '/guide: same element').toBe(true);
+  // going back in history also without a reload
   await page.goBack();
   await expect(page.getByTestId('page-studio')).toBeVisible();
   expect(await page.getByTestId('mode-badge').evaluate((el) => (el as unknown as { __same?: boolean }).__same)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-test('вкладка Studio ведёт на последний экран Studio; чип Channel открывает поповер без Top up и Close', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи');
+test('Studio tab leads to the last Studio screen; Channel chip opens a popover without Top up and Close', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   await fakeCoordinator(page);
   await page.goto(`/studio/${FAKE_JOB}`);
   await expect(page.getByTestId('page-studio')).toBeVisible();
@@ -64,8 +64,8 @@ test('вкладка Studio ведёт на последний экран Studio
   await expect(pop).toHaveCount(0);
 });
 
-test('старые ссылки заменяются, неизвестный путь — Not found', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи');
+test('old links are redirected, unknown path is Not found', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   await fakeCoordinator(page);
   await page.goto('/?mode=replay&speed=20');
   await expect(page).toHaveURL(/\/recording\?speed=20$/);
@@ -91,7 +91,7 @@ test('старые ссылки заменяются, неизвестный п�
   await expect(page.getByTestId('page-studio')).toBeVisible();
 });
 
-test('/api недоступен: на /studio одно состояние «стенд недоступен» со ссылкой на запись', async ({ page }) => {
+test('/api unavailable: /studio shows a single "stand offline" state with a link to the recording', async ({ page }) => {
   await page.route('**/api/**', (r) => r.abort());
   await page.addInitScript(() => localStorage.setItem('framemesh.renders', JSON.stringify([{ job_id: 'old-job', scene: 'upload', created_at: '2026-12-16T10:42:30Z' }])));
   const jobRequests: string[] = [];
@@ -107,14 +107,14 @@ test('/api недоступен: на /studio одно состояние «ст
   }
   await expect(page.locator('button[data-testid^="scene-"]')).toHaveCount(0);
   await expect(page.getByTestId('upload-blend')).toHaveCount(0);
-  // история в localStorage: при недоступном /api статусы джобов не запрашиваются на /renders
+  // history in localStorage: with /api unavailable, job statuses are not requested on /renders
   await page.goto('/renders');
   await expect(page.getByTestId('renders-list').getByRole('link', { name: 'old-job' })).toBeVisible();
   expect(jobRequests).toEqual([]);
 });
 
-test('/addon: файл add-on отдаётся с кодом 200; на /recording запросов к /api и /ws нет', async ({ page, request }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи');
+test('/addon: add-on file served with code 200; /recording makes no requests to /api or /ws', async ({ page, request }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   await page.goto('/addon');
   const href = await page.getByTestId('addon-link').getAttribute('href');
   const res = await request.get(href!);
@@ -130,8 +130,8 @@ test('/addon: файл add-on отдаётся с кодом 200; на /recordin
   expect(hits).toEqual([]);
 });
 
-test('Studio: сцена и «Render over Fiber» создают джоб, адрес — экран рендера, джоб в списке Renders', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'нет синтетической записи');
+test('Studio: scene and "Render over Fiber" create a job, URL is the render screen, job listed in Renders', async ({ page }) => {
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   await fakeCoordinator(page);
   await page.goto('/studio');
   await page.locator('button[data-testid^="scene-"]').first().click();
@@ -142,7 +142,7 @@ test('Studio: сцена и «Render over Fiber» создают джоб, ад�
   await expect(page.getByTestId('renders-list').getByRole('link', { name: FAKE_JOB })).toHaveAttribute('href', `/studio/${FAKE_JOB}`);
 });
 
-test('/api/network отвечает 200 text/html (копия сайта без backend): stand-offline на /studio', async ({ page }) => {
+test('/api/network answers 200 text/html (site copy without backend): stand-offline on /studio', async ({ page }) => {
   await page.route('**/api/network', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }));
   await page.goto('/studio');
   await expect(page.getByTestId('stand-offline')).toBeVisible();

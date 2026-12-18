@@ -5,7 +5,7 @@ import { metricsTable, readMetrics } from './metrics.ts';
 
 const SYNTHETIC = join(import.meta.dirname, '../apps/web/public/replay/synthetic/metrics.jsonl');
 
-test('таблица метрик синтетической записи: строки по каждому этапу и итог', () => {
+test('metrics table of the synthetic recording: a row per stage plus the total', () => {
   const rows = readMetrics(SYNTHETIC);
   const s = summarizeMetrics(rows);
   const table = metricsTable(s);
@@ -14,7 +14,7 @@ test('таблица метрик синтетической записи: ст�
   expect(table).toContain(`| Render, ms | ${Math.round(s.render_ms.p50)} | ${Math.round(s.render_ms.p95)} |`);
 });
 
-test('этап без замера (нули) печатается прочерком', () => {
+test('a stage without a measurement (zeros) prints as a dash', () => {
   const rows = readMetrics(SYNTHETIC).map((r) => ({ ...r, render_ms: 0 }));
   expect(metricsTable(summarizeMetrics(rows))).toContain('| Render, ms | — | — |');
 });

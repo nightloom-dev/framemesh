@@ -1,4 +1,4 @@
-// Цвет кадра: вся работа в OKLab / OKLCH (Björn Ottosson, 2020). Без DOM.
+// Frame color: all math in OKLab / OKLCH (Björn Ottosson, 2020). No DOM.
 import { CFG } from './config.ts';
 
 export type Oklab = [L: number, a: number, b: number];
@@ -8,10 +8,10 @@ const SRGB_TO_LINEAR = Float32Array.from({ length: 256 }, (_, i) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 });
 
-/** Байт sRGB → линейное значение 0..1. */
+/** sRGB byte → linear value 0..1. */
 export const srgbToLinear = (byte: number): number => SRGB_TO_LINEAR[byte]!;
 
-/** Линейное значение 0..1 → гамма-кодированное sRGB 0..1. */
+/** Linear value 0..1 → gamma-encoded sRGB 0..1. */
 export const linearToSrgb = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
 export function linearToOklab(r: number, g: number, b: number): Oklab {
@@ -38,12 +38,12 @@ export function oklabToLinear([L, a, b]: Oklab): [number, number, number] {
 
 export const chroma = (c: Oklab): number => Math.hypot(c[1], c[2]);
 
-/** Тон в градусах 0..360. */
+/** Hue in degrees, 0..360. */
 export const hue = (c: Oklab): number => ((Math.atan2(c[2], c[1]) * 180) / Math.PI + 360) % 360;
 
 export const fromLch = (l: number, c: number, h: number): Oklab => [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
 
-/** Расстояние между тонами по кругу, 0..180. */
+/** Distance between hues around the circle, 0..180. */
 export function hueDistance(a: number, b: number): number {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
@@ -51,7 +51,7 @@ export function hueDistance(a: number, b: number): number {
 
 const inGamut = (c: Oklab): boolean => oklabToLinear(c).every((v) => v >= -1e-4 && v <= 1 + 1e-4);
 
-/** Цвет в охвате sRGB: тон и L остаются, хрома уменьшается, пока цвет не поместится. */
+/** Color within the sRGB gamut: hue and L are kept, chroma shrinks until the color fits. */
 export function toGamut(c: Oklab): Oklab {
   if (inGamut(c)) return c;
   let lo = 0;
@@ -64,7 +64,7 @@ export function toGamut(c: Oklab): Oklab {
   return [c[0], c[1] * lo, c[2] * lo];
 }
 
-/** Цвет роли: заданная L, хрома × mul в границах min..max; серый — без хромы. Тон сохраняется. */
+/** Role color: fixed L, chroma × mul clamped to min..max; gray gets no chroma. Hue is kept. */
 export function normalize(c: Oklab, role: { l: number; mul: number; min: number; max: number }, gray = false): Oklab {
   const ch = chroma(c);
   if (gray || ch < 1e-6) return [role.l, 0, 0];
@@ -77,37 +77,37 @@ const round = (v: number, digits: number) => {
   return Math.round(v * p) / p;
 };
 
-/** Строка `oklch()`; значения округлены, чтобы близкие цвета давали одну строку и не будили запись в DOM. */
+/** `oklch()` string; values are rounded so that close colors give the same string and do not trigger a DOM write. */
 export function css(c: Oklab, alpha?: number): string {
   const ch = round(chroma(c), 3);
   const body = `${round(c[0], 3)} ${ch} ${ch === 0 ? 0 : round(hue(c), 1)}`;
   return alpha === undefined ? `oklch(${body})` : `oklch(${body} / ${round(alpha, 3)})`;
 }
 
-/** Столбик штрихкода: L 0.72, хрома доминирующего в 0.05..0.18; серый кадр — нейтральный. */
+/** Barcode bar: L 0.72, dominant chroma within 0.05..0.18; a gray frame is neutral. */
 export const barColor = (fc: FrameColor): string => css(normalize(fc.dominant, CFG.roles.bar, fc.gray));
 
-/** Белый акцент — значение токена `--accent` по умолчанию. */
+/** White accent: the default value of the `--accent` token. */
 const ACCENT_WHITE = 'oklch(0.93 0 0)';
 
-/** Акцент кадра: L 0.80, хрома цвета палитры с тоном акцента в 0.10..0.18; без тона — белый. */
+/** Frame accent: L 0.80, chroma of the palette color with the accent hue within 0.10..0.18; no hue means white. */
 export function accentColor(fc: FrameColor): string {
   const h = fc.accentHue;
   if (h === null) return ACCENT_WHITE;
-  // палитра из анализа содержит цвет ровно этого тона; собранный вручную FrameColor — средняя хрома роли
+  // a palette from analysis holds a color of exactly this hue; a hand-built FrameColor gets the role's mid chroma
   return css(normalize(fc.palette.find((c) => hue(c) === h) ?? fromLch(0.8, 0.14, h), CFG.roles.accent));
 }
 
 export interface FrameColor {
   frameId: number;
-  /** кадр без цвета: наибольшая хрома палитры ниже 0.03 */
+  /** colorless frame: the palette's max chroma is below 0.03 */
   gray: boolean;
-  /** пять цветов: самый насыщенный, самый большой по площади, самый тёмный, самый светлый, оставшийся */
+  /** five colors: most saturated, largest by area, darkest, lightest, remaining */
   palette: Oklab[];
-  /** самый большой по площади кластер с хромой выше 0.03 (у серого кадра — просто самый большой); цвет столбика штрихкода */
+  /** largest cluster by area with chroma above 0.03 (for a gray frame, simply the largest); the barcode bar color */
   dominant: Oklab;
-  /** тон акцента в градусах; null — акцент белый */
+  /** accent hue in degrees; null means a white accent */
   accentHue: number | null;
-  /** 32 корзины яркости, наибольшая — 255 */
+  /** 32 luma bins, max is 255 */
   histogram: Uint8Array;
 }

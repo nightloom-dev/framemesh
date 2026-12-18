@@ -1,4 +1,4 @@
-/* Inspector во вкладке правой колонки: шапка, строка итога проверок (детали раскрываются), квитанция кадра */
+/* Inspector in a right-column tab: header, check summary line (details expand), frame receipt */
 .inspector .inspector-head { display: flex; align-items: center; gap: 8px; }
 .inspector .inspector-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--ink); }
 .inspector .inspector-head .icon-button { flex: none; margin-left: auto; }
@@ -7,7 +7,7 @@
 .inspector .attempts { margin-top: 16px; font-size: 13px; }
 .inspector .groove { margin: 16px 0; }
 
-/* итог проверок: одна строка; знак красный только у отказа */
+/* check summary: one line; the mark is red only on rejection */
 .inspector .checks-fold { margin-top: 16px; }
 .inspector .checks-fold > summary { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; list-style: none; cursor: pointer; }
 .inspector .checks-fold > summary::-webkit-details-marker { display: none; }
@@ -17,7 +17,7 @@
 .inspector [data-state='pass'] > .mark, .inspector [data-state='pass'] > summary > .mark { color: var(--ink); }
 .inspector [data-state='fail'] > .mark, .inspector [data-state='fail'] > summary > .mark { color: var(--error); }
 
-/* раскрытые детали: термины протокола, метрики с порогами, гистограммы, тайлы */
+/* expanded details: protocol terms, metrics with thresholds, histograms, tiles */
 .inspector .checks { list-style: none; margin: 0 0 8px; padding: 0; }
 .inspector .checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; padding: 4px 0; font-size: 13px; }
 .inspector .checks .check-val { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--ink-2); overflow-wrap: anywhere; }
@@ -38,5 +38,5 @@
 .inspector .tiles canvas { display: block; width: 128px; height: 128px; image-rendering: pixelated; border-radius: var(--radius); background: var(--niche); }
 .inspector .tiles figcaption { margin-top: 4px; color: var(--ink-2); font-size: 12px; }
 
-/* квитанция кадра */
+/* frame receipt */
 .inspector .receipt .route { margin: 0 0 8px; font-size: 12px; }

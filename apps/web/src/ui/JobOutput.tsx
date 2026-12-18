@@ -15,10 +15,10 @@ import './job-output.css';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// key=jobId: локальное состояние (tx, status, err) пересоздаётся в том же рендере, что и смена джоба
+// key=jobId: local state (tx, status, err) is recreated in the same render as the job change
 export function JobOutput() {
   const { jobId, view } = useJobSession();
-  return Object.keys(view.frames).length > 0 ? <JobOutputBody key={jobId} /> : null; // полоса результата — когда есть кадры
+  return Object.keys(view.frames).length > 0 ? <JobOutputBody key={jobId} /> : null; // output strip only once there are frames
 }
 
 function JobOutputBody() {
@@ -32,7 +32,7 @@ function JobOutputBody() {
   const [videoFailed, setVideoFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [receipt, setReceipt] = useState(false);
-  const alive = useRef(false); // false после размонтирования (в т.ч. смены джоба): поздний ответ POST не стартует опрос
+  const alive = useRef(false); // false after unmount (including a job change): a late POST response does not start polling
   const stopPoll = useRef<() => void>(() => {});
 
   const startPoll = (id: string) => {
@@ -40,7 +40,7 @@ function JobOutputBody() {
     stopPoll.current = pollAnchor(id, (a) => setStatus(a.status), (e) => setErr(msg(e)));
   };
 
-  // размонтирование (в том числе смена джоба по key): стоп опроса
+  // unmount (including a job change via key): stop polling
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -49,7 +49,7 @@ function JobOutputBody() {
     };
   }, []);
 
-  // после перезагрузки вкладки anchor приходит из JobInfo сессии (отдельного GET /api/jobs/:id нет)
+  // after a tab reload, anchor comes from the session's JobInfo (there is no separate GET /api/jobs/:id)
   useEffect(() => {
     if (replay || !jobId || !savedAnchor) return;
     setTx(savedAnchor.tx_hash);
@@ -69,7 +69,7 @@ function JobOutputBody() {
   const showMp4 = plan === 'player';
   const noFrames = !replay && plan === 'none';
 
-  // заставка — кадр, уже расшифрованный в браузере: к output.mp4 до нажатия Play запросов нет
+  // the poster is a frame already decrypted in the browser: no requests to output.mp4 until Play is pressed
   const png = posterPng(view.frames, (h) => checkStore.get(h)?.result);
   const size = png ? pngSize(png) : null;
   const [poster, setPoster] = useState<string>();
@@ -96,9 +96,9 @@ function JobOutputBody() {
 
   const explorer = tx && network ? explorerTxUrl(network.explorer_tx_url, tx) : null;
   const done = view.done;
-  const ended = done || view.status === 'cancelled' || view.status === 'failed'; // output.zip/mp4 отдаются при любом конечном статусе
+  const ended = done || view.status === 'cancelled' || view.status === 'failed'; // output.zip/mp4 are served for any final status
   const zip = base && !noFrames && files.zip ? `${base}/output.zip` : null;
-  // рендер завершён — скачивание становится главной кнопкой; пока идёт финал, ждёт его конца
+  // render finished: download becomes the primary button; while the finale plays, it waits for it to end
   const finale = useFinale();
   const primary = !done || finale !== 'running';
   const meta = !ended

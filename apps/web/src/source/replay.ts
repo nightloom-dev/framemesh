@@ -4,21 +4,21 @@ import { INFO_TIMEOUT_MS, SOURCE_TIMEOUT_MS, TIMEOUT_MESSAGE, createLimiter, che
 export const MAX_PAUSE_MS = 1500;
 
 export interface ReplayOptions {
-  /** например `/replay/run-1` */
+  /** e.g. `/replay/run-1` */
   base: string;
   fetch: FetchFn;
-  /** множитель скорости, по умолчанию 1 */
+  /** speed multiplier, default 1 */
   speed?: number;
-  /** уже начатая загрузка /replay/index.json (сессия берёт из неё default); без неё источник загрузит сам */
+  /** an already started /replay/index.json load (the session takes default from it); without it the source loads it itself */
   index?: Promise<ReplayIndexResult>;
 }
 
-/** Исход загрузки индекса: `{ index }`, `{ error }` (сеть, не-ok кроме 404, не JSON) или null — индекса нет (404, html-заглушка при 200). */
+/** Index load outcome: `{ index }`, `{ error }` (network, non-ok other than 404, not JSON) or null: no index (404, html stub with 200). */
 export type ReplayIndexResult = { index: ReplayIndex | null } | { error: string } | null;
 
 const FILES = ['mp4', 'zip'];
 
-/** Сырой JSON индекса (недоверенный) -> проверенный ReplayIndex; null — не объект. Нет строки default -> '' (resolveRun читает как «нет записи»); чужие ключи остаются как есть, в outputs — только mp4/zip. */
+/** Raw (untrusted) index JSON -> checked ReplayIndex; null: not an object. No default string -> '' (resolveRun reads it as "no recording"); unknown keys are kept as is, outputs keep only mp4/zip. */
 const parseIndex = (raw: unknown): ReplayIndex | null => {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const { default: def, outputs } = raw as { default?: unknown; outputs?: unknown };
@@ -39,16 +39,16 @@ export const fetchReplayIndex = (fetchFn: FetchFn = fetch): Promise<ReplayIndexR
     return { index: parseIndex(await res.json()) };
   }).catch((e: unknown): ReplayIndexResult => ({ error: e instanceof Error ? e.message : String(e) }));
 
-/** Индекс из исхода загрузки; null — нет или не загрузился. */
+/** Index from the load outcome; null: absent or failed to load. */
 export const indexOf = (r: ReplayIndexResult): ReplayIndex | null => (r && 'index' in r ? r.index : null);
 
 export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOptions): JobSource & { manifest(): Promise<ReplayManifest>; outputs(): Promise<string[]> } {
   const limit = createLimiter();
-  const ac = new AbortController(); // отписка прерывает запросы источника: в полёте и в очереди
-  // Vite dev на несуществующий путь отдаёт index.html с 200: html или не разобрался -> «запись не найдена»
+  const ac = new AbortController(); // unsubscribe aborts the source's requests: in flight and queued
+  // Vite dev serves index.html with 200 for a missing path: html or unparsable -> "recording not found"
   const notFound = () => new Error(`Replay recording not found: ${base}`);
   const isHtml = (res: Response) => !!res.headers.get('content-type')?.includes('text/html');
-  // зависший запрос — ошибка сессии с именем файла, не пустой экран
+  // a hung request is a session error naming the file, not a blank screen
   const text = (name: string, ms: number) =>
     withTimeout(ms, async (signal) => {
       const res = await fetch(`${base}/${name}`, { signal });
@@ -64,10 +64,10 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
       throw notFound();
     }
   };
-  // один manifest.json на источник: все вызовы читают общий промис
+  // one manifest.json per source: all calls share one promise
   let manifestP: Promise<ReplayManifest> | undefined;
   const manifest = () => (manifestP ??= text('manifest.json', INFO_TIMEOUT_MS).then((s) => parse<ReplayManifest>(s)));
-  // какие файлы результата есть у записи: index.outputs[<run>] (HEAD по output.* на настоящем сервере даёт 404 в Console)
+  // which output files the recording has: index.outputs[<run>] (HEAD on output.* on the real server logs a 404 in Console)
   const outputs = async () => {
     const list = indexOf(await (index ??= fetchReplayIndex(fetch)))?.outputs?.[decodeURIComponent(base.slice(base.lastIndexOf('/') + 1))];
     return Array.isArray(list) ? list : [];
@@ -122,7 +122,7 @@ export function createReplaySource({ base, fetch, speed = 1, index }: ReplayOpti
   };
 }
 
-/** Непустые строки events.jsonl. Обрезанную последнюю строку (coordinator не дописал запись) пропускает. */
+/** Non-empty lines of events.jsonl. Skips a truncated last line (coordinator did not finish writing it). */
 export function eventLines(raw: string): string[] {
   const lines = raw.split('\n').filter((l) => l.trim());
   if (raw.endsWith('\n') || !lines.length) return lines;

@@ -1,8 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-// Один файл e2e/ac-<n>.spec.ts на сценарий из docs/spec/ACCEPTANCE.md.
-// E2E_BASE_URL — живой стенд (https://…); без него поднимается собранный web (vite preview), сценарии идут
-// в режиме Replay или против подменённого coordinator (e2e/fake-coordinator.ts).
+// One e2e/ac-<n>.spec.ts file per scenario in docs/spec/ACCEPTANCE.md.
+// E2E_BASE_URL is a live stand (https://…); without it the built web app starts (vite preview) and scenarios run
+// in Replay mode or against a fake coordinator (e2e/fake-coordinator.ts).
 const stand = process.env.E2E_BASE_URL;
 const port = 4200 + ([...process.cwd()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 700);
 

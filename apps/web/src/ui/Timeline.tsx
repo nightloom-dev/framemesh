@@ -14,10 +14,10 @@ import { useLightFeed } from './light-feed.ts';
 import { Viewport } from './Viewport.tsx';
 import './timeline.css';
 
-/** Ширина миниатюры: клетке сетки полный кадр не нужен. */
+/** Thumbnail width: a grid cell doesn't need the full frame. */
 const THUMB_W = 256;
 
-/** Миниатюра на canvas: расшифрованный PNG после оплаты; до того в нише зерно (css). */
+/** Canvas thumbnail: the decrypted PNG after payment; until then the niche shows grain (CSS). */
 function useCellCanvas(slot: Slot) {
   const { attempt } = slot;
   const hash = attempt?.payment_hash;
@@ -38,7 +38,7 @@ function useCellCanvas(slot: Slot) {
         c.height = Math.round(bmp.height * scale);
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(bmp, 0, 0, c.width, c.height);
-        c.dataset.drawn = 'true'; // картинка на месте: css проявляет её из зерна
+        c.dataset.drawn = 'true'; // image is in place: CSS fades it in from the grain
       }, () => {});
     }
     return () => {
@@ -82,7 +82,7 @@ function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void
       </span>
       {state === 'failed' && <span className="mark" aria-hidden="true"><CloseIcon /></span>}
       {label}
-      {/* пометки лежат поверх нижнего края кадра и переносятся: клетка с отказом обычно той же высоты, что соседние */}
+      {/* marks sit over the frame's bottom edge and wrap: a rejected cell usually keeps the height of adjacent cells */}
       <span className="notes">
         {slot.retried && <span className="retried" data-testid="retried-mark">Retried on another worker</span>}
         {verdictMismatch(browser, attempt.verdict) && (
@@ -91,7 +91,7 @@ function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void
           </span>
         )}
         {past.map((p, i) => {
-          // причина: сначала браузерный вердикт, потом серверный
+          // reason: browser verdict first, then the server one
           const reason = cellVerdict(p, p.payment_hash ? checkStore.get(p.payment_hash)?.result?.verdict : undefined) ?? p.cb?.reason ?? 'FAILED';
           return (
             <span key={i} className="fail" data-testid="attempt-fail" data-reason={reason} title={`${workerLabel(p.worker)}: ${reason}`}>
@@ -111,11 +111,11 @@ function Cell({ slot, setFollow }: { slot: Slot; setFollow: (v: boolean) => void
 export function Timeline() {
   const { view, totalFrames, selectedK, select } = useJobSession();
   useFrameVerification();
-  useCheckVersion(); // прогресс и состояния зависят от браузерных вердиктов
+  useCheckVersion(); // progress and states depend on browser verdicts
   const [follow, setFollow] = useState(true);
   const [filter, setFilter] = useState<Filter>({ group: null, worker: null });
   useEffect(() => {
-    if (selectedK !== null) setFollow(false); // выбор кадра (в том числе из баннера CB) снимает «Follow latest»
+    if (selectedK !== null) setFollow(false); // selecting a frame (including from the CB banner) turns off "Follow latest"
   }, [selectedK]);
 
   const { done, failed, total: seen } = progress(view.frames, (h) => checkStore.get(h));
@@ -124,8 +124,8 @@ export function Timeline() {
   useLightFeed(all);
   const playhead = usePlayhead();
   const counts = groupCounts(all);
-  const group = filter.group && counts[filter.group] ? filter.group : null; // опустевший фильтр не прячет все кадры
-  // плейхед (курсор на штрихкоде) главнее выбора и «Follow latest»
+  const group = filter.group && counts[filter.group] ? filter.group : null; // a filter that became empty doesn't hide all frames
+  // the playhead (pointer on the barcode) takes precedence over selection and "Follow latest"
   const shownK = playhead ?? (follow || selectedK === null ? latestK(all) : selectedK);
   const shown = all.find((s) => s.k === shownK);
   const label = `${done} of ${total} frames verified${failed > 0 ? `, ${failed} rejected` : ''}`;
@@ -135,7 +135,7 @@ export function Timeline() {
         <h2 className="sr-only">Viewport</h2>
         <Viewport slot={shown}>
           <Barcode all={all} shownK={shownK} label={label} onPick={(k) => (setFollow(false), select(k))} />
-          {/* счётчик — главный элемент Studio; счёт кадров больше нигде не показан */}
+          {/* the counter is Studio's main element; the frame count is shown nowhere else */}
           <p className="counter" data-testid="job-progress" data-done={done} data-failed={failed} data-total={total}>
             <span className="count main num">{done} / {total}</span>
             <span>frames verified{failed > 0 && <span className="num">, {failed} rejected</span>}</span>

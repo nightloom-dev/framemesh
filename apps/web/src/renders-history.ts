@@ -1,4 +1,4 @@
-// Рендеры этого браузера (localStorage): списка джобов на сервере нет (ADR-0021).
+// Renders of this browser (localStorage): the server has no job list (ADR-0021).
 import type { DemoSceneId } from '@framemesh/protocol';
 
 export const RENDERS_KEY = 'framemesh.renders';
@@ -6,15 +6,15 @@ export const MAX_RENDERS = 50;
 
 export interface RenderEntry {
   job_id: string;
-  /** id демо-сцены или `upload` */
+  /** demo scene id or `upload` */
   scene: DemoSceneId | 'upload';
   /** ISO 8601, UTC */
   created_at: string;
-  /** срабатывания CB по джобу (Studio Live); нет поля — 0 */
+  /** CB trips for the job (Studio Live); missing field = 0 */
   trips?: number;
 }
 
-/** Битый JSON и записи не той формы — пустой список / пропуск записи. */
+/** Malformed JSON -> empty list; malformed entries are skipped. */
 export function loadRenders(storage: Pick<Storage, 'getItem'>): RenderEntry[] {
   try {
     const raw: unknown = JSON.parse(storage.getItem(RENDERS_KEY) ?? '[]');
@@ -26,26 +26,26 @@ export function loadRenders(storage: Pick<Storage, 'getItem'>): RenderEntry[] {
   }
 }
 
-/** Новые первыми, без повторов id, не больше MAX_RENDERS. Хранилище недоступно — запись молча пропускается: история не важнее джоба. */
+/** Newest first, no duplicate ids, at most MAX_RENDERS. If storage is unavailable the write is silently skipped: history matters less than the job. */
 export function addRender(storage: Pick<Storage, 'getItem' | 'setItem'>, entry: RenderEntry): void {
   const list = [entry, ...loadRenders(storage).filter((e) => e.job_id !== entry.job_id)].slice(0, MAX_RENDERS);
   try {
     storage.setItem(RENDERS_KEY, JSON.stringify(list));
   } catch {
-    /* квота или приватный режим */
+    /* quota or private mode */
   }
 }
 
-/** Убирает запись из истории (джоб забыт стендом). Хранилище недоступно — молча: как addRender. */
+/** Removes an entry from history (the stand forgot the job). Silent if storage is unavailable, like addRender. */
 export function removeRender(storage: Pick<Storage, 'getItem' | 'setItem'>, jobId: string): void {
   try {
     storage.setItem(RENDERS_KEY, JSON.stringify(loadRenders(storage).filter((e) => e.job_id !== jobId)));
   } catch {
-    /* квота или приватный режим */
+    /* quota or private mode */
   }
 }
 
-/** Записывает число срабатываний CB джоба: только вверх (после перезагрузки вкладки счёт сессии мог начаться заново). Нет записи или хранилище недоступно — молча. */
+/** Stores the job's CB trip count, only upward (after a tab reload the session count may have restarted). Silent if there is no entry or storage is unavailable. */
 export function setTrips(storage: Pick<Storage, 'getItem' | 'setItem'>, jobId: string, trips: number): void {
   const list = loadRenders(storage);
   const e = list.find((x) => x.job_id === jobId);
@@ -54,6 +54,6 @@ export function setTrips(storage: Pick<Storage, 'getItem' | 'setItem'>, jobId: s
   try {
     storage.setItem(RENDERS_KEY, JSON.stringify(list));
   } catch {
-    /* квота или приватный режим */
+    /* quota or private mode */
   }
 }

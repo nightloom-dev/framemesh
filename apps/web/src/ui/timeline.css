@@ -1,14 +1,14 @@
-/* Центр Studio: панель вьюпорта (ниша, палитра, штрихкод, счётчик) и панель кадров; между панелями — шов. */
+/* Studio center: viewport panel (niche, palette, barcode, counter) and frames panel, with a seam between them. */
 .timeline { display: flex; flex-direction: column; gap: var(--seam); min-width: 0; }
 .timeline .stage { display: flex; justify-content: center; padding: 24px; }
 .timeline .frames { padding: 24px; }
-/* вьюпорт не выше 55% окна; палитра и штрихкод — в ширину кадра */
+/* viewport at most 55% of the window height; palette and barcode span the frame width */
 .timeline .stage-col { display: flex; flex-direction: column; gap: 8px; width: min(100%, calc(55vh * var(--ar))); min-width: 0; }
 
-/* ниша, кадр во всю её ширину; прежний кадр лежит снизу, новый проявляется поверх */
+/* niche with the frame at full width; the previous frame sits below, the new one fades in on top */
 .timeline .viewport { position: relative; aspect-ratio: var(--ar); overflow: hidden; }
 .timeline .viewport canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-/* приводные метки по углам — цветом акцента */
+/* corner registration marks in the accent color */
 .timeline .viewport .reg { position: absolute; z-index: 3; width: 12px; height: 12px; border: 0 solid var(--accent); }
 .timeline .viewport .reg[data-corner='tl'] { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
 .timeline .viewport .reg[data-corner='tr'] { top: 8px; right: 8px; border-width: 1px 1px 0 0; }
@@ -19,14 +19,14 @@
 .timeline .viewport .grain-fill { position: absolute; inset: 0; background: var(--grain) 0 0 / 128px 128px; opacity: 0.25; animation: grain-shift 0.6s steps(1) infinite; }
 .timeline .viewport-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: var(--ink-2); }
 
-/* линия палитры: пять образцов, 4px, без зазоров — не прогресс-бар */
+/* palette line: five swatches, 4px, no gaps; not a progress bar */
 .timeline .palette { display: flex; height: 4px; }
 .timeline .palette i { flex: 1 1 0; transition: background-color var(--t-panel) var(--ease); }
 .timeline .palette[data-empty] { visibility: hidden; }
 
-/* штрихкод: столбик на кадр; легче сетки кадров — низкий, без ниши */
+/* barcode: one bar per frame; lighter than the frame grid: short, no niche */
 .timeline .barcode { display: flex; gap: 2px; height: 64px; cursor: crosshair; touch-action: pan-y; }
-/* столбик — полоска своего кадра (canvas), растянута по высоте столбика; до проверки — дно ниши */
+/* each bar is a strip of its frame (canvas) stretched to the bar height; before verification, the niche floor */
 .timeline .barcode i { position: relative; flex: 1 1 0; min-width: 2px; overflow: hidden; border-radius: 2px; background: var(--niche); }
 .timeline .barcode i canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease); }
 .timeline .barcode i canvas[data-drawn] { opacity: 1; }
@@ -35,10 +35,10 @@
 .timeline .barcode i[data-state='failed'] { background: repeating-linear-gradient(135deg, var(--error) 0 1px, transparent 1px 4px), var(--niche); }
 .timeline .barcode i[data-on] { outline: 1px solid var(--accent); outline-offset: 1px; }
 
-/* счётчик — главный элемент: крупно, тонко */
+/* the counter is the main element: large, thin */
 .timeline .counter { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 8px 0 0; color: var(--ink-2); }
 
-/* фильтры: без подписей капсом и подсказок */
+/* filters: no all-caps labels or hints */
 .timeline .frames-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .timeline .frames-head h2 { margin: 0; }
 .timeline .chips { flex-wrap: wrap; }
@@ -46,8 +46,9 @@
 .timeline .follow { margin-left: auto; }
 
 /*
- * Клетка кадра — ниша. Состояние формой: queued — пустая ниша; rendering — зерно шевелится; paying — зерно
- * замерло; verified — кадр в цвете (миниатюра сменяет зерно за 150 мс); rejected — штриховка и ✕ цвета --error.
+ * A frame cell is a niche. State is shown by form: queued is an empty niche; rendering has moving grain; paying has
+ * frozen grain; verified shows the frame in color (the thumbnail replaces the grain in 150 ms); rejected has hatching
+ * and a ✕ in --error.
  */
 .timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 8px; align-items: start; }
 .timeline .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; padding: 0; background: none; box-shadow: none; color: inherit; font-weight: 400; text-align: left; border-radius: 0; transform: none; }
@@ -64,7 +65,7 @@
 .timeline .frame .label span:last-child, .timeline .frame[data-state='queued'] { color: var(--ink-2); }
 .timeline .frame .mark { position: absolute; z-index: 3; top: 4px; right: 4px; display: inline-flex; color: var(--error); }
 .timeline .frame .mark svg { width: 14px; height: 14px; }
-/* пометки — поверх нижнего края кадра, в той же ячейке сетки: ряд клеток остаётся одной высоты */
+/* marks sit over the frame's bottom edge in the same grid cell, so a row of cells keeps one height */
 .timeline .frame .notes { grid-area: 1 / 1; z-index: 3; align-self: end; display: flex; flex-direction: column; }
 .timeline .frame .notes > * { flex: none; padding: 2px 6px; font-size: var(--fs-caption); line-height: var(--lh-caption); overflow-wrap: anywhere; background: var(--floor); }
 .timeline .frame .verdict-mismatch { font-weight: 500; background: var(--ink); color: var(--accent-ink); }

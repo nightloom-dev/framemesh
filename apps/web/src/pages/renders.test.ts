@@ -19,7 +19,7 @@ describe('buildRows', () => {
     expect(rows[2]!.label).toBe('unknown');
     expect(rows[3]!.label).toBe('loading');
   });
-  it('стенд недоступен: строки без статусов', () => {
+  it('stand unavailable: rows without statuses', () => {
     expect(buildRows([entry('a')], {}, true)[0]).toMatchObject({ status: null, label: null });
   });
 });
@@ -37,18 +37,18 @@ describe('Paid / Lost / Receipt / Download', () => {
     c: done('c', { status: 'paused', frames: 24, verdicts: [] }),
   };
   const rows = buildRows([entry('a'), entry('b'), entry('c')], st);
-  it('Paid = проверенные кадры × цена, Lost = провалы × цена и воркер', () => {
+  it('Paid = verified frames × price, Lost = failures × price and the worker', () => {
     expect(rows[0]).toMatchObject({ paid: '0.45', lost: '0.15', lostNote: 'W2 cut off', label: 'complete', tx: '0xab', canAnchor: false, download: '/api/jobs/a/output.zip' });
     expect(rows[1]).toMatchObject({ paid: '0.15', lost: null, lostNote: '', tx: null, canAnchor: true });
   });
-  it('штрихкод: столбик на кадр — проверен, провал, без вердикта', () => {
+  it('barcode: one bar per frame: verified, failed, no verdict', () => {
     expect(rows[0]!.bars).toEqual(['verified', 'failed', 'verified']);
     expect(rows[1]!.bars).toEqual(['verified', 'empty', 'empty']);
   });
-  it('не готовый: без квитанции и ZIP, ноль оплат скрыт', () => {
+  it('not finished: no receipt or ZIP, zero paid is hidden', () => {
     expect(rows[2]).toMatchObject({ label: 'paused', canAnchor: false, download: null, paid: '' });
   });
-  it('итог и фильтры', () => {
+  it('totals and filters', () => {
     expect(summarize(rows)).toEqual({ paid: '0.60 CKB paid', lost: '0.15 CKB lost' });
     expect(filterCounts(rows)).toEqual({ all: 3, complete: 2, paused: 1, breaker: 1 });
     expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
@@ -56,9 +56,9 @@ describe('Paid / Lost / Receipt / Download', () => {
   });
 });
 
-describe('записи Replay в таблице', () => {
+describe('Replay recordings in the table', () => {
   const rows = buildRows([entry('a')], {}, true, { default: 'r2', outputs: { r2: ['mp4', 'zip'], r1: ['mp4'] } });
-  it('строки с меткой, «—» вместо чисел, ZIP только если он в outputs', () => {
+  it('labelled rows, "—" instead of numbers, ZIP only if it is in outputs', () => {
     expect(rows.map((r) => [r.recording, r.id, r.href, r.download])).toEqual([
       [false, 'a', '/studio/a', null],
       [true, 'r2', '/recording/r2', '/replay/r2/output.zip'],
@@ -66,14 +66,14 @@ describe('записи Replay в таблице', () => {
     ]);
     expect(rows[1]).toMatchObject({ title: 'r2', label: 'recording', frames: '', paid: '', lost: null, startedAt: null, tx: null, bars: [] });
   });
-  it('записи не входят в итог и фильтры, кроме All', () => {
+  it('recordings are excluded from totals and filters except All', () => {
     expect(summarize(rows)).toEqual({ paid: null, lost: null });
     expect(filterCounts(rows)).toEqual({ all: 3, complete: 0, paused: 0, breaker: 0 });
   });
 });
 
 describe('loadStatuses', () => {
-  it('404 — forgotten, прочее — unavailable, не больше 4 разом', async () => {
+  it('404 is forgotten, anything else unavailable, at most 4 at once', async () => {
     let active = 0;
     let peak = 0;
     const get = async (id: string): Promise<JobInfo> => {
@@ -93,7 +93,7 @@ describe('loadStatuses', () => {
 });
 
 describe('loadStatuses: abort', () => {
-  it('после abort очередь не шлёт запросы и onStatus молчит', async () => {
+  it('after abort the queue sends no requests and onStatus stays silent', async () => {
     vi.useFakeTimers();
     const ac = new AbortController();
     const get = vi.fn((_id: string, signal: AbortSignal) => new Promise<JobInfo>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')))));
@@ -110,14 +110,14 @@ describe('loadStatuses: abort', () => {
 
 describe('watchStatuses', () => {
   const never = (_id: string, signal: AbortSignal) => new Promise<JobInfo>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
-  it('сети нет, стенд недоступен или ids пусты — запросов нет и очистки нет', () => {
+  it('no network, stand unavailable or empty ids: no requests and no cleanup', () => {
     const get = vi.fn(never);
     expect(watchStatuses({ network: null, down: false, ids: ['a'] }, get, vi.fn())).toBeUndefined();
     expect(watchStatuses({ network: {}, down: true, ids: ['a'] }, get, vi.fn())).toBeUndefined();
     expect(watchStatuses({ network: {}, down: false, ids: [] }, get, vi.fn())).toBeUndefined();
     expect(get).not.toHaveBeenCalled();
   });
-  it('очистка прерывает запросы в полёте и очередь', async () => {
+  it('cleanup aborts in-flight requests and the queue', async () => {
     vi.useFakeTimers();
     const get = vi.fn(never);
     const onStatus = vi.fn();
@@ -132,7 +132,7 @@ describe('watchStatuses', () => {
 });
 
 describe('replayRuns', () => {
-  it('default первым, без повторов; нет индекса — пусто', () => {
+  it('default first, no duplicates; no index means empty', () => {
     expect(replayRuns({ default: 'r2', outputs: { r1: [], r2: ['mp4'] } })).toEqual([{ run: 'r2', isDefault: true }, { run: 'r1', isDefault: false }]);
     expect(replayRuns(null)).toEqual([]);
     expect(replayRuns({ default: '' })).toEqual([]);
@@ -140,31 +140,31 @@ describe('replayRuns', () => {
 });
 
 describe('scenePreview', () => {
-  it('у каждой демо-сцены есть превью в public/scenes', () => {
+  it('every demo scene has a preview in public/scenes', () => {
     const missing = DEMO_SCENES.map((s) => scenePreview(s.scene_id)).filter((f) => !existsSync(new URL(`../../public${f}`, import.meta.url)));
     expect(missing).toEqual([]);
   });
 });
 
-describe('trips из истории (CB), pending anchor, cancelled/failed', () => {
+describe('trips from history (CB), pending anchor, cancelled/failed', () => {
   const passAll = [v(0, 'w1', 'PASS'), v(1, 'w3', 'PASS'), v(2, 'w1', 'PASS')];
-  it('вердикты уже PASS, срабатывание помнит история: Lost, Paid и фильтр Breaker trips', () => {
+  it('verdicts already PASS, history remembers the trip: Lost, Paid and the Breaker trips filter', () => {
     const rows = buildRows([{ ...entry('a'), trips: 1 }, entry('b')], { a: done('a', { verdicts: passAll }), b: done('b', { verdicts: passAll }) });
     expect(rows[0]).toMatchObject({ lost: '0.15', paid: '0.60', lostNote: '' });
     expect(rows[1]).toMatchObject({ lost: null, paid: '0.45' });
     expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
   });
-  it('не-PASS в verdicts и trips не складываются', () => {
+  it('non-PASS verdicts and trips are not added up', () => {
     const bad = [v(0, 'w1', 'PASS'), v(1, 'w2', 'SSIM_FAIL'), v(2, 'w1', 'PASS')];
     expect(buildRows([{ ...entry('a'), trips: 1 }], { a: done('a', { verdicts: bad }) })[0]).toMatchObject({ lost: '0.15', paid: '0.45', lostNote: 'W2 cut off' });
   });
-  it('anchor pending; слово статуса из statusWord: cancelled — stopped, queued — running', () => {
+  it('anchor pending; status word from statusWord: cancelled is stopped, queued is running', () => {
     const st = { a: done('a', { anchor: { tx_hash: '0xab', status: 'pending' } }), b: done('b', { status: 'cancelled' }), c: done('c', { status: 'failed' }), d: done('d', { status: 'queued', frames: 5 }) };
     const rows = buildRows(['a', 'b', 'c', 'd'].map((id) => entry(id)), st);
     expect(rows[0]).toMatchObject({ tx: '0xab', anchorPending: true });
     expect(rows.slice(1).map((r) => [r.label, r.canAnchor])).toEqual([['stopped', false], ['failed', false], ['running', false]]);
   });
-  it('trips без статуса (Loading, forgotten, down): Lost пусто', () => {
+  it('trips without a status (Loading, forgotten, down): Lost is empty', () => {
     for (const [st, down] of [[{}, false], [{ a: { kind: 'forgotten' } as StatusResult }, false], [{}, true]] as const) expect(buildRows([{ ...entry('a'), trips: 2 }], st, down)[0]!.lost).toBeNull();
   });
 });

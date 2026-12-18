@@ -7,12 +7,12 @@ afterEach(() => vi.useRealTimers());
 
 const net = fixtures.networkInfo;
 
-it('форма ответа: null, не объект, nodes или channels не массив — не сеть', () => {
+it('response shape: null, non-object, nodes or channels not an array -> not a network', () => {
   expect([null, 'html', {}, { nodes: [], channels: 1 }, { nodes: 1, channels: [] }].map(isNetworkInfo)).toEqual([false, false, false, false, false]);
   expect(isNetworkInfo(net)).toBe(true);
 });
 
-it('ответ null — down и повтор через 5 с; следующий ответ с данными снимает down', async () => {
+it('null response -> down and retry after 5 s; the next response with data clears down', async () => {
   let state: NetworkState = { network: null, down: false };
   const answers = [null, net];
   const get = vi.fn(async () => answers.shift());
@@ -27,7 +27,7 @@ it('ответ null — down и повтор через 5 с; следующий
   stop();
 });
 
-it('stop() прерывает запрос в полёте; состояние после него не меняется', async () => {
+it('stop() aborts the in-flight request; state does not change afterwards', async () => {
   let state: NetworkState = { network: null, down: false };
   let signal: AbortSignal | undefined;
   const get = vi.fn((s: AbortSignal) => {

@@ -1,19 +1,19 @@
 import { SOURCE_TIMEOUT_MS, TIMEOUT_MESSAGE, withTimeout } from './source/types.ts';
 import { DEFAULT_JOB_FRAMES, MAX_BLEND_BYTES, type ApiError, type CreateJobRequest, type CreateJobResponse, type DemoSceneId } from '@framemesh/protocol';
 
-/** «25 MB» из MAX_BLEND_BYTES: текст не расходится с пределом. */
+/** "25 MB" derived from MAX_BLEND_BYTES, so the text always matches the limit. */
 export const MAX_BLEND_MB = MAX_BLEND_BYTES / 1024 / 1024;
 const BLEND_LIMIT_TEXT = `File is larger than ${MAX_BLEND_MB} MB.`;
 
-/** Срок POST с FormData: только на случай coordinator, который не отвечает совсем; медленную загрузку coordinator обрывает сам через 60 с. */
+/** Timeout for a FormData POST: only for a coordinator that never answers; the coordinator itself aborts a slow upload after 60 s. */
 export const UPLOAD_TIMEOUT_MS = 300_000;
-/** Срок POST /api/jobs/:id/anchor: ответ ждёт очередь за предыдущим anchor (на Pudge коммит ~102 с); 300 с = предел coordinator L1_POLL_LIMIT_MS. */
+/** Timeout for POST /api/jobs/:id/anchor: the reply waits behind the previous anchor (a commit takes ~102 s on Pudge); 300 s = the coordinator's L1_POLL_LIMIT_MS. */
 export const ANCHOR_TIMEOUT_MS = 300_000;
 
-/** Тело POST /api/jobs для демо-сцены. */
+/** POST /api/jobs body for a demo scene. */
 export const sceneBody = (sceneId: DemoSceneId): CreateJobRequest => ({ scene_id: sceneId, frames: DEFAULT_JOB_FRAMES });
 
-/** Multipart для .blend: поле `blend`, `frames`. */
+/** Multipart for a .blend: fields `blend` and `frames`. */
 export function uploadBody(file: Blob): FormData {
   const body = new FormData();
   body.set('blend', file);
@@ -21,14 +21,14 @@ export function uploadBody(file: Blob): FormData {
   return body;
 }
 
-/** null, если файл годится; иначе текст ошибки. Запрос при ошибке не отправляется. */
+/** null if the file is acceptable, otherwise the error text. On error no request is sent. */
 export function validateBlend(file: { name: string; size: number }): string | null {
   if (!file.name.toLowerCase().endsWith('.blend')) return 'Only .blend files are supported.';
   if (file.size > MAX_BLEND_BYTES) return BLEND_LIMIT_TEXT;
   return null;
 }
 
-/** Ошибка HTTP-ответа: status — для вызывающих, которым важен код (например 404 у выключенного маршрута). */
+/** HTTP response error: `status` is for callers that care about the code (e.g. 404 from a disabled route). */
 export class HttpError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -37,10 +37,10 @@ export class HttpError extends Error {
   }
 }
 
-/** 404 от coordinator-а (HttpError): джоба или маршрута нет. Обрыв, таймаут, 5xx — не он. */
+/** 404 from the coordinator (HttpError): the job or route does not exist. A dropped connection, timeout or 5xx is not. */
 export const isNotFound = (e: unknown) => e instanceof HttpError && e.status === 404;
 
-/** Единый запрос: объект -> JSON, FormData -> multipart. Ошибки API (ApiError.error), 429 и сети -> Error с читаемым текстом. */
+/** Single request helper: object -> JSON, FormData -> multipart. API errors (ApiError.error), 429 and network failures -> Error with readable text. */
 async function send<T>(method: 'GET' | 'POST', path: string, body?: object | FormData, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = { method, signal };
   if (body instanceof FormData) init.body = body;
@@ -60,7 +60,7 @@ async function send<T>(method: 'GET' | 'POST', path: string, body?: object | For
   return data as T;
 }
 
-/** POST со сроком и без повтора (сервер мог выполнить): по сроку — текст «проверь статус», не «нет связи». */
+/** POST with a timeout and no retry (the server may have executed it): on timeout the text says "check the status", not "no connection". */
 async function post<T>(path: string, body: object | FormData | undefined, timeoutMs: number): Promise<T> {
   try {
     return await withTimeout(timeoutMs, (signal) => send<T>('POST', path, body, signal));
@@ -70,7 +70,7 @@ async function post<T>(path: string, body: object | FormData | undefined, timeou
   }
 }
 
-/** Срок: FormData — UPLOAD_TIMEOUT_MS, иначе SOURCE_TIMEOUT_MS; `timeoutMs` переопределяет. */
+/** Timeout: UPLOAD_TIMEOUT_MS for FormData, otherwise SOURCE_TIMEOUT_MS; `timeoutMs` overrides it. */
 export const postJson = <T>(path: string, body?: object | FormData, timeoutMs = body instanceof FormData ? UPLOAD_TIMEOUT_MS : SOURCE_TIMEOUT_MS) => post<T>(path, body, timeoutMs);
 export const getJson = <T>(path: string, signal?: AbortSignal) => send<T>('GET', path, undefined, signal);
 
@@ -80,7 +80,7 @@ export async function createJob(body: object | FormData): Promise<CreateJobRespo
   return r;
 }
 
-/** Ссылка на tx в Explorer; null, если шаблон не https или tx не hex (тогда хэш показывают текстом). */
+/** Explorer link for a tx; null if the template is not https or the tx is not hex (the hash is then shown as text). */
 export function explorerTxUrl(template: string, tx: string): string | null {
   if (!/^0x[0-9a-f]+$/.test(tx)) return null;
   try {

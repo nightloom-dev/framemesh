@@ -1,4 +1,4 @@
-// Читает записанный на диск Replay (npm run replay:synthetic) и проверяет его настоящим verifyFrame.
+// Reads the Replay recorded to disk (npm run replay:synthetic) and checks it with the real verifyFrame.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { decodePng, fromBase64, verifyFrame } from '@framemesh/protocol';
@@ -12,9 +12,9 @@ const manifest = JSON.parse(read('manifest.json').toString()) as ReplayManifest;
 const events = jsonl<JobEvent>('events.jsonl');
 const of = <T extends JobEvent['type']>(t: T) => events.filter((e): e is Extract<JobEvent, { type: T }> => e.type === t);
 
-// verifyFrame по 13 кадрам 480×270: под нагрузкой (CI) не укладывается в 5 с по умолчанию
+// verifyFrame over 13 frames at 480×270: under load (parallel test runs, CI) it does not fit the default 5 s
 describe('synthetic replay', { timeout: 30_000 }, () => {
-  it('verifyFrame по каждому оплаченному кадру: честные PASS, W2 на кадре 5 — GCM_AUTH_FAIL', async () => {
+  it('verifyFrame on every paid frame: honest ones PASS, W2 on frame 5 is GCM_AUTH_FAIL', async () => {
     const paid = of('frame_paid');
     expect(paid).toHaveLength(manifest.frames + 1);
     for (const enc of of('frame_encrypted')) {
@@ -35,7 +35,7 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
         }
       }
       if (!bad) {
-        // тайл — точный кроп расшифрованного кадра; эталон — той же пропорции
+        // the tile is an exact crop of the decrypted frame; the reference render has the same aspect ratio
         const frame = await decodePng(r.png!);
         const tile = await decodePng(fromBase64(refs.tile_png));
         const ref = await decodePng(fromBase64(refs.ref_png));
@@ -47,7 +47,7 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
     }
   });
 
-  it('circuit_breaker и переназначение кадра 5', () => {
+  it('circuit_breaker and reassignment of frame 5', () => {
     const cb = of('circuit_breaker');
     expect(cb).toMatchObject([{ k: 5, worker: 'w2', reason: 'GCM_AUTH_FAIL', loss: 15_750_000 }]);
     const assigned = of('frame_assigned').filter((a) => a.k === 5);
@@ -59,7 +59,7 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
     expect(of('frame_verified').find((v) => v.verdict === 'GCM_AUTH_FAIL')).toMatchObject({ ssim: null, tile_score: null });
   });
 
-  it('балансы по порядку ts: снимок после каждого платежа, Δartist = −(Δworkers + Δhub) до shannon', () => {
+  it('balances in ts order: a snapshot after each payment, Δartist = −(Δworkers + Δhub) to the shannon', () => {
     const ARTIST0 = 100_000_000_000;
     const HUB0 = 30_000_000_000;
     const fee = (manifest.price * 50_000) / 1_000_000;
@@ -75,7 +75,7 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
       }
       if (e.type !== 'balances') continue;
       expect(e.artist).toBe(ARTIST0 - n * (manifest.price + fee));
-      expect(e.hub).toBe(HUB0 + n * fee); // A-3: сумма local_balance Hub по каналам
+      expect(e.hub).toBe(HUB0 + n * fee); // A-3: sum of the Hub's local_balance over channels
       for (const w of ['w1', 'w2', 'w3'] as const) expect(e.workers[w]).toBe(manifest.price * paidBy[w]!);
       expect(ARTIST0 - e.artist).toBe(e.workers.w1 + e.workers.w2 + e.workers.w3 + (e.hub - HUB0));
       if (prev) {
@@ -86,17 +86,17 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
     }
     expect(n).toBe(manifest.frames + 1);
     expect(of('balances')).toHaveLength(n + 1);
-    expect(prev!.workers.w2).toBe(paidBy.w2! * manifest.price); // платёж до вердикта: W2 получил и за кадр 5
+    expect(prev!.workers.w2).toBe(paidBy.w2! * manifest.price); // payment precedes the verdict: W2 was paid for frame 5 too
   });
 
-  it('повторная попытка кадра 5 получает другой тайл', () => {
+  it('the retry of frame 5 gets a different tile', () => {
     const hashes = of('frame_encrypted').filter((e) => e.k === 5).map((e) => e.payment_hash);
     expect(hashes).toHaveLength(2);
     const [a, b] = hashes.map((h) => JSON.parse(read(`refs/${h}.json`).toString()) as FrameRefs);
     expect([a!.x, a!.y]).not.toEqual([b!.x, b!.y]);
   });
 
-  it('события проходят jobReducer: две попытки кадра 5, один breaker, итоговые балансы', () => {
+  it('events pass through jobReducer: two attempts of frame 5, one breaker, final balances', () => {
     const view = events.reduce(jobReducer, initialJobView);
     expect(view.frames[5]).toHaveLength(2);
     expect(view.frames[5]!.map((a) => a.verdict)).toEqual(['GCM_AUTH_FAIL', 'PASS']);
@@ -106,7 +106,7 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
     expect(view.balances).toEqual({ artist, hub, workers });
   });
 
-  it('ts не убывают, метрик по строке на проверку, размер ≤ 3 МБ', () => {
+  it('ts never decrease, one metrics line per check, size ≤ 3 MB', () => {
     expect(events.map((e) => e.ts)).toEqual([...events.map((e) => e.ts)].sort((a, b) => a - b));
     expect(jsonl('metrics.jsonl')).toHaveLength(manifest.frames + 1);
     expect(manifest.network.nodes).toHaveLength(5);

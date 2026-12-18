@@ -2,7 +2,7 @@ import type { Hex, Verdict, WorkerId } from '@framemesh/protocol';
 import type { Attempt } from '../state/job.ts';
 import { cellState, type CellState } from '../verify/logic.ts';
 
-/** Группы фильтра «Frames». Paying — ключ ещё в пути или кадр оплачен и ждёт проверки в браузере. */
+/** Groups of the "Frames" filter. Paying: the key is still in transit, or the frame is paid and awaits browser verification. */
 export type Group = 'verified' | 'rendering' | 'paying' | 'queued' | 'failed';
 export const GROUPS: Group[] = ['verified', 'rendering', 'paying', 'queued', 'failed'];
 export const GROUP_LABEL: Record<Group, string> = { verified: 'Verified', rendering: 'Rendering', paying: 'Paying', queued: 'Queued', failed: 'Failed' };
@@ -11,7 +11,7 @@ export type SlotState = CellState | 'queued';
 
 const GROUP_OF: Record<SlotState, Group> = { assigned: 'rendering', encrypted: 'paying', paid: 'paying', verified: 'verified', failed: 'failed', queued: 'queued' };
 
-/** Кадр сетки: актуальная попытка и состояние; у ещё не назначенного кадра попытки нет. */
+/** Grid frame: current attempt and state; a frame not yet assigned has no attempt. */
 export interface Slot {
   k: number;
   attempt?: Attempt;
@@ -19,13 +19,13 @@ export interface Slot {
   state: SlotState;
   group: Group;
   worker?: WorkerId;
-  /** кадр уже уходил другому воркеру */
+  /** frame has been reassigned to another worker */
   retried: boolean;
 }
 
 type Check = (h: Hex) => { result?: { verdict: Verdict } } | undefined;
 
-/** Все кадры джоба 0..total-1: пришедшие по событиям и ещё не назначенные (Queued = total − увиденные). */
+/** All job frames 0..total-1: those seen in events and those not yet assigned (Queued = total − seen). */
 export function slots(frames: Record<number, Attempt[]>, total: number, check: Check): Slot[] {
   const ks = new Set([...Object.keys(frames).map(Number), ...Array.from({ length: total }, (_, k) => k)]);
   return [...ks]
@@ -44,7 +44,7 @@ export interface Filter {
   worker: WorkerId | null;
 }
 
-/** Фильтры сочетаются; у ещё не назначенного кадра воркера нет — под фильтром воркера он скрыт. */
+/** Filters combine; a frame not yet assigned has no worker, so a worker filter hides it. */
 export const applyFilter = (all: Slot[], f: Filter): Slot[] => all.filter((s) => (f.group === null || s.group === f.group) && (f.worker === null || s.worker === f.worker));
 
 export const groupCounts = (all: Slot[]): Record<Group, number> => {
@@ -53,7 +53,7 @@ export const groupCounts = (all: Slot[]): Record<Group, number> => {
   return n;
 };
 
-/** Последний пришедший кадр: самая поздняя попытка с шифротекстом (payment_hash) по assigned_ts; пришедших нет — последний назначенный. */
+/** Latest arrived frame: the latest attempt with a ciphertext (payment_hash) by assigned_ts; if none arrived, the last assigned one. */
 export function latestK(all: Slot[]): number | null {
   const pick = (ok: (a: Attempt) => boolean) => {
     let best: Slot | null = null;

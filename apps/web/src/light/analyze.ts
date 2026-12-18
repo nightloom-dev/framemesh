@@ -1,4 +1,4 @@
-// Анализ цвета кадра: пиксели 64×36 → FrameColor. Чистая функция без DOM: один и тот же кадр даёт один и тот же цвет.
+// Frame color analysis: 64×36 pixels → FrameColor. Pure function, no DOM: the same frame always gives the same color.
 import { CFG } from './config.ts';
 import { chroma, hue, hueDistance, linearToOklab, linearToSrgb, srgbToLinear, type FrameColor, type Oklab } from './color.ts';
 
@@ -9,7 +9,7 @@ const A = CFG.analysis;
 
 type Pixels = ArrayLike<number>;
 
-/** Яркость по линейным значениям; защита от светлячков: обрезка по 99-му перцентилю и медиана 3×3. */
+/** Luminance from linear values; firefly guard: clip at the 99th percentile and a 3×3 median. */
 function filteredLuma(rgba: Pixels, w: number, h: number): Float32Array {
   const n = w * h;
   const raw = new Float32Array(n);
@@ -42,14 +42,14 @@ function histogramOf(luma: Float32Array): Uint8Array {
   return Uint8Array.from(bins, (b) => Math.round((b / max) * 255));
 }
 
-/** Гистограмма яркости маленького кадра тем же способом, что в FrameColor: для эталона в Checks. */
+/** Luma histogram of a small frame, computed the same way as in FrameColor: for the reference render in Checks. */
 export const lumaHistogram = (rgba: Pixels, w: number, h: number): Uint8Array => histogramOf(filteredLuma(rgba, w, h));
 
 const dist2 = (p: Oklab, c: Oklab) => (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2;
 
 /**
- * k-средних в OKLab с детерминированным стартом: первый центр — средний цвет кадра, каждый следующий — пиксель,
- * самый далёкий от выбранных. Возвращает непустые кластеры: средний цвет и площадь в пикселях.
+ * k-means in OKLab with a deterministic start: the first center is the frame's mean color, each next one is the pixel
+ * farthest from those already chosen. Returns non-empty clusters: mean color and area in pixels.
  */
 function kmeans(labs: Oklab[], k: number): { color: Oklab; area: number }[] {
   const n = labs.length;
@@ -64,7 +64,7 @@ function kmeans(labs: Oklab[], k: number): { color: Oklab; area: number }[] {
       nearest[i] = Math.min(nearest[i]!, dist2(labs[i]!, last));
       if (nearest[i]! > nearest[far]!) far = i;
     }
-    if (nearest[far] === 0) break; // все пиксели совпали с центрами
+    if (nearest[far] === 0) break; // every pixel coincides with a center
     centers.push(labs[far]!);
   }
   let sums: { sum: Oklab; area: number }[] = [];
@@ -84,24 +84,24 @@ function kmeans(labs: Oklab[], k: number): { color: Oklab; area: number }[] {
   return sums.flatMap((s, c) => (s.area ? [{ color: centers[c]!, area: s.area }] : []));
 }
 
-/** Индекс цвета палитры, который стал акцентом: самый насыщенный не ближе 30° к тону ошибки; -1 — акцент белый. */
+/** Index of the palette color used as the accent: the most saturated one at least 30° from the error hue; -1 means a white accent. */
 export function accentIndex(palette: Oklab[]): number {
   const order = palette.map((_, i) => i).sort((i, j) => chroma(palette[j]!) - chroma(palette[i]!) || i - j);
   return order.find((i) => chroma(palette[i]!) >= A.grayChroma && hueDistance(hue(palette[i]!), A.errorHue) >= A.errorHueRange) ?? -1;
 }
 
-/** Кадр `w`×`h` (по умолчанию 64×36) в RGBA → палитра, доминирующий, акцент, гистограмма. */
+/** RGBA frame `w`×`h` (64×36 by default) → palette, dominant, accent, histogram. */
 export function analyze(frameId: number, rgba: Pixels, w: number = A.w, h: number = A.h): FrameColor {
   const n = w * h;
   const labs: Oklab[] = Array.from({ length: n }, (_, i) => linearToOklab(srgbToLinear(rgba[i * 4]!), srgbToLinear(rgba[i * 4 + 1]!), srgbToLinear(rgba[i * 4 + 2]!)));
 
   let groups = kmeans(labs, A.paletteSize);
-  // кластер меньше 1% площади (одиночный цветной пиксель) в палитру не идёт
+  // a cluster under 1% of the area (a lone colored pixel) is kept out of the palette
   const solid = groups.filter((g) => g.area >= n * 0.01);
   if (solid.length) groups = solid;
   const largest = groups.reduce((a, b) => (b.area > a.area ? b : a));
   const rest = [...groups];
-  /** забирает из оставшихся кластер с наибольшей оценкой; кластеров меньше пяти — повторяет самый большой */
+  /** takes the highest-scoring remaining cluster; with fewer than five clusters, repeats the largest */
   const take = (score: (c: { color: Oklab; area: number }) => number): Oklab => {
     if (!rest.length) return largest.color;
     let best = 0;

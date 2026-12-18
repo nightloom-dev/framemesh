@@ -1,5 +1,5 @@
-// AC-3: браузер и Node дают одинаковый вердикт (SPEC §4.5).
-// Бандл @framemesh/protocol собирается vite в память и грузится в Chromium (ADR-0007) — в продукт не попадает.
+// AC-3: the browser and Node give the same verdict (SPEC §4.5).
+// vite builds the @framemesh/protocol bundle in memory and loads it into Chromium (ADR-0007); it does not ship in the product.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
@@ -9,7 +9,7 @@ import type { Hex, Verdict, VerifyResult } from '@framemesh/protocol';
 
 const VECTORS = join(import.meta.dirname, '../packages/protocol/test/vectors');
 
-/** Формат packages/protocol/test/vectors/vectors.json; файлы — рядом. */
+/** Format of packages/protocol/test/vectors/vectors.json; the files sit next to it. */
 interface Vector {
   name: string;
   frame: string;
@@ -20,7 +20,7 @@ interface Vector {
   expect: Verdict;
 }
 
-/** Вход verifyFrame, пригодный для передачи в страницу: байты — base64. */
+/** verifyFrame input that can be passed into the page: bytes as base64. */
 interface WireInput {
   ct: string;
   nonce: Hex;
@@ -95,13 +95,13 @@ test.beforeAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
-  // https-источник без сети: WebCrypto требует secure context
+  // https origin without network: WebCrypto requires a secure context
   await page.route('https://ac3.test/', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>ac-3</title>' }));
   await page.goto('https://ac3.test/');
   await page.addScriptTag({ content: bundle });
 });
 
-test('уровень 0: подмена ключа, aad и хэша — одинаково в Node и Chromium', async ({ page }) => {
+test('level 0: tampered key, aad and hash give the same result in Node and Chromium', async ({ page }) => {
   const png = Uint8Array.from({ length: 4096 }, (_, i) => (i * 31) & 255);
   const ok = await wire(png, png, png, 0, 0);
   const cases: Record<string, WireInput> = {
@@ -117,8 +117,8 @@ test('уровень 0: подмена ключа, aad и хэша — один�
   }
 });
 
-test('тест-векторы AC-2: вердикт и метрики совпадают до 1e-9', async ({ page }) => {
-  test.fixme(!existsSync(join(VECTORS, 'vectors.json')), 'векторы демо-сцен — задача framemesh-920.4');
+test('AC-2 test vectors: verdict and metrics match to 1e-9', async ({ page }) => {
+  test.fixme(!existsSync(join(VECTORS, 'vectors.json')), 'demo scene vectors: task framemesh-920.4');
   const vectors = JSON.parse(readFileSync(join(VECTORS, 'vectors.json'), 'utf8')) as Vector[];
   expect(vectors.length).toBeGreaterThan(0);
   const file = (f: string) => new Uint8Array(readFileSync(join(VECTORS, f)));

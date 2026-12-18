@@ -6,15 +6,15 @@ import { CB_REASON_TEXT } from './rogue.ts';
 export interface WorkerRow {
   id: WorkerId;
   state: 'works' | 'idle' | 'cut';
-  /** словами: «cut off: Wrong AES key», «renders frame 3», «idle» */
+  /** in words: "cut off: Wrong AES key", "renders frame 3", "idle" */
   text: string;
-  /** кадры с вердиктом PASS */
+  /** frames with a PASS verdict */
   frames: number;
-  /** прирост баланса воркера в джобе, shannons; null — balances ещё нет */
+  /** worker's balance gain in the job, shannons; null until balances exist */
   earned: Shannons | null;
 }
 
-/** Строки таблицы Workers по событиям джоба: W1…W3 всегда, отрезанный CB — cut (до конца джоба). */
+/** Workers table rows from job events: always W1…W3; a worker cut off by CB is cut (until the job ends). */
 export function workerRows(view: Pick<JobView, 'status' | 'frames' | 'breakers' | 'balances' | 'initialBalances'>): WorkerRow[] {
   const attempts = Object.entries(view.frames).flatMap(([k, list]) => list.map((a) => ({ k: Number(k), a })));
   return WORKER_IDS.map((id) => {

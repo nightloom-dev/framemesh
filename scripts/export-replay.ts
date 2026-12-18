@@ -1,13 +1,13 @@
-// npm run export-replay -- <run> — копирует запись прогона replays/<run>/ в apps/web/public/replay/<run>/
-// и делает её записью по умолчанию для режима Replay (SPEC §9.4); в index.json — какие файлы результата есть у
-// записей. Формат записи — contracts/protocol.md.
+// npm run export-replay -- <run> — copies the run recording replays/<run>/ to apps/web/public/replay/<run>/
+// and makes it the default recording for Replay mode (SPEC §9.4); index.json lists which result files each
+// recording has. Recording format: contracts/protocol.md.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JOB_ID_RE } from '@framemesh/protocol';
 import type { ReplayIndex, ReplayManifest } from '@framemesh/protocol';
 
 const ROOT = join(import.meta.dirname, '..');
-const MAX_BYTES = 30 * 1024 * 1024; // SPEC §9.4: запись до ~30 МБ
+const MAX_BYTES = 30 * 1024 * 1024; // SPEC §9.4: recording up to ~30 MB
 
 export function dirSize(dir: string): number {
   return (readdirSync(dir, { recursive: true }) as string[])
@@ -15,22 +15,22 @@ export function dirSize(dir: string): number {
     .reduce((sum, s) => sum + (s.isFile() ? s.size : 0), 0);
 }
 
-/** Копирует запись и возвращает её размер в байтах. Бросает, если запись неполная или слишком большая. */
+/** Copies the recording and returns its size in bytes. Throws if the recording is incomplete or too large. */
 export function exportReplay(run: string, from = join(ROOT, 'replays'), to = join(ROOT, 'apps/web/public/replay')): number {
   if (!JOB_ID_RE.test(run)) throw new Error(`bad run name: ${run}`);
   const src = join(from, run);
   for (const f of ['manifest.json', 'events.jsonl', 'metrics.jsonl', 'blobs', 'refs']) {
-    if (!existsSync(join(src, f))) throw new Error(`${src}: нет ${f}`);
+    if (!existsSync(join(src, f))) throw new Error(`${src}: missing ${f}`);
   }
   const manifest = JSON.parse(readFileSync(join(src, 'manifest.json'), 'utf8')) as ReplayManifest;
-  if (manifest.version !== 1) throw new Error(`${src}: неизвестная версия записи ${String(manifest.version)}`);
+  if (manifest.version !== 1) throw new Error(`${src}: unknown recording version ${String(manifest.version)}`);
   const bytes = dirSize(src);
-  if (bytes > MAX_BYTES) throw new Error(`${src}: ${(bytes / 1e6).toFixed(1)} МБ > 30 МБ — уменьши разрешение сцены`);
+  if (bytes > MAX_BYTES) throw new Error(`${src}: ${(bytes / 1e6).toFixed(1)} MB > 30 MB — lower the scene resolution`);
   const dst = join(to, run);
   rmSync(dst, { recursive: true, force: true });
-  // *.tmp — недописанный файл результата: coordinator остановили, пока он писал output.* (framemesh-ykp.16)
+  // *.tmp is an unfinished result file: coordinator was stopped while writing output.* (framemesh-ykp.16)
   cpSync(src, dst, { recursive: true, filter: (f) => !f.endsWith('.tmp') });
-  // какие файлы результата есть у каждой записи: web берёт это отсюда и не проверяет их запросами (404 — ошибка в Console)
+  // which result files each recording has: web reads this here instead of probing with requests (a 404 is a Console error)
   const outputs = Object.fromEntries(
     readdirSync(to, { withFileTypes: true })
       .filter((d) => d.isDirectory())
@@ -45,9 +45,9 @@ export function exportReplay(run: string, from = join(ROOT, 'replays'), to = joi
 if (import.meta.main) {
   const run = process.argv[2];
   if (!run) {
-    console.error('usage: npm run export-replay -- <run>   (каталог replays/<run>/)');
+    console.error('usage: npm run export-replay -- <run>   (directory replays/<run>/)');
     process.exit(2);
   }
   const bytes = exportReplay(run);
-  console.log(`replays/${run} → apps/web/public/replay/${run} (${(bytes / 1e6).toFixed(1)} МБ), default = ${run}`);
+  console.log(`replays/${run} → apps/web/public/replay/${run} (${(bytes / 1e6).toFixed(1)} MB), default = ${run}`);
 }

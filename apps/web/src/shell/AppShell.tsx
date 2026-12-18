@@ -8,7 +8,7 @@ import './shell.css';
 
 const LAST_STUDIO = 'framemesh.studio.last';
 
-/** Вкладка Studio ведёт на последний экран Studio в этой вкладке браузера (рендер, запись или новый рендер). */
+/** The Studio tab leads to the last Studio screen in this browser tab (render, recording or new render). */
 function useStudioHref(route: Route): string {
   const here = isStudio(route) ? location.pathname + location.search : null;
   useEffect(() => {
@@ -17,7 +17,7 @@ function useStudioHref(route: Route): string {
   return here ?? sessionStorage.getItem(LAST_STUDIO) ?? '/studio';
 }
 
-/** Знак (SPEC §13): три столбика — пустой, наполовину, залитый; чёрно-белый. */
+/** Logo mark (SPEC §13): three bars (empty, half, filled); black and white. */
 const Logo = () => (
   <svg width="18" height="16" viewBox="0 0 18 16" fill="currentColor" aria-hidden="true">
     <path d="M.5.5h3v15h-3zM7.5.5h3v15h-3z" fill="none" stroke="currentColor" />
@@ -25,7 +25,7 @@ const Logo = () => (
   </svg>
 );
 
-/** Шапка и тело всех страниц: знак, вкладки текстом, чип Channel (в шапке только он из сумм), режим сети или записи, Guide со счётчиком шагов. */
+/** Header and body of every page: logo mark, text tabs, the Channel chip (the only amount in the header), network or recording mode, Guide with a step counter. */
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   const replay = route.name === 'replay';
   const { network, down } = useNetwork();

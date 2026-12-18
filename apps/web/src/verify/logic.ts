@@ -4,7 +4,7 @@ import type { Attempt } from '../state/job.ts';
 
 export type CellState = 'assigned' | 'encrypted' | 'paid' | 'verified' | 'failed';
 
-/** Вердикт браузера главнее серверного, но только для оплаченной попытки (кэш живёт между проигрываниями). */
+/** The browser verdict overrides the server one, but only for a paid attempt (the cache lives across replays). */
 export function cellVerdict(a: Attempt, browser?: Verdict): Verdict | undefined {
   return (a.preimage ? browser : undefined) ?? a.verdict;
 }
@@ -17,21 +17,21 @@ export function cellState(a: Attempt, browser?: Verdict): CellState {
   return a.payment_hash ? 'encrypted' : 'assigned';
 }
 
-/** Расхождение браузерного и серверного вердикта (оба известны и разные). */
+/** Browser and server verdicts disagree (both known and different). */
 export function verdictMismatch(browser?: Verdict, server?: Verdict): boolean {
   return browser !== undefined && server !== undefined && browser !== server;
 }
 
-/** Кадров в джобе по событиям: наибольший k + 1 (размера джоба в событиях нет). */
+/** Frames in the job according to events: max k + 1 (events do not carry the job size). */
 export function framesSeen(frames: Record<number, Attempt[]>): number {
   const ks = Object.keys(frames).map(Number);
   return ks.length ? Math.max(...ks) + 1 : 0;
 }
 
 /**
- * Прогресс по актуальной попытке каждого кадра. done — только браузерный вердикт PASS (серверному не верим:
- * «проверено» значит проверено здесь); failed — оплаченный кадр, который браузер не смог проверить (refs, сеть).
- * Всего — `framesSeen`.
+ * Progress by the current attempt of each frame. done means a browser PASS verdict only (the server one is not trusted:
+ * "verified" means verified here); failed means a paid frame the browser could not check (refs, network).
+ * The total is `framesSeen`.
  */
 export function progress(frames: Record<number, Attempt[]>, check: (h: Hex) => { result?: { verdict: Verdict }; error?: string } | undefined) {
   const ks = Object.keys(frames).map(Number);
@@ -46,7 +46,7 @@ export function progress(frames: Record<number, Attempt[]>, check: (h: Hex) => {
   return { done, failed, total: framesSeen(frames) };
 }
 
-/** PNG первого кадра, который браузер расшифровал и проверил (PASS по актуальной попытке): заставка плеера без запроса к файлам результата. */
+/** PNG of the first frame the browser decrypted and checked (PASS on the current attempt): the player poster without fetching result files. */
 export function posterPng(frames: Record<number, Attempt[]>, check: (h: Hex) => VerifyResult | undefined): Uint8Array | undefined {
   for (const k of Object.keys(frames).map(Number).sort((a, b) => a - b)) {
     const a = frames[k]!.at(-1)!;
@@ -56,14 +56,14 @@ export function posterPng(frames: Record<number, Attempt[]>, check: (h: Hex) => 
   return undefined;
 }
 
-/** Ширина и высота из заголовка PNG (IHDR — первый чанк, байты 16–23); не PNG — null. Без распаковки пикселей. */
+/** Width and height from the PNG header (IHDR is the first chunk, bytes 16–23); null if not a PNG. Pixels are not decoded. */
 export function pngSize(png: Uint8Array): { width: number; height: number } | null {
   if (png.length < 24 || png[0] !== 0x89 || png[1] !== 0x50 || png[2] !== 0x4e || png[3] !== 0x47) return null;
   const v = new DataView(png.buffer, png.byteOffset, png.byteLength);
   return { width: v.getUint32(16), height: v.getUint32(20) };
 }
 
-/** Шифротекст -> RGBA-пиксели w*h: три байта на пиксель, равномерно по всему ct. */
+/** Ciphertext -> w*h RGBA pixels: three bytes per pixel, spread evenly across ct. */
 export function mosaicPixels(ct: Uint8Array, w: number, h: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(w * h * 4);
   if (ct.length === 0) return out;
@@ -80,18 +80,18 @@ export interface PaymentRow {
   k: number;
   worker: string;
   ckb: string;
-  /** комиссия попытки, shannons */
+  /** attempt fee, shannons */
   fee: Shannons | undefined;
   payment_ms: number | undefined;
-  /** null — проверка в браузере ещё не завершена */
+  /** null while the browser check is not finished */
   hashOk: boolean | null;
-  /** браузерный вердикт, пока нет - серверный */
+  /** browser verdict, or the server one until it exists */
   verdict: Verdict | undefined;
   ssim: number | null | undefined;
   tile: number | null | undefined;
 }
 
-/** Строка на каждую оплаченную попытку; метрики — браузерные, пока нет — серверные. */
+/** One row per paid attempt; metrics come from the browser, or from the server until those exist. */
 export function paymentRows(
   frames: Record<number, Attempt[]>,
   check: (h: Hex) => VerifyResult | undefined,

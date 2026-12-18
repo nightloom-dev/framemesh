@@ -14,7 +14,7 @@ export function PaymentLog() {
   const rows = paymentRows(view.frames, (h) => checkStore.get(h)?.result);
   const fold = paymentsFold(rows.length, view.status);
   const folded = (i: number) => fold !== null && !all && i >= fold;
-  // первая строка выбранного кадра за пределами свёрнутой части: перед ней — разрыв, чтобы она не читалась как следующая по порядку
+  // first row of the selected frame beyond the collapsed part: a gap goes before it so it doesn't read as the next row in order
   const firstExtra = rows.findIndex((r, i) => folded(i) && r.k === selectedK);
   return (
     <section className="panel payment-log" data-testid="payment-log" data-status={view.status ?? ''}>
@@ -30,8 +30,8 @@ export function PaymentLog() {
                 const l = logLine(r, view.frames, price, view.started_ts);
                 const bad = l.tag === 'CB' || l.tag === 'FAIL';
                 return (
-                  // свёрнутые строки остаются в DOM: счёт оплат не зависит от того, раскрыт ли список;
-                  // строка выбранного кадра видна и в свёрнутом списке — она связывает лог с сеткой кадров и Inspector
+                  // collapsed rows stay in the DOM: the payment count does not depend on whether the list is expanded;
+                  // the selected frame's row stays visible in the collapsed list too: it links the log to the frame grid and Inspector
                   <Fragment key={r.key}>
                     {i === firstExtra && <tr className="gap" aria-hidden="true"><td colSpan={2}>…</td></tr>}
                     <tr hidden={folded(i) && !current} aria-current={current ? 'true' : undefined} data-testid="payment-row" data-k={r.k} data-verdict={r.verdict ?? ''} data-tag={l.tag} onClick={() => select(r.k)}>

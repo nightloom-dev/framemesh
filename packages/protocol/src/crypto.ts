@@ -1,4 +1,4 @@
-// Крипта и форматы protocol v0 (ADR-0005). Только WebCrypto: один код в Node и браузере.
+// protocol v0 crypto and formats (ADR-0005). WebCrypto only: the same code in Node and the browser.
 import type { Hex } from "./types.ts";
 
 const subtle = globalThis.crypto.subtle;
@@ -86,7 +86,7 @@ export async function decryptFrame(
     );
     return new Uint8Array(pt);
   } catch {
-    // любой провал расшифровки, включая битый hex nonce/key и длину ключа, — null (ADR-0005)
+    // any decryption failure, including bad nonce/key hex and key length, → null (ADR-0005)
     return null;
   }
 }

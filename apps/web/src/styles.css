@@ -1,10 +1,10 @@
 /*
- * Общие стили. Токены и шрифт — в light/light.css. Свет условный и всегда сверху, ничего не считается (SPEC §7).
- * Форма: выступает — можно нажать (.raised: кнопки, переключатели, вкладки); утоплено — держит содержимое
- * (.inset: кадры, вьюпорт, поля); плоское — информация. Панели ([data-surface]) лежат на полу и разделены швом
- * (--seam); рамок нет, внутри панели — канавки (.groove). Три высоты: пол, панель, элемент.
- * Цвет интерфейса нейтральный; --accent — главной кнопке и выбранному; --error — только ошибкам и потерям.
- * В css областей — только токены и эти классы; своих цветов, свечений, градиентов и капса там нет.
+ * Shared styles. Tokens and font live in light/light.css. Light is notional and always from above; nothing is computed (SPEC §7).
+ * Form: raised means pressable (.raised: buttons, toggles, tabs); inset holds content
+ * (.inset: frames, viewport, fields); flat is information. Panels ([data-surface]) lie on the floor, separated by a seam
+ * (--seam); no borders, grooves (.groove) inside a panel. Three heights: floor, panel, element.
+ * The UI colour is neutral; --accent is for the primary button and the selection; --error only for errors and losses.
+ * Area CSS uses only tokens and these classes: no own colours, glows, gradients or all-caps.
  */
 * {
   box-sizing: border-box;
@@ -22,7 +22,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ——— типографика: четыре размера, тонкое начертание — только у главного ——— */
+/* ——— typography: four sizes, thin weight only for the main item ——— */
 h1 { font-size: var(--fs-head); line-height: var(--lh-head); font-weight: 500; }
 h2, h3 { font-size: var(--fs-text); line-height: var(--lh-text); font-weight: 500; }
 thead th { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 400; color: var(--ink-2); }
@@ -31,26 +31,26 @@ thead th { font-size: var(--fs-caption); line-height: var(--lh-caption); font-we
 
 a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--ink-2); text-underline-offset: 3px; }
 a:hover { text-decoration-color: currentColor; }
-/* фокус — нейтральный контур */
+/* focus: neutral outline */
 :focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
 
-/* цифры равной ширины — везде (body); моноширинный — только хешам и идентификаторам */
+/* tabular digits everywhere (body); monospace only for hashes and identifiers */
 .num { font-variant-numeric: tabular-nums; }
 code, .hash { font-family: var(--mono); font-size: var(--fs-caption); }
 .muted { color: var(--ink-2); }
 .err { color: var(--error); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ——— форма (SPEC §7) ——— */
-/* :where у кнопок — нулевая специфичность: область правит фон и отступы обычным классом */
+/* ——— form (SPEC §7) ——— */
+/* :where on buttons gives zero specificity: an area overrides background and padding with a plain class */
 .raised, :where(button, .button) {
   background: var(--surface-2);
   border: 0;
   border-radius: var(--radius-control);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.05),  /* ровный контур со всех сторон */
-    inset 0 1px 0 rgb(255 255 255 / 0.06),    /* чуть светлее сверху */
-    0 1px 2px rgb(0 0 0 / 0.4);               /* мягкая тень */
+    inset 0 0 0 1px rgb(255 255 255 / 0.05),  /* even outline on all sides */
+    inset 0 1px 0 rgb(255 255 255 / 0.06),    /* slightly lighter on top */
+    0 1px 2px rgb(0 0 0 / 0.4);               /* soft shadow */
   transition: transform var(--t-press) var(--ease), box-shadow var(--t-press) var(--ease),
               background var(--t-hover) var(--ease);
 }
@@ -64,11 +64,11 @@ code, .hash { font-family: var(--mono); font-size: var(--fs-caption); }
   background: var(--niche);
   border-radius: var(--radius);
   box-shadow:
-    inset 0 2px 4px rgb(0 0 0 / 0.55),      /* тень от верхней стенки */
-    inset 0 -1px 0 rgb(255 255 255 / 0.05); /* нижняя кромка */
+    inset 0 2px 4px rgb(0 0 0 / 0.55),      /* shadow from the top wall */
+    inset 0 -1px 0 rgb(255 255 255 / 0.05); /* bottom edge */
 }
 
-/* разделитель внутри панели: канавка */
+/* divider inside a panel: a groove */
 .groove, .groove-h {
   height: 2px;
   background: linear-gradient(rgb(0 0 0 / 0.7) 50%, rgb(255 255 255 / 0.05) 50%);
@@ -76,7 +76,7 @@ code, .hash { font-family: var(--mono); font-size: var(--fs-caption); }
 .groove, .groove-h, .groove-v { flex: none; margin: 0; border: 0; }
 .groove-v { width: 2px; align-self: stretch; background: linear-gradient(to right, rgb(0 0 0 / 0.7) 50%, rgb(255 255 255 / 0.05) 50%); }
 
-/* ниша с картинкой: тень стенки лежит поверх содержимого */
+/* niche with an image: the wall shadow lies over the content */
 .inset-over { position: relative; background: var(--niche); border-radius: var(--radius); }
 .inset-over::after {
   content: '';
@@ -88,34 +88,34 @@ code, .hash { font-family: var(--mono); font-size: var(--fs-caption); }
   box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05);
 }
 
-/* панель: крупная матовая плоскость без рамки на полу */
+/* panel: a large matte borderless plane on the floor */
 [data-surface] { background: var(--surface-1); border-radius: var(--radius); }
 
-/* ——— кнопки: по умолчанию выступают; высота от 40px, отступы от 16px ——— */
+/* ——— buttons: raised by default; height from 40px, padding from 16px ——— */
 :where(button, .button) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; color: var(--ink); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
 :where(button, .button) svg { flex: none; }
 a.button { text-decoration: none; }
-/* главная — одна на экран: фон акцента, текст --accent-ink */
+/* primary: one per screen; accent background, --accent-ink text */
 .primary { background: var(--accent); color: var(--accent-ink); }
 .primary:hover:not(:disabled) { background: color-mix(in oklch, var(--accent), black 8%); }
-/* плотные строки таблиц — 32px, ниже нормы §7; поднять до 40px, когда области разредят строки */
+/* dense table rows are 32px, below the §7 norm; raise to 40px once areas loosen their rows */
 .small { min-height: 32px; padding: 0 12px; font-size: var(--fs-caption); }
-/* тихая — плоская, только текст или значок */
+/* quiet: flat, text or icon only */
 .quiet, .plain, .icon-button { background: none; box-shadow: none; transform: none; }
 .quiet { color: var(--ink-2); }
 .quiet:hover:not(:disabled), .icon-button:hover:not(:disabled) { color: var(--ink); background: none; }
 .icon-button { width: 32px; min-height: 32px; padding: 0; color: var(--ink-2); }
-/* кнопка-текст: ведёт себя как ссылка */
+/* text button: behaves like a link */
 .plain { display: inline; min-height: 0; padding: 0; color: inherit; font-weight: inherit; text-align: left; border-radius: 2px; }
 .plain:hover:not(:disabled) { background: none; }
-/* включённый переключатель утоплен */
+/* an active toggle is inset */
 :where(button[aria-pressed='true']:not(.segmented > *, .plain, .quiet)) { background: var(--niche); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05); }
 :where(button[aria-pressed='false']:not(.segmented > *, .plain)) { color: var(--ink-2); }
-/* недоступно: рельефа нет, причина подписана рядом */
+/* disabled: no relief, the reason is labelled next to it */
 .raised:disabled, .primary:disabled, :where(button:disabled, .button[aria-disabled='true']) { background: transparent; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); color: var(--ink-2); transform: none; cursor: not-allowed; }
 .quiet:disabled, .plain:disabled, .icon-button:disabled { box-shadow: none; }
 
-/* вкладки и переключатель из соседних кнопок или ссылок: ниша-дорожка, выбранное выступает */
+/* tabs and toggles made of adjacent buttons or links: an inset track, the selected one is raised */
 .segmented { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--niche); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05); }
 .segmented > * { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 5px; color: var(--ink-2); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .segmented > :not([aria-pressed='true'], [aria-current]) { background: transparent; box-shadow: none; }
@@ -127,7 +127,7 @@ a.button { text-decoration: none; }
 .segmented > :hover { color: var(--ink); }
 .segmented > :focus-visible { outline-offset: -2px; }
 
-/* ——— поля ввода: утоплены, скругление 7px; единица — вторичным текстом рядом ——— */
+/* ——— input fields: inset, 7px radius; the unit goes next to it as secondary text ——— */
 :where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'])) {
   min-height: 40px;
   padding: 0 12px;
@@ -139,20 +139,20 @@ a.button { text-decoration: none; }
   box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05);
 }
 :where(textarea) { padding: 8px 12px; }
-/* чекбокс: ниша; отмеченный — светлая клетка с тёмной галочкой */
+/* checkbox: a niche; checked is a light box with a dark tick */
 input[type='checkbox'] { appearance: none; flex: none; width: 16px; height: 16px; margin: 0; vertical-align: -3px; border: 0; border-radius: var(--radius); background: var(--niche) center / 12px 12px no-repeat; box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05); cursor: pointer; }
 input[type='checkbox']:checked { background-color: var(--ink); box-shadow: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5'/%3E%3C/svg%3E"); }
 input[type='radio'], input[type='range'] { accent-color: var(--ink); }
 
-/* ——— шапка: марка — словесный знак и три столбика ——— */
+/* ——— header: the brand is a wordmark and three bars ——— */
 .header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; padding: 8px 16px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; text-decoration: none; }
 .brand svg { flex: none; }
-/* подпись-табличка: плоский вторичный текст */
+/* label plate: flat secondary text */
 .badge { display: inline-block; font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--ink-2); }
 .nav { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 
-/* ——— страница-документ: одна панель; ширину держит содержимое ——— */
+/* ——— document page: one panel; the content sets the width ——— */
 .page { flex: 1 1 auto; min-width: 0; padding: 24px 16px 48px; }
 .page > * { max-width: var(--page-w, 800px); }
 :where(.page) > h1, .page-head { margin: 0 0 16px; }
@@ -160,32 +160,32 @@ input[type='radio'], input[type='range'] { accent-color: var(--ink); }
 :where(.page) section { margin-top: 32px; }
 :where(.page) > :where(h1, .page-head) + section { margin-top: 0; }
 :where(.page) section > h2 { margin: 0 0 8px; }
-/* заголовок секции и то, что стоит у правого края: счётчик или ссылка «все» */
+/* section heading and what sits at the right edge: a counter or an "all" link */
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
 .section-head h2 { margin: 0; }
 .section-head > :not(h2) { font-size: var(--fs-caption); color: var(--ink-2); }
-/* заголовок страницы и её главное действие в одну строку */
+/* page heading and its primary action on one line */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .page-head .badge { margin-right: auto; }
 @media (min-width: 900px) {
   .page { padding: 32px 32px 48px; }
 }
-/* блок внутри панели; его заголовок — обычная подпись, без капса */
+/* block inside a panel; its heading is a plain label, no all-caps */
 .panel { min-width: 0; overflow-wrap: anywhere; }
 .panel h2 { margin: 0 0 12px; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 500; color: var(--ink-2); }
 
-/* ——— состояние: слово обычным текстом, без точки; красным — только ошибка ——— */
+/* ——— status: a word in plain text, no dot; only errors are red ——— */
 .status > span { display: inline-block; }
 .status > span::first-letter { text-transform: uppercase; }
 .status[data-tone='danger'] { color: var(--error); }
 
-/* ——— блок состояния: заголовок, строка, действие — в нише ——— */
+/* ——— status block: heading, line and action in a niche ——— */
 .notice { padding: 24px; border-radius: var(--radius); background: var(--niche); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05); }
 .notice h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: var(--fs-text); line-height: var(--lh-text); font-weight: 500; color: var(--ink); }
 .notice p { margin: 0; color: var(--ink-2); }
 .notice .notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
 
-/* ——— таблица и список строк: строки разделены канавками ——— */
+/* ——— table and row list: rows separated by grooves ——— */
 table { border-collapse: collapse; }
 .table { width: 100%; }
 .table th, .table td { padding: 8px 12px 10px; text-align: left; vertical-align: top; box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.05), inset 0 -2px 0 rgb(0 0 0 / 0.7); }
@@ -204,15 +204,15 @@ table { border-collapse: collapse; }
   .row-list li .muted { margin-left: 0; }
 }
 
-/* значение с тихой кнопкой Copy: хеш в нише */
+/* value with a quiet Copy button: the hash in a niche */
 .copy-field { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 2px 2px 12px; border-radius: var(--radius-control); background: var(--niche); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.05); }
 .copy-field code { min-width: 0; overflow-wrap: anywhere; }
 
-/* определения «подпись — значение» */
+/* "label: value" definitions */
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; text-align: right; }
 
-/* меню, подсказка, диалог — панель того же материала; за диалогом фон темнеет */
+/* menu, tooltip, dialog: a panel of the same material; the background darkens behind a dialog */
 dialog { padding: 24px; color: var(--ink); background: var(--surface-1); border: 0; border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.5); }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }

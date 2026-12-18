@@ -13,7 +13,7 @@ const SENT: Record<CbReason, string> = {
   INVOICE_FAIL: 'sent an invalid invoice',
 };
 
-/** Выбирает кадр и прокручивает к его клетке (клетка может появиться в этом же рендере — ждём кадр). */
+/** Selects the frame and scrolls to its cell (the cell may appear in this same render, so wait one animation frame). */
 function showFrame(k: number, select: (k: number | null) => void) {
   select(k);
   requestAnimationFrame(() => document.querySelector(`[data-testid="frame-${k}"]`)?.scrollIntoView({ block: 'center' }));
@@ -21,7 +21,7 @@ function showFrame(k: number, select: (k: number | null) => void) {
 
 export function CbBanner() {
   const { view, price, select } = useJobSession();
-  const [dismissed, setDismissed] = useState(0); // сколько срабатываний скрыто; новое срабатывание баннер возвращает
+  const [dismissed, setDismissed] = useState(0); // how many trips are dismissed; a new trip brings the banner back
   const cb = view.breakers[view.breakers.length - 1];
   if (!cb || view.breakers.length <= dismissed) return null;
   const parts = lossParts(cb.loss, price);

@@ -1,4 +1,4 @@
-// Пробы M0 (PHASE0 §5, ADR-0005): то, на что опирается protocol и AC-25, одинаково в Node 22 и Chromium.
+// M0 probes (PHASE0 §5, ADR-0005): what protocol and AC-25 rely on behaves the same in Node 22 and Chromium.
 import { deflateSync } from 'node:zlib';
 import { test, expect } from '@playwright/test';
 
@@ -11,12 +11,12 @@ const aad = 'job-1:0:0xabc';
 const data = bytes(1000, (i) => i * 7);
 
 test.beforeEach(async ({ page }) => {
-  // https-источник без сети: WebCrypto требует secure context
+  // https origin without network: WebCrypto requires a secure context
   await page.route('https://probe.test/', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>probe</title>' }));
   await page.goto('https://probe.test/');
 });
 
-test('AES-256-GCM и SHA-256 побайтно совпадают в Node и Chromium', async ({ page }) => {
+test('AES-256-GCM and SHA-256 match byte for byte in Node and Chromium', async ({ page }) => {
   const ck = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: new TextEncoder().encode(aad) }, ck, data);
   const node = { ct: hex(ct), sha: hex(await crypto.subtle.digest('SHA-256', key)) };
@@ -36,7 +36,7 @@ test('AES-256-GCM и SHA-256 побайтно совпадают в Node и Chro
   expect(browser).toEqual({ ...node, roundtrip: hex(data) });
 });
 
-test("DecompressionStream('deflate') распаковывает zlib-поток (IDAT PNG) в Node и Chromium", async ({ page }) => {
+test("DecompressionStream('deflate') inflates a zlib stream (PNG IDAT) in Node and Chromium", async ({ page }) => {
   const z = deflateSync(data);
   const inflate = async (b: Uint8Array) =>
     new Uint8Array(await new Response(new Blob([new Uint8Array(b)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
@@ -48,7 +48,7 @@ test("DecompressionStream('deflate') распаковывает zlib-поток 
   expect(browser).toEqual([...data]);
 });
 
-test('routeWebSocket подменяет WS сервера (для AC-25)', async ({ page }) => {
+test('routeWebSocket stubs the server WS (for AC-25)', async ({ page }) => {
   await page.routeWebSocket('wss://probe.test/ws/jobs/x', (ws) => {
     ws.onMessage((m) => ws.send(JSON.stringify({ type: 'job_state', status: 'running', echo: m, ts: 0 })));
   });

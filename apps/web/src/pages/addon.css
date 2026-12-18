@@ -1,5 +1,5 @@
 .page-addon { --page-w: none; }
-/* шаги слева, превью панели справа */
+/* steps on the left, panel preview on the right */
 .addon-cols { display: grid; gap: 48px; align-items: start; }
 .addon-cols .panel-preview { margin: 0; }
 @media (min-width: 900px) { .addon-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }

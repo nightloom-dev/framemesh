@@ -1,11 +1,11 @@
-// AC-32: каждая переменная окружения из кода есть в .env.example (SPEC §10.4).
+// AC-32: every environment variable used in code is in .env.example (SPEC §10.4).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 const ROOT = join(import.meta.dirname, '..');
 const SKIP = /(^|\/)(node_modules|dist|test-results|playwright-report)(\/|$)/;
-// Ставит окружение, а не мы: CI — GitHub Actions, NODE_ENV — инструменты, MODE/DEV/PROD/SSR/BASE_URL — Vite.
+// Set by the environment, not by us: CI by GitHub Actions, NODE_ENV by tools, MODE/DEV/PROD/SSR/BASE_URL by Vite.
 const EXTERNAL = new Set(['CI', 'NODE_ENV', 'MODE', 'DEV', 'PROD', 'SSR', 'BASE_URL']);
 
 function codeFiles(): string[] {
@@ -22,37 +22,37 @@ function codeFiles(): string[] {
 
 const NAME = '[A-Z][A-Z0-9_]*';
 const DIRECT = new RegExp(`(?:process\\.env|import\\.meta\\.env)(?:\\.(${NAME})|\\[['"](${NAME})['"]\\])`, 'g');
-// Конфиги читают окружение не напрямую: через свой параметр env (env.X) и помощники по имени-строке
-// (get('X'), need(`FNN_${role}_RPC`)). Помощником считаем любой вызов с именем-строкой первым аргументом
-// в файле, где есть чтение env[имя]. Тестовые файлы сюда не входят: их переменные ставит сам тест.
+// Configs read the environment indirectly: via their own env parameter (env.X) and helpers taking a string name
+// (get('X'), need(`FNN_${role}_RPC`)). Any call with a string name as its first argument counts as a helper
+// in a file that reads env[name]. Test files are excluded: the test itself sets their variables.
 const LOCAL = new RegExp(`\\benv(?:\\.(${NAME})|\\[['"](${NAME})['"]\\])`, 'g');
 const BY_NAME = new RegExp(`\\b\\w+\\(\\s*(?:'(${NAME})'|"(${NAME})"|\`([A-Z0-9_]*\\$\\{[^}\`]*\\}[A-Z0-9_]*)\`)`, 'g');
 const READS_BY_NAME = /\benv\[\s*[a-z]\w*\s*\]/;
 const TEST_FILE = /\.test\.|(^|\/)(test|e2e)\//;
 const SIGNAL = /^SIG[A-Z]+$/;
 
-/** Имена переменных окружения в тексте файла; шаблонное имя (`FNN_${role}_RPC`) — как /^FNN_.+_RPC$/. */
+/** Environment variable names in a file's text; a template name (`FNN_${role}_RPC`) becomes /^FNN_.+_RPC$/. */
 export function envNames(text: string, file: string): (string | RegExp)[] {
   const test = TEST_FILE.test(file);
-  // LOCAL включает и process.env.X, и import.meta.env.X
+  // LOCAL also covers process.env.X and import.meta.env.X
   const out: (string | RegExp)[] = [...text.matchAll(test ? DIRECT : LOCAL)].map((m) => m[1] ?? m[2]!);
   if (!test && READS_BY_NAME.test(text)) {
     for (const m of text.matchAll(BY_NAME)) out.push(m[1] ?? m[2] ?? new RegExp(`^${m[3]!.replace(/\$\{[^}]*\}/, '.+')}$`));
   }
-  return out.filter((v) => typeof v !== 'string' || !SIGNAL.test(v)); // kill('SIGINT') — не окружение
+  return out.filter((v) => typeof v !== 'string' || !SIGNAL.test(v)); // kill('SIGINT') is not an env var
 }
 
-test('envNames видит прямое чтение, параметр env, помощники по имени и шаблонные имена', () => {
+test('envNames sees direct reads, the env parameter, by-name helpers and template names', () => {
   const config = "const get = (name: string) => env[name]; get('A_B'); need(\"C\"); int('D_1', '5', 1, 9); env.E; need(`FNN_${r.toUpperCase()}_RPC`); fail('x'); kill('SIGINT');";
   expect(envNames(config, 'apps/x/src/config.ts')).toEqual(['E', 'A_B', 'C', 'D_1', /^FNN_.+_RPC$/]);
   expect(envNames("process.env.P; import.meta.env['Q']; label('NOT_ENV')", 'apps/x/src/a.ts')).toEqual(['P', 'Q']);
   expect(envNames("env.STANDIN; get('T'); env[name]; process.env.R", 'apps/x/test/stand-in.ts')).toEqual(['R']);
 });
 
-test('все переменные окружения из кода есть в .env.example', () => {
+test('every environment variable used in code is in .env.example', () => {
   const declared = [...readFileSync(join(ROOT, '.env.example'), 'utf8').matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!);
   const used = codeFiles()
-    .filter((f) => f !== 'scripts/env.test.ts') // имена-примеры из теста выше
+    .filter((f) => f !== 'scripts/env.test.ts') // sample names from the test above
     .flatMap((f) => envNames(readFileSync(join(ROOT, f), 'utf8'), f).map((v) => [v, f] as const));
   expect(used.length).toBeGreaterThan(0);
   const missing = used

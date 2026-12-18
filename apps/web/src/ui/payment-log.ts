@@ -5,15 +5,15 @@ import type { PaymentRow } from '../verify/logic.ts';
 import { FAIL_TEXT } from './rogue.ts';
 
 export interface LogLine {
-  /** секунды от первого назначения в рендере, «0:12» */
+  /** seconds since the first assignment in the render, "0:12" */
   time: string;
-  /** код строки (в разметке data-tag); на экране — словами в main, у CB и FAIL — знак ✕ */
+  /** row code (data-tag in markup); on screen it is words in main, with a ✕ mark for CB and FAIL */
   tag: 'PAID' | 'VERIFIED' | 'CB' | 'FAIL';
   main: string;
   sub: string;
 }
 
-/** Строка Log для платёжной строки: PAID (вердикта ещё нет), VERIFIED (PASS), CB (circuit breaker попытки), FAIL (прочий отказ: HASH_MISMATCH, расхождение). Время — от события, t0 — старт рендера или первое назначение. */
+/** Log row for a payment row: PAID (no verdict yet), VERIFIED (PASS), CB (circuit breaker on the attempt), FAIL (other rejection: HASH_MISMATCH, mismatch). Time comes from the event; t0 is the render start or the first assignment. */
 export function logLine(r: PaymentRow, frames: Record<number, Attempt[]>, price: Shannons | null, startedTs: number | null = null): LogLine {
   const a = frames[r.k]?.find((x) => x.payment_hash && r.key === `${r.k}:${x.payment_hash}`);
   const t0 = startedTs ?? Math.min(...Object.values(frames).flatMap((l) => l.map((x) => x.assigned_ts)));

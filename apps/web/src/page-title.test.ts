@@ -4,7 +4,7 @@ import { matchRoute } from './routes.ts';
 
 const title = (path: string) => pageTitle(matchRoute(path));
 
-test('pageTitle: страницы — «имя · FrameMesh»', () => {
+test('pageTitle: pages -> "name · FrameMesh"', () => {
   expect(['/studio', '/guide', '/renders', '/network', '/addon'].map(title)).toEqual([
     'Studio · FrameMesh',
     'Guide · FrameMesh',
@@ -15,7 +15,7 @@ test('pageTitle: страницы — «имя · FrameMesh»', () => {
   expect(title('/no/such/page')).toBe('Page not found · FrameMesh');
 });
 
-test('pageTitle: рендер — имя сцены из истории браузера, без записи — «Render»; запись — «Recording»', () => {
+test('pageTitle: render -> scene name from browser history, "Render" without an entry; recording -> "Recording"', () => {
   const id = 'abcdefgh-1234-5678';
   const history = { getItem: () => JSON.stringify([{ job_id: id, scene: 'neon-fiber-crystal', created_at: '2026-12-18T21:00:00Z' }]) };
   expect(pageTitle(matchRoute(`/studio/${id}`), history)).toBe('Neon Fiber Crystal · FrameMesh');

@@ -1,6 +1,6 @@
-/* Баннер CB — обычная панель: красным только знак в заголовке */
+/* CB banner is a plain panel: only the heading mark is red */
 .cb-banner { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; padding: 24px; }
-/* заголовок — что случилось, строка под ним — последствия, цена и что дальше */
+/* the heading says what happened; the line below gives consequences, cost and next steps */
 .cb-banner .cb-text { flex: 1 1 280px; min-width: 0; }
 .cb-banner strong { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .cb-banner strong svg { color: var(--error); }

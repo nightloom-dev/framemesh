@@ -2,21 +2,21 @@ import type { AnchorInfo, AnchorResponse, JobInfo } from '@framemesh/protocol';
 import { ANCHOR_TIMEOUT_MS, getJson, postJson } from '../api.ts';
 import { INFO_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
-/** POST /api/jobs/:id/anchor: срок ANCHOR_TIMEOUT_MS (ответ ждёт блоков L1). */
+/** POST /api/jobs/:id/anchor with an ANCHOR_TIMEOUT_MS deadline (the response waits for L1 blocks). */
 export const postAnchor = (jobId: string) => postJson<AnchorResponse>(`/api/jobs/${encodeURIComponent(jobId)}/anchor`, undefined, ANCHOR_TIMEOUT_MS);
 
 export type OutputPlan = 'none' | 'player' | 'unavailable';
 
-/** Есть ли источник MP4: Replay — файл в индексе записи (outputs); Live — хотя бы один PASS-кадр. */
+/** Whether an MP4 source exists: Replay needs the file in the recording index (outputs); Live needs at least one PASS frame. */
 export const mp4Source = (replay: boolean, outputs: readonly string[], passCount: number): boolean =>
   replay ? outputs.includes('mp4') : passCount > 0;
 
-/** Что показывать из MP4: нет источника (PASS-кадров / файла записи) — ничего; ошибка загрузки видео — «недоступно»; иначе плеер. */
+/** What to show for the MP4: nothing without a source (PASS frames / recording file); "unavailable" if the video failed to load; otherwise the player. */
 export function mp4Plan(hasSource: boolean, videoFailed: boolean): OutputPlan {
   return !hasSource ? 'none' : videoFailed ? 'unavailable' : 'player';
 }
 
-/** Опрашивает GET /api/jobs/:id каждые intervalMs до anchor.status === 'committed'. Запрос ограничен INFO_TIMEOUT_MS; пока прежний не завершён, новый не начинается. Возвращает stop. */
+/** Polls GET /api/jobs/:id every intervalMs until anchor.status === 'committed'. Each request is capped at INFO_TIMEOUT_MS; a new one does not start until the previous one finishes. Returns stop. */
 export function pollAnchor(
   jobId: string,
   onUpdate: (a: AnchorInfo) => void,

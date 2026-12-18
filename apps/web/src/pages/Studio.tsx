@@ -24,10 +24,10 @@ import { scenePreview } from './renders.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './studio.css';
 
-/** Блок центра, у которого нет своей панели (подсказка, очередь, ошибка): панель на полу, как остальные. */
+/** A centre block without its own panel (hint, queue, error): a panel on the floor like the rest. */
 const Block = ({ children }: { children: ReactNode }) => <div className="studio-block">{children}</div>;
 
-/** Три колонки от 1180 px (288 / центр / 336), уже — стопкой. Нет колонки — нет и её места. Колонки и блоки центра — панели, между ними шов. */
+/** Three columns from 1180 px (288 / centre / 336), stacked when narrower. No column, no space for it. Columns and centre blocks are panels with a seam between them. */
 function Frame({ left, center, right, mode }: { left?: ReactNode; center: ReactNode; right?: ReactNode; mode: string }) {
   return (
     <main className="studio" data-testid="page-studio" data-mode={mode} data-cols={1 + (left ? 1 : 0) + (right ? 1 : 0)}>
@@ -40,7 +40,7 @@ function Frame({ left, center, right, mode }: { left?: ReactNode; center: ReactN
 
 type Source = { scene: DemoSceneId } | { file: File };
 
-/** `/studio`: сцена или .blend, настройки только чтением, «Render over Fiber» — главная кнопка экрана, запись. */
+/** `/studio`: scene or .blend, read-only settings, "Render over Fiber" as the screen's main button, recording. */
 function NewRender() {
   const { down, network } = useNetwork();
   const [source, setSource] = useState<Source>({ scene: DEMO_SCENES[0]!.scene_id });
@@ -124,7 +124,7 @@ function NewRender() {
   return <Frame mode="new" left={left} center={<Block><p className="muted studio-hint" data-testid="studio-empty">Pick a scene and press Render over Fiber.</p></Block>} />;
 }
 
-/** Очередь, ошибка сессии, «джоб не найден» и запись без файла; кадры при этом не рисуются (кроме очереди — там шапка). */
+/** Queue, session error, "job not found" and a recording without a file; frames are not drawn then (except the queue, which shows a header). */
 function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
   const { view, error, jobNotFound, mode } = useJobSession();
   const line = error ? <p className="job-error" role="alert" data-testid="session-error">{error}</p> : null;
@@ -159,7 +159,7 @@ function JobState({ state }: { state: 'queued' | 'error' | 'job' }) {
 type Tab = 'inspector' | 'log' | 'workers';
 const TABS: [Tab, string][] = [['inspector', 'Inspector'], ['log', 'Log'], ['workers', 'Workers']];
 
-/** Правая колонка: Inspector / Log / Workers; выбор кадра возвращает на Inspector. */
+/** Right column: Inspector / Log / Workers; selecting a frame switches back to Inspector. */
 function RightTabs() {
   const { selectedK } = useJobSession();
   const [tab, setTab] = useState<Tab>('inspector');
@@ -168,7 +168,7 @@ function RightTabs() {
   }, [selectedK]);
   return (
     <>
-      {/* мягкий сегмент: вкладки выступают, выбранная утоплена */}
+      {/* soft segment: tabs are raised, the selected one is inset */}
       <div className="studio-tabs" role="group" aria-label="Details">
         {TABS.map(([id, label]) => (
           <button key={id} type="button" className={tab === id ? 'inset' : 'raised'} data-testid={`tab-${id}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
@@ -184,7 +184,7 @@ function RightTabs() {
 function Open() {
   const { view, mode, jobId, error, jobNotFound, networkDown } = useJobSession();
   const state = pageState({ mode, status: view.status, error, jobNotFound, networkDown, jobId });
-  const trips = view.breakers.filter((b) => b.loss > 0).length; // INVOICE_FAIL: loss 0, оплаты не было
+  const trips = view.breakers.filter((b) => b.loss > 0).length; // INVOICE_FAIL: loss 0, nothing was paid
   useEffect(() => { if (mode === 'live' && jobId && trips) setTrips(localStorage, jobId, trips); }, [mode, jobId, trips]);
   if (state === 'error' || state === 'offline') {
     return <Frame mode={mode} center={<Block><JobTitle />{state === 'offline' ? <StandOffline /> : <JobState state="error" />}</Block>} />;
@@ -210,7 +210,7 @@ function Open() {
   );
 }
 
-/** Studio: `/studio` (новый рендер, без сессии), `/studio/:id` (Live) и `/recording` (запись). Сессия живёт, пока открыт экран; другой джоб или запись — новая сессия. */
+/** Studio: `/studio` (new render, no session), `/studio/:id` (Live) and `/recording` (recording). The session lives while the screen is open; another job or recording means a new session. */
 export function Studio({ route, search }: { route: Route; search: string }) {
   if (route.name === 'studio') return <NewRender />;
   const p: SessionParams = route.name === 'job' ? { mode: 'live', jobId: route.id } : { mode: 'replay', run: route.name === 'replay' ? route.run : null, speed: parseSpeed(search) };

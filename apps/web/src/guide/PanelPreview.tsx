@@ -1,6 +1,6 @@
 import './addon-install.css';
 
-/** Превью панели из framemesh_addon.py (RENDER_PT_framemesh): те же поля и подписи, не кликается. */
+/** Preview of the framemesh_addon.py panel (RENDER_PT_framemesh): same fields and labels, not clickable. */
 export function PanelPreview() {
   return (
     <figure className="panel-preview" data-testid="addon-panel-preview" aria-label="Preview of the FrameMesh panel in Blender">
