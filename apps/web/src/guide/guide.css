@@ -1,16 +1,16 @@
 .guide { max-width: 800px; }
-.guide .metrics { max-width: 480px; }
+
 /* чеклист судьи (и на Overview): строка — отметка с текстом и ссылка, куда идти */
 .judge-steps ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
 .judge-steps li { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .judge-steps label { display: flex; gap: 10px; min-width: 0; cursor: pointer; }
 .judge-steps input { margin-top: 2px; }
 .judge-steps li[data-done] label { color: var(--muted); }
-.judge-steps li > a { flex: none; font-size: 13px; color: var(--muted); }
-.judge-steps li > a:hover { color: var(--text); }
+
+
 @media (max-width: 599px) {
   .judge-steps li { flex-direction: column; }
-  .judge-steps li > a { margin-left: 26px; }
+
 }
 /* телефон: строка Real vs Simulated — компонент и статус в строку, пояснение под ними */
 @media (max-width: 599px) {
@@ -22,3 +22,16 @@
   .guide .real td:nth-child(2) { color: var(--muted); text-align: right; }
   .guide .real td:nth-child(3) { grid-column: 1 / -1; color: var(--muted); }
 }
+/* 2-minute judge test: прогресс, описание шага, призывы; карточки «How to read» */
+.guide section { margin-bottom: 32px; }
+.judge-steps .progress { display: inline-flex; align-items: center; gap: 8px; }
+.judge-steps progress { width: 120px; }
+.judge-steps label > span { display: grid; gap: 2px; }
+.judge-steps li > .button { flex: none; }
+.judge-steps .callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; }
+.guide .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.guide .card { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.guide .card h3 { margin: 0 0 4px; }
+.guide .card p { margin: 0; font-size: 13px; color: var(--muted); }
+.guide .metrics { max-width: 560px; }
+@media (max-width: 599px) { .judge-steps li > .button { margin-left: 26px; } }

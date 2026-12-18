@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { summarizeMetrics } from '@framemesh/protocol';
-import { ADDON_LIMITS, addonSteps, JUDGE_STEPS, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, STEP_COUNT, toggleStep } from './guide.ts';
+import { ADDON_LIMITS, ADDON_STEPS, JUDGE_STEPS, loadDefaultMetrics, parseMetricsJsonl, parseSteps, stageCells, STEP_COUNT, toggleStep } from './guide.ts';
 
 const row = '{"k":0,"worker":"w1","render_ms":2626,"encrypt_ms":7,"payment_ms":107,"verify_ms":12,"blob_bytes":1,"fee":750000,"verdict":"PASS"}';
 
@@ -84,19 +84,18 @@ describe('stageCells', () => {
   });
 });
 
-describe('addonSteps', () => {
-  it('puts the page origin into the Coordinator URL step', () => {
-    const steps = addonSteps('https://stand.example');
-    expect(steps.filter((t) => t.includes('https://stand.example'))).toHaveLength(1);
-    expect(steps.some((t) => t.includes('live FrameMesh stand') && t.includes('Replay-only'))).toBe(true);
-    expect(steps.some((t) => t.includes('Install from Disk'))).toBe(true);
+describe('ADDON_STEPS', () => {
+  it('три шага: скачать, установить с диска, вставить адрес', () => {
+    expect(ADDON_STEPS).toHaveLength(3);
+    expect(ADDON_STEPS[1]).toContain('Install from Disk');
     expect(ADDON_LIMITS).toMatch(/48 frames.*256/);
   });
 });
 
 describe('JUDGE_STEPS', () => {
-  it('5 шагов, адреса по ADR-0021', () => {
-    expect(JUDGE_STEPS.map((s) => s.href)).toEqual(['/app/new', '/app/renders', '/app/renders', '/app/renders', '/app/renders']);
+  it('5 шагов, ссылки на /studio, в тексте нет сумм в USD', () => {
+    expect(JUDGE_STEPS.map((s) => s.href)).toEqual(Array(5).fill('/studio'));
     expect(STEP_COUNT).toBe(5);
+    expect(JSON.stringify(JUDGE_STEPS)).not.toContain('$');
   });
 });

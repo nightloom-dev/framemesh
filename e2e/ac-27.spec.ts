@@ -21,10 +21,15 @@ test('/guide: 5 шагов с чекбоксами, Real vs Simulated, метр�
   }
   await expect(rows.filter({ hasText: 'Success rate' })).toContainText(/\d+(\.\d+)?%/);
 
-  // шаги add-on: адрес для вставки в Coordinator URL — origin страницы
-  await expect(page.getByTestId('addon-steps')).toContainText(new URL(page.url()).origin);
+  // Why only Fiber: 4 рельса, суммы в USD только здесь
+  await expect(page.getByTestId('why-fiber').locator('tbody tr')).toHaveCount(4);
+});
 
-  // ссылка на add-on отдаёт .py с кодом 200
+test('/app/addon: шаги, адрес стенда, превью панели, ссылка на файл', async ({ page, request }) => {
+  await page.goto('/app/addon');
+  await expect(page.getByTestId('addon-steps')).toContainText('Install from Disk');
+  await expect(page.getByTestId('addon-origin')).toHaveText(new URL(page.url()).origin);
+  await expect(page.getByTestId('addon-panel-preview')).toContainText('Price per frame (CKB)');
   const href = await page.getByTestId('addon-link').getAttribute('href');
   const res = await request.get(href!);
   expect(res.status()).toBe(200);
