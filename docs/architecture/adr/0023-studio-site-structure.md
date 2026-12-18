@@ -1,81 +1,50 @@
-# ADR-0023: Структура сайта по макету Studio — одна рабочая страница и вкладки
+# ADR-0023: Структура сайта по макету Studio
 
-- Статус: accepted (заменяет таблицу маршрутов и оболочку ADR-0021; остальное ADR-0021 в силе)
-- Дата: 2026-12-18
-- Машина/автор: naezo (модуль web); решение человека naezo 18.12 15:30Z — макет «FrameMesh Studio»
-  (Design canvas, копия в `.longhaul/tmp/mockup/`, не в git) и список заглушек макета
-- Задачи: framemesh-ykp (сдача 18.12)
+- Статус: accepted (заменяет маршруты и оболочку ADR-0021, остальное ADR-0021 в силе)
+- Дата: 2026-12-18; naezo (web); решение человека naezo 18.12 15:30Z — макет «FrameMesh Studio»
+  (копия в `.longhaul/tmp/mockup/`, не в git)
 
 ## Контекст
 
-Человек дал макет: вместо лендинга и девяти страниц `/app/*` — одна шапка с вкладками Studio, Renders,
-Fleet & Network, Add-on и кнопкой Guide; новый рендер, открытый рендер и запись — один экран Studio в три
-колонки. Дизайн-систему не трогаем (тема ADR-0007/Radix остаётся, её поправят отдельно): берём из макета
-структуру, тексты и состав, цвета — ролями из `styles.css`. Заглушки макета заменяем тем, что уже есть в
-продукте; чего в продукте нет — не рисуем (кнопка без логики выглядела бы рабочей). Coordinator и
-контракт не меняем.
+Макет: одна шапка с вкладками вместо лендинга и девяти страниц `/app/*`; новый рендер, рендер и запись —
+один экран Studio в три колонки. Дизайн-систему не трогаем (роли `styles.css`), берём структуру и тексты.
+Заглушки макета заменяем тем, что умеет продукт; чего нет — не рисуем. Coordinator и контракт не меняем.
 
 ## Решение
-
-Маршруты (`src/routes.ts`, `matchRoute` как раньше; неизвестный путь — Not found в той же шапке):
 
 | Путь | Экран |
 | --- | --- |
 | `/studio` | Studio: новый рендер |
 | `/studio/:id` | Studio: рендер (Live) |
-| `/recording`, `/recording/:run` (`?speed=`) | Studio на записи (Replay); `/replay/*` занят файлами записи в Caddy |
-| `/renders` | Renders |
-| `/network` | Fleet & Network |
-| `/addon` | Add-on |
-| `/guide` | Guide |
+| `/recording[/:run]` (`?speed=`) | Studio на записи (`/replay/*` — файлы записи в Caddy) |
+| `/renders`, `/network`, `/addon`, `/guide` | Renders, Fleet & Network, Add-on, Guide |
 
-- `location.replace` со старых адресов: `/` → `/studio`; `/app`, `/app/new` → `/studio`;
-  `/app/renders/:id` → `/studio/:id`; `/app/renders` → `/renders`; `/app/replay[/:run][?speed]` →
-  `/recording[/:run][?speed]`; `/app/network` → `/network`; `/app/addon` → `/addon`;
-  `/?mode=replay…` → `/recording…`; `/?job=<id>` → `/studio/<id>` (плохой id → `/renders`).
-- Лендинг, Overview, отдельная страница New render, `SiteHeader`, блок аккаунта «Demo artist» и полоса
-  сети на экране рендера уходят. Topology — на Fleet & Network; отрезанный воркер виден в Studio, во
-  вкладке Workers.
-- Шапка одна на всех страницах: бренд; вкладки Studio, Renders, Fleet & Network, Add-on (`aria-current`;
-  Studio ведёт на последний открытый экран Studio этой вкладки браузера); справа чип Channel (баланс
-  Artist, по клику — обе стороны канала, ёмкость, комиссия Hub из `fee_ppm`, node id с копированием, funding
-  tx в Explorer, ссылка на Fleet & Network; Top up и Close channel не рисуем — у продукта их нет), значок
-  сети (`Pudge testnet`, на локальном стенде с `simulated` — его название; на `/recording*` — «Recording» с
-  кнопкой выхода на `/studio`), кнопка Guide со счётчиком отмеченных шагов. Чипа «Mock data» нет.
-- Studio — одна страница, три колонки от 1180 px (слева 240, справа 320, центр тянется; колонки
-  прокручиваются сами), уже — колонки друг под другом:
-  - слева — новый рендер (сцены, загрузка `.blend`, настройки только для чтения с настоящими значениями,
-    главная кнопка «Render over Fiber», оценка, «Watch the recording») или открытый рендер (сводка,
-    Pause / Resume / Cancel по статусу, New render; в записи — Play again, скорость, Back to testnet);
-  - центр — заголовок рендера (id, статус, проверено N / всего, цена кадра, потрачено, потеряно), баннер CB,
-    крупный кадр (выбранный или последний, «Follow latest»), сетка кадров с фильтром по состоянию и
-    воркеру на клиенте, полоса результата (ZIP, MP4, Anchor и ссылка на tx);
-  - справа — вкладки Inspector, Log (платёжный лог), Workers (по воркеру: кадры, заработано, состояние;
-    блок Chaos test = прежние атаки, только Live, три режима протокола; «Goes offline» не рисуем).
-- Сессия (`JobSessionProvider`) по-прежнему монтирует экран Studio с рендером или записью; уход на другую
-  вкладку её закрывает, возврат подписывается заново (кэш проверок `checkStore` переживает переход).
-  `NetworkProvider` выключен на `/recording*`: запись не шлёт запросов к `/api` и `/ws` (AC-26).
-- ID рендера один: `job_id` (в заголовке — короткая форма из `format.ts`), он же в строке Renders и в
-  квитанции. Порядковых `#N` нет: списка на сервере нет, номер в браузере расходился бы с другим браузером.
-- Renders — одна таблица: рендеры этого браузера и записи; колонки Render, Status, Frames, Paid, Lost
-  (срабатывания CB × цена), Receipt on L1 (ссылка на tx / Anchor для готового без квитанции), Started,
-  Download (ZIP готового); фильтры All / Complete / Paused / Breaker trips на клиенте; сортировка — только
-  новые сверху, без контрола.
-- Fleet & Network — только то, что отдаёт `/api/network`: воркеры (node id, канал Hub → W, баланс на
-  стороне воркера, funding tx), схема каналов Artist → Hub → W1…W3 и пиры Hub. Колонок Stake, Benchmark,
-  Reputation и блока «Run a worker» нет: этих данных и CLI у продукта нет.
-- Guide — разделы макета: 5 шагов (R-13, отметки руками, как сейчас), как читать экраны, таблица §11,
-  метрики записи (§10.3), «Why only Fiber». Сравнение рельсов в USD — только в Guide (решение человека в
-  макете; в остальном UI суммы только в CKB, R-12).
-- Add-on — шаги макета с настоящим файлом `/framemesh_addon.py` и адресом стенда (`location.origin`),
-  превью панели Blender только для чтения с полями настоящего add-on.
-- `data-testid` элементов, которые остаются, сохраняются; e2e меняет адреса и шаги.
+- `location.replace`: `/`, `/app`, `/app/new` → `/studio`; `/app/renders/:id`, `/?job=<id>` →
+  `/studio/<id>` (плохой id → `/renders`); `/app/replay…`, `/?mode=replay…` → `/recording…`;
+  `/app/renders|network|addon` → `/renders|network|addon`. Неизвестный путь — Not found в шапке.
+- Уходят: лендинг, Overview, страница New render, `SiteHeader`, блок аккаунта, полоса сети на рендере.
+- Шапка: вкладки Studio (ведёт на последний экран Studio вкладки браузера), Renders, Fleet & Network,
+  Add-on; чип Channel (баланс Artist; поповер — стороны канала, ёмкость, комиссия Hub из `fee_ppm`, node
+  id, funding tx; без Top up / Close); значок сети или «Recording» с выходом; Guide со счётчиком шагов.
+- Studio от 1180 px — три колонки (240 / центр / 320), уже — стопкой. Слева: новый рендер (сцены,
+  `.blend`, настройки только чтением, «Render over Fiber», запись) или рендер (сводка, Pause / Resume /
+  Cancel, New render; в записи — Play again, скорость, выход). Центр: строка рендера, баннер CB, крупный
+  кадр, сетка с фильтром по состоянию и воркеру (клиент), ZIP / MP4 / Anchor. Справа: Inspector, Log,
+  Workers (кадры и заработок по воркеру; Chaos test — три режима протокола, только Live).
+- `JobSessionProvider` монтирует Studio с рендером или записью; уход на вкладку закрывает сессию, кэш
+  `checkStore` остаётся. `NetworkProvider` выключен на `/recording*` (AC-26).
+- ID рендера — `job_id` (коротко в заголовке), без порядковых `#N`: списка на сервере нет.
+- Renders — одна таблица рендеров браузера и записей: Status, Frames, Paid, Lost (провалы CB × цена),
+  Receipt on L1 (tx или Anchor), Started, ZIP; фильтры All / Complete / Paused / Breaker trips.
+- Fleet & Network — только данные `/api/network`: воркеры, каналы, схема Artist → Hub → W, пиры Hub. Без
+  Stake, Benchmark, Reputation и «Run a worker» — этих данных и CLI нет.
+- Guide: 5 шагов (R-13, отметки руками), как читать экраны, §11, метрики записи, «Why only Fiber» — USD
+  только здесь (решение человека; в остальном UI только CKB, R-12). Add-on: настоящий файл и адрес стенда,
+  превью панели по настоящему add-on.
+- `data-testid` оставшихся элементов сохраняются; e2e меняет адреса и шаги.
 
 ## Последствия
 
-- Инварианты и зависимости: новых нет; INV-14 в силе.
-- SPEC §9.1 «переключатель Live / Replay» — вход в запись из Studio и выход из неё в шапке; допущение A-13
-  в силе (элементы §9.1 на разных экранах).
-- `ACCEPTANCE.md`: AC-23, AC-24, AC-26, AC-29, AC-33 — новые адреса и состав экранов.
-- `docs/modules/web-site.md` и `web.md` переписывают воркеры задач по своим частям.
-- Деплой стенда — у соседа (unwinned): новая сборка web, coordinator прежний.
+- Новых инвариантов и зависимостей нет; INV-14 в силе. A-13 в силе.
+- `ACCEPTANCE.md`: AC-23, AC-24, AC-26, AC-29, AC-33 — новые адреса и экраны.
+- `web-site.md`, `web.md` — по задачам вехи M4. Деплой стенда — у соседа (unwinned).
