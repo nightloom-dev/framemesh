@@ -1,24 +1,37 @@
-.shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'nav' 'body'; min-height: 100vh; grid-template-rows: auto auto 1fr; }
-.shell-top { grid-area: top; }
-/* меню на узком экране — одна строка: прокручивается вбок, у правого края затухает (ширина — NAV_FADE в AppShell) */
-.shell-nav { grid-area: nav; display: flex; gap: 2px; padding: 8px 32px 8px 6px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, black calc(100% - 32px), transparent); }
-.shell-nav::-webkit-scrollbar { display: none; }
-.shell-nav a { flex: none; white-space: nowrap; padding: 6px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; }
-.shell-nav a:hover { color: var(--text); background: var(--fill); }
-.shell-nav a[aria-current='page'] { color: var(--text); font-weight: 500; background: var(--fill); }
+.shell { display: flex; flex-direction: column; min-height: 100vh; }
+.shell-top { position: relative; z-index: 5; flex: none; padding-block: 0; }
+.shell-nav { align-self: stretch; display: flex; gap: 2px; }
+.shell-nav a { display: flex; align-items: center; flex: none; white-space: nowrap; min-height: 48px; padding: 0 10px; color: var(--muted); text-decoration: none; font-weight: 500; box-shadow: inset 0 -2px 0 transparent; }
+.shell-nav a:hover { color: var(--text); }
+.shell-nav a[aria-current='page'] { color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
 .shell-nav a:focus-visible { outline-offset: -2px; }
-.shell-body { grid-area: body; min-width: 0; border-top: 1px solid var(--border); }
-.shell-account { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; color: var(--muted); font-size: 13px; }
-/* телефон: шапка в одну строку — бренд, бейдж (сжимается с многоточием), число баланса; аккаунт и подпись баланса скрыты */
+.shell-right { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: auto; padding: 8px 0; }
+.shell-right .button { padding-block: 3px; }
+.shell-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.channel-chip { position: relative; }
+.channel-chip > button { padding-block: 3px; }
+.channel-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 10; display: flex; flex-direction: column; gap: 12px; width: min(336px, 92vw); padding: 14px; background: var(--panel); border: 1px solid var(--border-control); border-radius: 10px; }
+.channel-pop p { margin: 0; }
+.channel-sides { display: flex; justify-content: space-between; gap: 12px; }
+.channel-sides span { display: flex; flex-direction: column; }
+.channel-sides span:last-child { align-items: flex-end; }
+.channel-sides b { font-size: 15px; font-weight: 500; }
+.channel-bar { height: 4px; border-radius: 2px; background: var(--fill-strong); overflow: hidden; }
+.channel-bar div { height: 100%; background: var(--text); }
+.channel-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+.channel-pop dt { color: var(--muted); }
+.channel-pop dd { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0; text-align: right; }
+.channel-pop > a { font-size: 13px; color: var(--muted); }
+/* до 600 px шапка переносится: вкладки отдельной строкой, прокручиваются вбок */
 @media (max-width: 599px) {
-  .shell-top { flex-wrap: nowrap; gap: 8px 12px; }
-  .shell-top .badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .shell-account { flex: none; flex-wrap: nowrap; white-space: nowrap; }
-  .shell-who { display: none; }
-  .shell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell-nav { order: 3; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
+  .shell-nav::-webkit-scrollbar { display: none; }
+  .shell-nav a { min-height: 40px; }
+  .shell-right { margin-left: 0; flex: 1 0 100%; }
+  .channel-pop { left: 0; right: auto; }
 }
-@media (min-width: 900px) {
-  .shell { grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: 'top top' 'nav body'; grid-template-rows: auto 1fr; }
-  .shell-nav { flex-direction: column; padding: 12px; overflow: visible; mask-image: none; border-right: 1px solid var(--border); }
-  .shell-body { border-top: 0; }
+/* Studio на высоту окна: колонки скроллятся сами */
+@media (min-width: 1180px) {
+  .shell[data-fit] { height: 100vh; }
+  .shell[data-fit] .shell-body { min-height: 0; overflow: hidden; }
 }

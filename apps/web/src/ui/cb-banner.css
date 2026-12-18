@@ -5,3 +5,5 @@
 .cb-banner p { margin: 2px 0 0; }
 .cb-banner button { color: var(--danger-strong); border-color: var(--danger-border-control); }
 .cb-banner button:hover:not(:disabled) { background: var(--danger-border); border-color: var(--danger-border-control); }
+.cb-banner strong svg { margin: 0 4px -3px 0; }
+.cb-banner .cb-actions { display: flex; gap: 8px; }

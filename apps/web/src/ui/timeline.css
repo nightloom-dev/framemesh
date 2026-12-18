@@ -1,8 +1,8 @@
 .timeline .progress { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0 0 10px; color: var(--muted); }
 .timeline .progress > * + *::before { content: '·'; margin-right: 8px; }
-.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; align-items: start; }
+.timeline .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; align-items: start; }
 /* проверенный кадр — норма и рамкой не выделяется: его отличает сам кадр вместо мозаики */
-.timeline .frame { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; font-weight: 400; line-height: 16px; cursor: pointer; text-align: left; }
+.timeline .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; font-weight: 400; line-height: 16px; cursor: pointer; text-align: left; }
 .timeline .frame canvas { grid-area: 1 / 1; align-self: start; display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; }
 .timeline .frame .label { grid-area: 2 / 1; display: flex; justify-content: space-between; gap: 4px; padding: 4px 8px; font-size: 12px; }
 .timeline .frame .label span:last-child { color: var(--muted); }
@@ -16,3 +16,33 @@
 .timeline .frame .notes > * { flex: none; padding: 2px 8px; font-size: 11px; line-height: 14px; overflow-wrap: anywhere; }
 .timeline .frame .verdict-mismatch { font-weight: 600; background: var(--warn-solid); color: var(--bg); }
 .timeline .frame .fail { background: var(--danger-bg); color: var(--danger); }
+
+/* крупный кадр */
+.timeline .viewport-head { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.timeline .viewport-head button[aria-pressed='true'] { background: var(--fill-strong); border-color: var(--border-hover); }
+.timeline .viewport { position: relative; overflow: hidden; margin: 0 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); aspect-ratio: 16 / 9; max-height: 60vh; }
+.timeline .viewport canvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.timeline .viewport .no, .timeline .viewport .chip { position: absolute; top: 8px; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 18px; font-weight: 600; background: var(--bg); color: var(--text); }
+.timeline .viewport .no { left: 8px; }
+.timeline .viewport .chip { right: 8px; }
+.timeline .viewport .chip[data-group='failed'] { color: var(--danger); }
+.timeline .viewport .chip[data-group='verified'] { color: var(--ok-solid); }
+.timeline .viewport .plate { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; padding: 8px 12px; border-radius: 6px; background: var(--bg); }
+.timeline .viewport[data-state='failed'] .plate strong { color: var(--danger); }
+.timeline .viewport .plate span { color: var(--muted); }
+/* фильтры */
+.timeline .frames-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; }
+.timeline .frames-head h2 { margin: 0; }
+.timeline .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.timeline .chips button[aria-pressed='true'] { background: var(--fill-strong); border-color: var(--border-hover); }
+.timeline .worker-filter { margin-left: auto; color: var(--muted); }
+.timeline .worker-filter select { padding: 4px 8px; color: var(--text); background: var(--panel); border: 1px solid var(--border-control); border-radius: 6px; font: inherit; }
+/* ячейки: значок состояния в углу миниатюры, ещё не назначенный кадр — пустая рамка */
+.timeline .frame .mark { position: absolute; top: 4px; right: 4px; display: inline-flex; padding: 1px; border-radius: 4px; background: var(--bg); color: var(--muted); }
+.timeline .frame .mark svg { width: 12px; height: 12px; }
+.timeline .frame[data-state='verified'] .mark { color: var(--ok-solid); }
+.timeline .frame[data-state='failed'] .mark { color: var(--danger); }
+.timeline .frame .mark .dot { width: 8px; height: 8px; margin: 2px; border-radius: 50%; background: currentColor; }
+.timeline .frame[data-state='queued'] { border-style: dashed; color: var(--muted); }
+.timeline .frame[data-state='queued'] canvas { background: var(--panel); }
+.timeline .frame .retried { background: var(--fill-strong); color: var(--text); }

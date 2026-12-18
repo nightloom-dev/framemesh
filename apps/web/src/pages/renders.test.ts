@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SCENES, type JobInfo } from '@framemesh/protocol';
 import { HttpError } from '../api.ts';
 import type { RenderEntry } from '../renders-history.ts';
-import { buildRows, loadStatuses, replayRuns, scenePreview, watchStatuses, type StatusResult } from './renders.ts';
+import { buildRows, filterCounts, loadStatuses, matchesFilter, replayRuns, scenePreview, summarize, watchStatuses, type StatusResult } from './renders.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -14,13 +14,57 @@ describe('buildRows', () => {
   it('ok / forgotten / unavailable / loading', () => {
     const st: Record<string, StatusResult> = { a: { kind: 'ok', info }, b: { kind: 'forgotten' }, c: { kind: 'unavailable' } };
     const rows = buildRows([entry('a', 'neon-fiber-crystal'), entry('b'), entry('c'), entry('d')], st);
-    expect(rows[0]).toMatchObject({ title: 'Neon Fiber Crystal', status: 'running', verified: '7 / 24', price: '0.15', started: '2026-12-16 10:42Z' });
-    expect(rows[1]).toMatchObject({ title: 'Custom .blend', status: 'Forgotten by the stand', forgotten: true, verified: '—' });
+    expect(rows[0]).toMatchObject({ title: 'Neon Fiber Crystal', status: 'running', frames: '7 / 24', paid: '0.00 CKB', lost: null, label: 'Rendering', download: null, started: '2026-12-16 10:42Z' });
+    expect(rows[1]).toMatchObject({ title: 'Custom .blend', status: 'Forgotten by the stand', forgotten: true, frames: '—' });
     expect(rows[2]!.status).toBe('Status unavailable');
     expect(rows[3]!.status).toBe('Loading…');
   });
   it('стенд недоступен: строки без статусов', () => {
     expect(buildRows([entry('a')], {}, true)[0]!.status).toBeNull();
+  });
+});
+
+const done = (id: string, extra: Partial<JobInfo>): StatusResult => ({
+  kind: 'ok',
+  info: { ...info, job_id: id, status: 'done', frames: 3, verified: 2, price: 15_000_000, ...extra } as JobInfo,
+});
+const v = (k: number, worker: 'w1' | 'w2' | 'w3', verdict: 'PASS' | 'SSIM_FAIL') => ({ k, worker, verdict });
+
+describe('Paid / Lost / Receipt / Download', () => {
+  const st: Record<string, StatusResult> = {
+    a: done('a', { verdicts: [v(0, 'w1', 'PASS'), v(1, 'w2', 'SSIM_FAIL'), v(2, 'w1', 'PASS')], anchor: { tx_hash: '0xab', status: 'committed' } }),
+    b: done('b', { verdicts: [v(0, 'w1', 'PASS')] }),
+    c: done('c', { status: 'paused', frames: 24, verdicts: [] }),
+  };
+  const rows = buildRows([entry('a'), entry('b'), entry('c')], st);
+  it('Paid = проверенные кадры × цена, Lost = провалы × цена и воркер', () => {
+    expect(rows[0]).toMatchObject({ paid: '0.45 CKB', lost: '0.15 CKB', lostNote: 'W2 cut off', label: 'Complete', tx: '0xab', canAnchor: false, download: '/api/jobs/a/output.zip' });
+    expect(rows[1]).toMatchObject({ paid: '0.15 CKB', lost: null, lostNote: '', tx: null, canAnchor: true });
+  });
+  it('не готовый: «after N / N», без ссылки на ZIP', () => {
+    expect(rows[2]).toMatchObject({ label: 'Paused', canAnchor: false, anchorAfter: 'after 24 / 24', download: null });
+  });
+  it('итог и фильтры', () => {
+    expect(summarize(rows)).toEqual({ line: '3 renders · 0.60 CKB paid', lost: '0.15 CKB lost' });
+    expect(filterCounts(rows)).toEqual({ all: 3, complete: 2, paused: 1, breaker: 1 });
+    expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
+    expect(rows.filter((r) => matchesFilter(r, 'paused')).map((r) => r.id)).toEqual(['c']);
+  });
+});
+
+describe('записи Replay в таблице', () => {
+  const rows = buildRows([entry('a')], {}, true, { default: 'r2', outputs: { r2: ['mp4', 'zip'], r1: ['mp4'] } });
+  it('строки с меткой, «—» вместо чисел, ZIP только если он в outputs', () => {
+    expect(rows.map((r) => [r.recording, r.id, r.href, r.download])).toEqual([
+      [false, 'a', '/studio/a', null],
+      [true, 'r2', '/recording/r2', '/replay/r2/output.zip'],
+      [true, 'r1', '/recording/r1', null],
+    ]);
+    expect(rows[1]).toMatchObject({ frames: '—', paid: '—', lost: null, started: '—', tx: null });
+  });
+  it('записи не входят в итог и фильтры, кроме All', () => {
+    expect(summarize(rows).line).toBe('1 render · 0.00 CKB paid');
+    expect(filterCounts(rows)).toEqual({ all: 3, complete: 0, paused: 0, breaker: 0 });
   });
 });
 
@@ -95,5 +139,29 @@ describe('scenePreview', () => {
   it('у каждой демо-сцены есть превью в public/scenes', () => {
     const missing = DEMO_SCENES.map((s) => scenePreview(s.scene_id)).filter((f) => !existsSync(new URL(`../../public${f}`, import.meta.url)));
     expect(missing).toEqual([]);
+  });
+});
+
+describe('trips из истории (CB), pending anchor, cancelled/failed', () => {
+  const passAll = [v(0, 'w1', 'PASS'), v(1, 'w3', 'PASS'), v(2, 'w1', 'PASS')];
+  it('вердикты уже PASS, срабатывание помнит история: Lost, Paid и фильтр Breaker trips', () => {
+    const rows = buildRows([{ ...entry('a'), trips: 1 }, entry('b')], { a: done('a', { verdicts: passAll }), b: done('b', { verdicts: passAll }) });
+    expect(rows[0]).toMatchObject({ lost: '0.15 CKB', paid: '0.60 CKB', lostNote: '' });
+    expect(rows[1]).toMatchObject({ lost: null, paid: '0.45 CKB' });
+    expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
+  });
+  it('не-PASS в verdicts и trips не складываются', () => {
+    const bad = [v(0, 'w1', 'PASS'), v(1, 'w2', 'SSIM_FAIL'), v(2, 'w1', 'PASS')];
+    expect(buildRows([{ ...entry('a'), trips: 1 }], { a: done('a', { verdicts: bad }) })[0]).toMatchObject({ lost: '0.15 CKB', paid: '0.45 CKB', lostNote: 'W2 cut off' });
+  });
+  it('anchor pending и «—» у cancelled/failed', () => {
+    const st = { a: done('a', { anchor: { tx_hash: '0xab', status: 'pending' } }), b: done('b', { status: 'cancelled' }), c: done('c', { status: 'failed' }), d: done('d', { status: 'running', frames: 5 }) };
+    const rows = buildRows(['a', 'b', 'c', 'd'].map((id) => entry(id)), st);
+    expect(rows[0]).toMatchObject({ tx: '0xab', anchorPending: true });
+    expect(rows.slice(1, 3).map((r) => r.anchorAfter)).toEqual([null, null]);
+    expect(rows[3]!.anchorAfter).toBe('after 5 / 5');
+  });
+  it('trips без статуса (Loading, forgotten, down): Lost пусто', () => {
+    for (const [st, down] of [[{}, false], [{ a: { kind: 'forgotten' } as StatusResult }, false], [{}, true]] as const) expect(buildRows([{ ...entry('a'), trips: 2 }], st, down)[0]!.lost).toBeNull();
   });
 });

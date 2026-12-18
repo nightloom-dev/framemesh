@@ -1,18 +1,18 @@
-.topology-bar th, .topology-bar td { white-space: nowrap; }
-.topology-bar td:nth-child(2) { white-space: normal; min-width: 14ch; }
-.topology-bar td[data-label='Node id'], .topology-bar [data-testid='funding-link'], .topology-bar .peers li { font-family: var(--mono); font-size: 12px; }
-.topology-bar tr[data-cut='true'] { color: var(--danger); }
-.topology-bar .badge { margin-left: 8px; padding: 0 6px; font-size: 11px; }
-.topology-bar .peers li { overflow-wrap: anywhere; }
-.topology-bar .peers li:first-child { border-top: 1px solid var(--border); }
+.topology-bar { display: grid; gap: 12px; }
+.topology-bar .node { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); min-width: 0; }
+.topology-bar .node .id { font-size: 12px; color: var(--muted); }
+.topology-bar .node > span:last-child:not(.id) { flex-basis: 100%; }
+.topology-bar .badge { padding: 0 6px; font-size: 11px; }
+.topology-bar .edge { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 4px 12px; font-size: 13px; border-left: 2px solid var(--ok-solid); margin-left: 12px; }
+.topology-bar .edge.none { border-left-color: var(--border-control); }
+.topology-bar .edge[data-ready='false'] { border-left-color: var(--warn-solid); }
+.topology-bar [data-testid='funding-link'] { font-family: var(--mono); font-size: 12px; }
+.topology-bar .trunk, .topology-bar .leaf { display: grid; gap: 6px; align-content: start; }
+.topology-bar .leaves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.topology-bar .peers-box { padding: 10px 12px; border: 1px dashed var(--border-control); border-radius: 8px; }
+.topology-bar .peers-box p { margin: 4px 0 0; }
+.topology-bar .peers li { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 
-/* узкий экран: строка таблицы — карточка, подпись колонки из data-label */
 @media (max-width: 599px) {
-  .topology-bar thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .topology-bar table, .topology-bar tbody { display: block; }
-  .topology-bar tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--border); }
-  .topology-bar .table th, .topology-bar .table td { display: block; border: 0; padding: 2px 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-  .topology-bar td:nth-child(2) { min-width: 0; }
-  .topology-bar [data-label]::before { content: attr(data-label) ': '; color: var(--muted); font: 400 13px/20px var(--sans); }
-  .topology-bar th[data-label]::before { content: none; }
+  .topology-bar .leaves { grid-template-columns: minmax(0, 1fr); }
 }

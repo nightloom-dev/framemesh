@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NetworkChannel } from '@framemesh/protocol';
-import { artistChannel, channelBalance, networkBadge } from './channel.ts';
+import { artistChannel, channelBalance, channelPopover, networkBadge } from './channel.ts';
 
 const ch = (from: 'artist' | 'hub', to: 'hub' | 'w1'): NetworkChannel => ({
   channel_id: '0x01', from, to, funding_tx: '0x02', capacity: 100, local_balance: 100, remote_balance: 0, fee_ppm: 0, ready: true,
@@ -19,15 +19,15 @@ describe('channelBalance', () => {
 });
 
 describe('networkBadge', () => {
-  it('simulated true / false / нет поля; сеть не загружена — «● Live»; Replay — «Replay»', () => {
+  it('simulated true / false / нет поля; сеть не загружена — «● Live»; запись — «Recording»', () => {
     expect(networkBadge('live', { simulated: true })).toEqual({ text: '● Live · Simulated network', simulated: true, muted: true });
     expect(networkBadge('live', { simulated: false })).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
     expect(networkBadge('live', {})).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
     expect(networkBadge('live', null)).toEqual({ text: '● Live', simulated: false, muted: false });
     expect(networkBadge('live', null, true)).toEqual({ text: '● Live · offline', simulated: false, muted: true });
     expect(networkBadge('live', { simulated: false }, true)).toEqual({ text: '● Live Pudge Testnet', simulated: false, muted: false });
-    expect(networkBadge('replay', null, true)).toEqual({ text: 'Replay', simulated: false, muted: false });
-    expect(networkBadge('replay', { simulated: true })).toEqual({ text: 'Replay', simulated: false, muted: false });
+    expect(networkBadge('replay', null, true)).toEqual({ text: 'Recording', simulated: false, muted: false });
+    expect(networkBadge('replay', { simulated: true })).toEqual({ text: 'Recording', simulated: false, muted: false });
   });
 });
 
@@ -37,5 +37,23 @@ describe('artistChannel', () => {
     expect(artistChannel(net)).toEqual({ channel: net.channels[1], balance: 77 });
     expect(artistChannel({ channels: [ch('hub', 'w1')] })).toEqual({ channel: null, balance: null });
     expect(artistChannel(null)).toEqual({ channel: null, balance: null });
+  });
+});
+
+describe('channelPopover', () => {
+  const net = {
+    nodes: [{ role: 'artist' as const, node_id: '0xaa' as const }],
+    channels: [{ ...ch('artist', 'hub'), capacity: 100, local_balance: 75, remote_balance: 25, funding_tx: '0xf1' as const }, { ...ch('hub', 'w1'), fee_ppm: 50_000 }],
+    hub_peers: [],
+    explorer_tx_url: 'https://x/{tx}',
+  };
+  it('стороны, ёмкость, комиссия, node id и funding tx', () => {
+    expect(channelPopover(net)).toEqual({ yours: 75, hub: 25, capacity: 100, share: 75, nodeId: '0xaa', fundingTx: '0xf1' });
+  });
+  it('нет комиссии или node id — null; нет сети или канала — null', () => {
+    const bare = { ...net, nodes: [], channels: [net.channels[0]!] };
+    expect(channelPopover(bare)).toMatchObject({ nodeId: null });
+    expect(channelPopover({ ...net, channels: [] })).toBeNull();
+    expect(channelPopover(null)).toBeNull();
   });
 });

@@ -15,17 +15,20 @@ for (const { mode, reason } of ATTACKS) {
     test.skip(!LIVE, NEEDS_STAND);
     test.setTimeout(12 * 60_000);
     const errors = collectErrors(page);
-    await page.goto('/app/new');
+    await page.goto('/studio');
     // Атака включается, когда идёт уже наш джоб (как в демо): режим W2 действует на его следующий кадр чьего
     // угодно джоба, и включённый заранее достался бы чужому джобу, если наш ещё в очереди.
     await startJob(page);
-    await page.getByTestId(`rogue-${mode}`).click();
+    await page.getByTestId('tab-workers').click();
+    await page.getByTestId(`rogue-${mode}`).check();
+    await page.getByTestId('rogue-inject').click();
 
     const banner = page.getByTestId('cb-banner');
     await expect(banner).toHaveAttribute('data-reason', reason, { timeout: 4 * 60_000 });
     await expect(page.getByTestId('cb-worker')).toContainText('W2');
     await expect(page.getByTestId('cb-loss')).toHaveText(/^\d+\.\d+$/);
-    await expect(page.getByTestId('node-w2')).toHaveAttribute('data-cut', 'true');
+    // W2 отрезан: строка воркера во вкладке Workers
+    await expect(page.getByTestId('worker-w2')).toHaveAttribute('data-state', 'cut');
 
     await waitDone(page);
 
@@ -44,8 +47,9 @@ for (const { mode, reason } of ATTACKS) {
 test('Pause: остаток Artist показан, 10 с без новых оплат', async ({ page }) => {
   test.skip(!LIVE, NEEDS_STAND);
   test.setTimeout(12 * 60_000);
-  await page.goto('/app/new');
+  await page.goto('/studio');
   await startJob(page);
+  await page.getByTestId('tab-log').click();
   const rows = page.getByTestId('payment-row');
   await expect(rows.nth(2)).toBeVisible({ timeout: 2 * 60_000 });
   await page.getByTestId('job-pause').click();

@@ -8,15 +8,13 @@ const SIZES = [
   [375, 812],
 ] as const;
 const PAGES = [
-  ['/', 'page-landing'],
-  ['/app', 'page-overview'],
-  ['/app/new', 'page-new-render'],
-  ['/app/renders', 'page-renders'],
-  ['/app/network', 'page-network'],
-  ['/app/addon', 'page-addon'],
+  ['/studio', 'page-studio'],
+  ['/renders', 'page-renders'],
+  ['/network', 'page-network'],
+  ['/addon', 'page-addon'],
   ['/guide', 'guide'],
 ] as const;
-const AREAS = ['job-controls', 'network-strip', 'timeline', 'inspector', 'payment-log'];
+const AREAS = ['job-controls', 'timeline', 'inspector'];
 
 async function expectNoHorizontalScroll(page: Page) {
   const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -35,7 +33,7 @@ for (const [width, height] of SIZES) {
   test(`вёрстка ${width}×${height}: без горизонтального скролла и наложений`, async ({ page }, info) => {
     test.fixme(!HAS_RECORDING, 'нет синтетической записи (framemesh-920.7)');
     await page.setViewportSize({ width, height });
-    await page.goto('/app/replay?speed=20');
+    await page.goto('/recording?speed=20');
     // запись проиграна до конца: страница больше не растёт, замер не гоняется с отрисовкой
     await waitJobDone(page);
     // кадр выбран: Inspector занимает место в сетке только тогда
@@ -64,6 +62,13 @@ for (const [width, height] of SIZES) {
       }
     }
     await expectNumsFit(page);
+    // Log — вкладка правой колонки
+    await page.getByTestId('tab-log').click();
+    await expect(page.getByTestId('payment-log')).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await page.getByTestId('tab-workers').click();
+    await expect(page.getByTestId('worker-w2')).toBeVisible();
+    await expectNoHorizontalScroll(page);
 
     // остальные страницы сайта; сеть стенда подменена: страницы приложения её запрашивают
     await page.route('**/api/network', (r) => r.fulfill({ json: recording().manifest.network }));
@@ -72,7 +77,12 @@ for (const [width, height] of SIZES) {
       await expect(page.getByTestId(testid)).toBeVisible();
       await info.attach(`${testid}-${width}x${height}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
       await expectNoHorizontalScroll(page);
-      await expectNumsFit(page); // баланс и node id оболочки видны на /app/*
+      await expectNumsFit(page); // баланс чипа Channel виден в шапке
     }
+    // поповер Channel целиком в окне (на 375 px чип слева, поповер не уходит за край)
+    await page.getByTestId('channel-chip').click();
+    const pop = (await page.getByTestId('channel-popover').boundingBox())!;
+    expect(pop.x).toBeGreaterThanOrEqual(0);
+    expect(pop.x + pop.width).toBeLessThanOrEqual(width);
   });
 }

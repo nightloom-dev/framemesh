@@ -52,6 +52,13 @@ export function jobSummary(frames: Record<number, Attempt[]>, totalFrames: numbe
   return parts;
 }
 
+/** Строка рендера: оплачено (цена + комиссия по оплаченным попыткам; оплат или цены нет — null) и потеряно на попытках, отсечённых Circuit Breaker. */
+export function jobMoney(frames: Record<number, Attempt[]>, price: Shannons | null): { spent: Shannons | null; lost: Shannons } {
+  const attempts = Object.values(frames).flat();
+  const t = paymentTotals(attempts.filter((a) => a.preimage && a.payment_hash), price);
+  return { spent: t.frames > 0 ? t.paid : null, lost: attempts.reduce((sum, a) => sum + (a.cb?.loss ?? 0), 0) };
+}
+
 /**
  * Когда джоб запущен и сколько шёл: «started 2026-12-15 05:24Z» и, у завершённого, «took 2 min 53 s»
  * (от первого `running` до последней смены статуса, паузы входят). Запуска в событиях нет — пусто.

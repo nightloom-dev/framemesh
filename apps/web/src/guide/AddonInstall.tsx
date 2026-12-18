@@ -1,27 +1,33 @@
 import { CopyButton } from '../ui/CopyButton.tsx';
 import { DownloadIcon } from '../ui/icons.tsx';
-import { ADDON_LIMITS, addonSteps } from './guide.ts';
+import { ADDON_LIMITS, ADDON_STEPS } from './guide.ts';
 import './addon-install.css';
 
-/** Установка add-on: файл, шаги и адрес стенда для поля Coordinator URL. Один блок для /guide и /app/addon. */
+/** Установка add-on: три шага (файл, установка, адрес стенда для Coordinator URL) и пределы стенда. */
 export function AddonInstall() {
   const origin = window.location.origin;
   return (
     <div className="addon-install" data-testid="addon-steps">
-      <p className="addon-download">
-        <a className="button" href="/framemesh_addon.py" download data-testid="addon-link"><DownloadIcon />Download Add-on</a>
-        <span className="muted">framemesh_addon.py, for Blender 4.5</span>
-      </p>
       <ol>
-        {addonSteps(origin).map((t) => <li key={t}>{t}</li>)}
+        <li>
+          <span className="n num">01</span>
+          <div>
+            <span>{ADDON_STEPS[0]}</span>
+            <p><a className="button" href="/framemesh_addon.py" download data-testid="addon-link"><DownloadIcon />Download framemesh_addon.py</a></p>
+          </div>
+        </li>
+        <li><span className="n num">02</span><div><span>{ADDON_STEPS[1]}</span></div></li>
+        <li>
+          <span className="n num">03</span>
+          <div>
+            <span>{ADDON_STEPS[2]}</span>
+            <p className="copy-field">
+              <code data-testid="addon-origin">{origin}</code>
+              <CopyButton value={origin} label="Copy the coordinator URL" testid="addon-copy" />
+            </p>
+          </div>
+        </li>
       </ol>
-      <p className="addon-url">
-        <span className="muted">Coordinator URL</span>
-        <span className="copy-field">
-          <code data-testid="addon-origin">{origin}</code>
-          <CopyButton value={origin} label="Copy the coordinator URL" testid="addon-copy" />
-        </span>
-      </p>
       <p className="muted">{ADDON_LIMITS}</p>
     </div>
   );

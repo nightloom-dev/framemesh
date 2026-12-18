@@ -17,11 +17,11 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // key=jobId: локальное состояние (tx, status, err) пересоздаётся в том же рендере, что и смена джоба
 export function JobOutput() {
   const { jobId, view } = useJobSession();
-  return view.done ? <JobOutputBody key={jobId} /> : null; // рисуется, только когда есть что показать
+  return Object.keys(view.frames).length > 0 ? <JobOutputBody key={jobId} /> : null; // полоса результата — когда есть кадры
 }
 
 function JobOutputBody() {
-  const { mode, view, network, jobId, run, anchor: savedAnchor, outputs } = useJobSession();
+  const { mode, view, network, jobId, run, anchor: savedAnchor, outputs, totalFrames } = useJobSession();
   const replay = mode === 'replay';
   const files = { mp4: !replay || outputs.includes('mp4'), zip: !replay || outputs.includes('zip') };
   const [base, setBase] = useState<string | null>(null); // live: /api/jobs/:id, replay: /replay/<run>
@@ -29,6 +29,8 @@ function JobOutputBody() {
   const [status, setStatus] = useState<'pending' | 'committed' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [receipt, setReceipt] = useState(false);
   const alive = useRef(false); // false после размонтирования (в т.ч. смены джоба): поздний ответ POST не стартует опрос
   const stopPoll = useRef<() => void>(() => {});
 
@@ -92,45 +94,57 @@ function JobOutputBody() {
   };
 
   const explorer = tx && network ? explorerTxUrl(network.explorer_tx_url, tx) : null;
+  const done = view.done;
+  const ended = done || view.status === 'cancelled' || view.status === 'failed'; // output.zip/mp4 отдаются при любом конечном статусе
+  const total = totalFrames ?? Object.keys(view.frames).length;
+  const zip = base && !noFrames && files.zip ? `${base}/output.zip` : null;
   return (
     <section className="panel job-output" data-testid="job-output" data-status={view.status ?? ''}>
-      <h2>Output</h2>
-      {base && (
-        <>
-          {showMp4 && <video controls preload="none" poster={poster} src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
-          {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available.</p>}
-          {noFrames && <p className="hint">No verified frames, nothing to download.</p>}
-          {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
-          {passCount > 0 && (
-            <p className="output-meta num" data-testid="output-meta">
-              {passCount} verified {passCount === 1 ? 'frame' : 'frames'}{size && `, ${size.width}×${size.height}`}
-            </p>
-          )}
-          <p className="links">
-            {showMp4 && <a className="button" href={`${base}/output.mp4`} download data-testid="download-mp4"><DownloadIcon />Download MP4</a>}
-            {!noFrames && files.zip && <a className="button" href={`${base}/output.zip`} download data-testid="download-zip"><DownloadIcon />Download ZIP</a>}
-          </p>
-          <div className="anchor">
-            <h3>Reputation on CKB L1</h3>
-            <p className="hint">Anchoring updates the Reputation Cell on CKB L1 in one transaction: per-worker counters and the receipt of this job.</p>
-            <div className="anchor-row">
-              <button type="button" data-testid="anchor-button" disabled={replay || !jobId || status !== null} onClick={anchor}>
-                Anchor Worker Reputation on CKB L1
-              </button>
-              {replay && <span className="hint">Not available in a recording: anchoring sends a transaction.</span>}
-              {tx && (
-                <span className="anchor-tx">
-                  <code title={tx}>{shortHex(tx, 10, 8)}</code>
-                  <CopyButton value={tx} label="Copy transaction hash" />
-                  {status && <Status value={status} testid="anchor-status" />}
-                  {explorer && <a href={explorer} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer<ExternalIcon /></a>}
-                </span>
-              )}
-            </div>
-          </div>
-          {err && <p className="error" role="alert">{err}</p>}
-        </>
+      {playing && showMp4 && base && <video controls autoPlay poster={poster} src={`${base}/output.mp4`} onError={() => setVideoFailed(true)} data-testid="output-video" />}
+      {plan === 'unavailable' && <p className="hint" data-testid="output-mp4-unavailable">MP4 is not available.</p>}
+      {replay && !files.mp4 && !files.zip && <p className="hint">This recording has no output files.</p>}
+      <div className="strip">
+        {ended && zip ? (
+          <a className="button primary" href={zip} download data-testid="download-zip"><DownloadIcon />Download frames</a>
+        ) : (
+          <button type="button" disabled data-testid="download-zip-off"><DownloadIcon />Download frames</button>
+        )}
+        <button type="button" data-testid="play-button" disabled={!ended || !showMp4} aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? 'Stop' : 'Play'}</button>
+        <button type="button" data-testid="anchor-button" disabled={!done || replay || !jobId || status !== null} onClick={anchor}>
+          {status === 'committed' ? 'Receipt anchored' : status === 'pending' ? 'Anchoring…' : 'Anchor receipt'}
+        </button>
+        {tx && (
+          <span className="anchor-tx">
+            <code title={tx}>tx {shortHex(tx, 8, 6)}</code>
+            <CopyButton value={tx} label="Copy transaction hash" />
+            {status && <Status value={status} testid="anchor-status" />}
+            {explorer && <a href={explorer} target="_blank" rel="noreferrer" data-testid="anchor-link">Explorer<ExternalIcon /></a>}
+            <button type="button" data-testid="receipt-toggle" aria-expanded={receipt} onClick={() => setReceipt(!receipt)}>{receipt ? 'Hide receipt' : 'Show receipt'}</button>
+          </span>
+        )}
+      </div>
+      <p className="hint output-meta num" data-testid="output-meta">
+        {!ended
+          ? `Play and Anchor unlock at ${total} / ${total}`
+          : !done
+            ? 'The render ended before all frames were verified: Anchor is not available.'
+            : replay && !tx
+            ? 'Anchoring sends a transaction, so it is not available in a recording.'
+            : passCount > 0
+              ? `${passCount} verified ${passCount === 1 ? 'frame' : 'frames'}${size ? `, ${size.width}×${size.height}` : ''}`
+              : 'No verified frames, nothing to download.'}
+        {ended && showMp4 && base && <> · <a href={`${base}/output.mp4`} download data-testid="download-mp4">Download MP4</a></>}
+      </p>
+      {receipt && tx && (
+        <dl className="receipt kv num" data-testid="receipt">
+          <dt>Render</dt><dd>{jobId ?? run}</dd>
+          <dt>Verified frames</dt><dd>{passCount}</dd>
+          <dt>Breaker trips</dt><dd>{view.breakers.length}</dd>
+          <dt>Transaction</dt><dd title={tx}>{shortHex(tx, 10, 8)}</dd>
+          <dt>Status</dt><dd>{status ?? 'pending'}</dd>
+        </dl>
       )}
+      {err && <p className="error" role="alert">{err}</p>}
     </section>
   );
 }

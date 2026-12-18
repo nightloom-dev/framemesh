@@ -1,7 +1,14 @@
-/* установка add-on: общий блок /guide и /app/addon */
-.addon-install .addon-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
-.addon-install ol { margin: 0 0 16px; padding-left: 20px; }
-.addon-install li { margin: 4px 0; padding-left: 4px; overflow-wrap: anywhere; }
-.addon-install li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
-.addon-install .addon-url { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; }
+/* установка add-on: три нумерованных шага */
+.addon-install ol { margin: 0 0 16px; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.addon-install li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.addon-install .n { flex: none; color: var(--muted); }
+.addon-install li p { margin: 8px 0 0; }
 .addon-install > p:last-child { margin: 0; font-size: 13px; }
+/* превью панели Blender */
+.panel-preview { margin: 24px 0 0; max-width: 420px; }
+.panel-preview figcaption { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.pp-body { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--fill); font-size: 13px; user-select: none; }
+.pp-title { font-weight: 500; }
+.pp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pp-field, .pp-btn { padding: 3px 8px; border: 1px solid var(--border-control); border-radius: 4px; }
+.pp-body > .pp-btn { text-align: center; }
