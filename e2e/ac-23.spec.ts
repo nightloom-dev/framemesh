@@ -1,4 +1,4 @@
-// AC-23: live flow in the UI (SPEC §9.1, §6.2), against the stand; also AC-28 on the live flow (0 errors in Console).
+// AC-23: live flow in the UI, against the stand; also AC-28 on the live flow (0 errors in Console).
 import { test, expect } from '@playwright/test';
 import { cancelLeftover, collectErrors, frameStates, LIVE, NEEDS_STAND, recordFrameStates, startJob, waitDone } from './live.ts';
 
@@ -48,7 +48,7 @@ test('live flow: scene → mosaic → frames → Inspector → video and ZIP', a
   expect(states.indexOf('encrypted'), `frame 0 states: ${states}`).toBeGreaterThanOrEqual(0);
   expect(states.indexOf('verified')).toBeGreaterThan(states.indexOf('encrypted'));
 
-  // Inspector: all §9.1 fields and SHA-256 match
+  // Inspector: all fields and SHA-256 match
   await page.getByTestId('frame-0').click();
   for (const field of ['invoice', 'payment-hash', 'preimage', 'worker', 'ssim', 'tile-score', 'payment-ms']) {
     await expect(page.getByTestId(`inspector-${field}`), field).toContainText(/\S/);

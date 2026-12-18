@@ -5,7 +5,7 @@ import { FnnRpcError } from './errors.ts';
 import { readEnv } from './setup.ts';
 import type { Currency, Fnn, Payment } from './types.ts';
 
-// SPEC §10.2: the Artist spends its side of the channel to the Hub; the workers pay it back W -> Hub -> Artist.
+// The Artist spends its side of the channel to the Hub; the workers pay it back W -> Hub -> Artist.
 // The logic of `scripts/rebalance.ts`; it reads no environment (see `parseRebalanceEnv`). The operator runs it when no job is live.
 
 export class RebalanceError extends Error {}

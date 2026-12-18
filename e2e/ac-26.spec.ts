@@ -1,4 +1,4 @@
-// AC-26: Replay works without a server and with real crypto (SPEC §9.4).
+// AC-26: Replay works without a server and with real crypto.
 import { test, expect, type Page } from '@playwright/test';
 import { DEFAULT_RUN_DIR, HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
@@ -17,7 +17,7 @@ async function blockBackend(page: Page): Promise<string[]> {
 }
 
 test('recording plays in full without backend: CB, Inspector, SHA-256 match', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'no synthetic recording (framemesh-920.7)');
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   const hits = await blockBackend(page);
   await page.goto('/recording?speed=20');
   await expect(page.getByTestId('mode-badge')).toHaveText('Recording');
@@ -29,7 +29,7 @@ test('recording plays in full without backend: CB, Inspector, SHA-256 match', as
 });
 
 test('tampered byte in a recording blob → GCM_AUTH_FAIL', async ({ page }) => {
-  test.fixme(!HAS_RECORDING, 'no synthetic recording (framemesh-920.7)');
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   // the page plays the default recording: tamper with the blob of its frame 0
   const enc = recording(DEFAULT_RUN_DIR).events.find((e) => e.type === 'frame_encrypted' && e.k === 0);
   if (enc?.type !== 'frame_encrypted') throw new Error('recording has no frame_encrypted for frame 0');

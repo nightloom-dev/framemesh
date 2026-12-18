@@ -1,9 +1,9 @@
-// AC-28: zero errors in Console (SPEC §9.3). Replay part; the live AC-23 flow is checked against the stand.
+// AC-28: zero errors in Console. Replay part; the live AC-23 flow is checked against the stand.
 import { test, expect } from '@playwright/test';
 import { HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
 test('Replay, Inspector and /guide without errors in Console', async ({ page, request }) => {
-  test.fixme(!HAS_RECORDING, 'no synthetic recording (framemesh-920.7)');
+  test.fixme(!HAS_RECORDING, 'no synthetic recording');
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());

@@ -49,7 +49,7 @@ describe('rogue', () => {
 });
 
 describe('lossParts', () => {
-  it('loss = frame price to the worker + Hub fee (SPEC §5.3)', () => {
+  it('loss = frame price to the worker + Hub fee', () => {
     expect(lossParts(15_750_000, 15_000_000)).toEqual({ worker: 15_000_000, fee: 750_000 });
     expect(lossParts(15_000_000, 15_000_000)).toEqual({ worker: 15_000_000, fee: 0 });
   });

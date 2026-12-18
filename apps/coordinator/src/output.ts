@@ -1,4 +1,4 @@
-// output.zip and output.mp4 of an ended job (SPEC 6.1; docs/modules/coordinator-output.md).
+// output.zip and output.mp4 of an ended job (docs/modules/coordinator-output.md).
 // The decrypted PNG of a frame exists only inside `verifyFrame`; `wrap` keeps it in memory when the verdict is PASS.
 // zip: "stored" method written here, streamed; mp4: one ffmpeg child at a time, no shell, nothing left in the temp dir.
 import { spawn } from 'node:child_process';

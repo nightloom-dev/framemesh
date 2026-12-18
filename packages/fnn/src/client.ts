@@ -93,7 +93,7 @@ export function createFnn(url: string, opts: RpcOptions = {}): Fnn {
 }
 
 /**
- * The frame key of a paid invoice. SPEC §4.4: `payment_preimage` is optional on the wire; a `Success`
+ * The frame key of a paid invoice. `payment_preimage` is optional on the wire; a `Success`
  * without it is an error. Throws on any other status. The error text never carries the key.
  */
 export function paidPreimage(p: Payment): Hex {
@@ -102,7 +102,7 @@ export function paidPreimage(p: Payment): Hex {
   return p.preimage;
 }
 
-/** Live v0.10.1 prints PascalCase `state_name` (`NegotiatingFunding`; `ChannelReady` expected, to be seen in stage 2); the comparison ignores case and underscores anyway. */
+/** Live v0.10.1 prints PascalCase `state_name` (`NegotiatingFunding`, `ChannelReady`); the comparison ignores case and underscores anyway. */
 export const isChannelReady = (c: Pick<Channel, 'state'>): boolean =>
   c.state.replace(/_/g, '').toLowerCase() === 'channelready';
 
@@ -112,7 +112,7 @@ export const MIN_FEE_RATE_PER_MILLE = 50;
 /**
  * The two fee limits of `send_payment`. The node pays at most min(max_fee_amount, ceil(amount × rate / 1000)); the rate is
  * the smallest per-mille that never lowers `maxFee` (at least 50), so `maxFee` is the only limit that binds.
- * Hub fee is 5 % (SPEC 2.3). The coordinator's payment agent and `rebalance` both use this one.
+ * Hub fee is 5 %. The coordinator's payment agent and `rebalance` both use this one.
  */
 export const feeLimits = (amount: number, maxFee: number) => ({
   max_fee_amount: maxFee,

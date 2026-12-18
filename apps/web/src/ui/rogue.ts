@@ -18,7 +18,7 @@ export function chaosNote(active: RogueMode | null, err: string | null): string 
   return o ? `Armed: W2 sends a ${o.label.toLowerCase()} on its next frame.` : 'Nothing armed. W2 renders honestly.';
 }
 
-/** Rejection in words, without protocol terms (SPEC design §12): Checks summary, Log row, "cut off: …" in Workers. */
+/** Rejection in words, without protocol terms: Checks summary, Log row, "cut off: …" in Workers. */
 export const FAIL_TEXT: Record<CbReason | 'HASH_MISMATCH', string> = {
   HASH_MISMATCH: 'key does not match the payment',
   GCM_AUTH_FAIL: 'wrong key',
@@ -29,7 +29,7 @@ export const FAIL_TEXT: Record<CbReason | 'HASH_MISMATCH', string> = {
 export const CB_REASON_TEXT: Record<CbReason, string> = FAIL_TEXT;
 
 /**
- * Breakdown of a CB loss (SPEC §5.3: frame price plus the Hub fee). null when there is nothing to split:
+ * Breakdown of a CB loss (frame price plus the Hub fee). null when there is nothing to split:
  * no loss (INVOICE_FAIL), the job price is not known yet, or the loss is below the price.
  */
 export function lossParts(loss: Shannons, price: Shannons | null): { worker: Shannons; fee: Shannons } | null {
@@ -49,7 +49,7 @@ export interface Armed {
 const lastRogueCb = (breakers: CircuitBreakerEvent[]) => breakers.findLast((b) => b.worker === ROGUE_WORKER)?.ts ?? null;
 
 /**
- * A mode lasts until the first CB on W2 after it was armed (SPEC §5.4). Compare the last CB, not the count:
+ * A mode lasts until the first CB on W2 after it was armed. Compare the last CB, not the count:
  * a new job starts the history over (an empty list does not reset the mode, since the server still holds it).
  */
 export function activeMode(armed: Armed | null, breakers: CircuitBreakerEvent[]): RogueMode | null {

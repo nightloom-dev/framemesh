@@ -1,4 +1,4 @@
-// Small load limits of the HTTP shell (SPEC 6.4): a rate limit per client key, and the client key itself.
+// Small load limits of the HTTP shell: a rate limit per client key, and the client key itself.
 import type { IncomingMessage } from 'node:http';
 
 export interface RateLimiter {
@@ -13,7 +13,7 @@ export function createRateLimiter(o: { max: number; windowMs: number; now?: () =
   return {
     take(key) {
       const t = now();
-      // expired windows are swept only when the map grows; fine for a demo server
+      // Expired windows are swept only when the map grows; fine for a demo server
       if (seen.size > 10_000) for (const [k, w] of seen) if (t - w.start >= o.windowMs) seen.delete(k);
       const w = seen.get(key);
       if (!w || t - w.start >= o.windowMs) {

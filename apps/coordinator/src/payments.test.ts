@@ -101,7 +101,7 @@ const attemptOf = (w: WorkerId, inv: { invoice_address: string; payment_hash: He
   ...draft(w, inv.invoice_address, k), payment_hash: inv.payment_hash,
 });
 
-describe('check: SPEC 4.4 step 1', () => {
+describe('check: parse_invoice and the invoice checks', () => {
   it('a good invoice passes and returns its payment hash', async () => {
     const t = topology();
     const { agent } = agentOn(t);
@@ -273,7 +273,7 @@ describe('check: SPEC 4.4 step 1', () => {
   });
 });
 
-describe('pay: SPEC 4.4 steps 2 and 3', () => {
+describe('pay: send_payment and get_payment polling', () => {
   it('fee limits: absolute from the constant, rate never below 50 and never lowering it', () => {
     expect(feeLimits(PRICE, MAX_FEE)).toEqual({ max_fee_amount: 6_000, max_fee_rate: 60 });
     expect(feeLimits(PRICE, 100)).toEqual({ max_fee_amount: 100, max_fee_rate: 50 });

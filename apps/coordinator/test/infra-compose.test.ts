@@ -1,4 +1,4 @@
-// Tests of infra/docker-compose.yml (kept here so that the root vitest collects them): network layout and ports (SPEC 3.3, 10.1). `docker compose config` only parses
+// Tests of infra/docker-compose.yml (kept here so that the root vitest collects them): network layout and ports. `docker compose config` only parses
 // and prints; it starts and pulls nothing. Without docker (CI runner without it) that part is skipped with a
 // message, the checks that read the files directly still run.
 import { spawnSync } from 'node:child_process';
@@ -42,8 +42,8 @@ interface Compose {
   networks: Record<string, { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet: string }[] } }>;
 }
 
-// Variables of coordinator branches that are not merged yet (their .env.example lines come with them); compose
-// carries them with a default. Remove an entry when its branch lands and .env.example declares it.
+// Coordinator variables compose sets with a default of its own; the checks below accept them whether or not
+// .env.example declares them.
 const PENDING_ENV = ['UPLOAD_DIR', 'JOB_RATE_PER_MIN', 'MAX_QUEUED_JOBS', 'TRUST_PROXY', 'OUTPUT_MAX_BYTES', 'FFMPEG_BIN', 'FFMPEG_TIMEOUT_MS', 'MP4_MAX_BYTES'];
 
 const BANNED_PORTS = [80, 443, 3000, 3306, 5432, 5678, 5679, 8080, 8443, 9090, 9093];
@@ -262,7 +262,7 @@ describe.skipIf(!hasDocker)('docker compose config', () => {
     expect(Object.keys(w.networks ?? {})).toEqual(['edge']);
   });
 
-  test('sandbox (SPEC 8.2): read-only root, tmpfs /tmp, memory and CPU limits, no capabilities, restart policy', () => {
+  test('sandbox: read-only root, tmpfs /tmp, memory and CPU limits, no capabilities, restart policy', () => {
     for (const n of APP) {
       const s = cfg.services[n]!;
       expect(s.read_only, n).toBe(true);

@@ -29,7 +29,7 @@ module.exports = {
     },
     {
       name: 'web-no-fnn',
-      comment: 'The browser does not call the fnn RPC (SPEC §3.3)',
+      comment: 'The browser does not call the fnn RPC',
       severity: 'error',
       from: { path: '^apps/web/' },
       to: { path: '^packages/fnn/' },
@@ -57,7 +57,7 @@ module.exports = {
     },
     {
       name: 'not-outside-repo',
-      comment: 'The import resolved outside the repo (a foreign node_modules next to the worktree): the other rules are blind on such edges (ADR-0011)',
+      comment: 'The import resolved outside the repo (a foreign node_modules next to the checkout): the other rules are blind on such edges (ADR-0011)',
       severity: 'error',
       from: {},
       to: { path: '^\\.\\./', pathNot: '/node_modules/' },

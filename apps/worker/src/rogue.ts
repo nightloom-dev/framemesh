@@ -37,7 +37,7 @@ function bicubicUpscale(src: RgbaImage, width: number, height: number): RgbaImag
 }
 
 /**
- * The only place that makes the worker dishonest (SPEC §5.4). `render` is the honest renderer.
+ * The only place that makes the worker dishonest. `render` is the honest renderer.
  *  - garbage: noise PNG of the requested size.
  *  - upscale: render at 1/UPSCALE_FACTOR of the resolution with 4 spp, bicubic upscale to the requested size.
  *  - wrong_key: honest PNG, flagged so the caller encrypts with a key that is not the preimage.

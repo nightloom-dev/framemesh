@@ -1,4 +1,4 @@
-# The only service reachable from outside (SPEC 10.1). HTTPS certificates are automatic for a real domain.
+# The only service reachable from outside. HTTPS certificates are automatic for a real domain.
 # /ws/worker is not routed: workers reach the coordinator over their internal network.
 {$FRAMEMESH_DOMAIN} {
 	encode zstd gzip

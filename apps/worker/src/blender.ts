@@ -10,11 +10,11 @@ import { MAX_SEED, inRange, validRes } from './limits.ts';
 import { stripPng } from './png.ts';
 import type { Renderer, RenderRequest } from './renderer.ts';
 
-/** SPEC 8.1: `-t 2`. */
+/** `-t 2`. */
 const THREADS = 2;
-/** SPEC 8.2: `timeout 60s`. */
+/** `timeout 60s`. */
 const TIMEOUT_MS = 60_000;
-/** SPEC 8.3: an uploaded .blend is at most 25 MB. */
+/** An uploaded .blend is at most 25 MB. */
 export const MAX_SCENE_BYTES = MAX_BLEND_BYTES; // the coordinator serves the uploaded file unchanged: one limit
 const MAX_SPP = 65536;
 
@@ -89,7 +89,7 @@ export const SCENE_DRIVERS_PY = [
   '     pass',
 ].join('\n');
 
-/** The Blender command line (SPEC 8.1). Settings go before `-f`: arguments apply in order. Pure; no shell. */
+/** The Blender command line. Settings go before `-f`: arguments apply in order. Pure; no shell. */
 export function buildBlenderArgs(a: BlenderArgsInput): string[] {
   checkNumbers(a);
   if (a.border) checkBorder(a.border, a.res);
@@ -149,7 +149,7 @@ export interface BlenderRendererOptions {
   /** HTTP base of the coordinator and the worker token, for `upload` scenes. */
   coordinatorUrl: string;
   token: string;
-  /** Parent of the job directories, default `/tmp/job` (SPEC 8.2). */
+  /** Parent of the job directories, default `/tmp/job`. */
   jobsRoot?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;

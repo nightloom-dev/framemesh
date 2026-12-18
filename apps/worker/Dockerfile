@@ -1,4 +1,4 @@
-# Render worker: Node 22 plus Blender 4.5.17 from the official archive (SPEC 8.1, 8.2).
+# Render worker: Node 22 plus Blender 4.5.17 from the official archive.
 # Build context: the repository root (docker build -f apps/worker/Dockerfile .).
 FROM debian:bookworm-slim AS fetch
 ARG BLENDER_VERSION=4.5.17

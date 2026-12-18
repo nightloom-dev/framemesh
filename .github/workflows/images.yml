@@ -1,0 +1,55 @@
+name: images
+# Builds and smoke-tests the stand images before they are built on the server.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**/Dockerfile'
+      - 'infra/**'
+      - 'addon/**'
+      - 'package-lock.json'
+      - '.github/workflows/images.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/Dockerfile'
+      - 'infra/**'
+      - 'addon/**'
+      - 'package-lock.json'
+      - '.github/workflows/images.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # No secrets are needed: .env.example has no values and the build does not read them.
+      - name: Build the stand images
+        run: docker compose -f infra/docker-compose.yml --env-file .env.example --profile app --profile setup build
+      - name: Coordinator image starts Node
+        run: docker run --rm --entrypoint node framemesh-coordinator:dev -e "process.exit(0)"
+      - name: Worker image has a working Blender
+        run: docker run --rm --entrypoint sh framemesh-worker:dev -c '"${BLENDER_BIN:-/opt/blender/blender}" --version'
+      # The add-on test needs Blender, the worker image already has it.
+      - name: Blender add-on test
+        run: |
+          if [ -f addon/test_render.py ]; then
+            docker run --rm -v "$PWD/addon:/addon:ro" --entrypoint sh framemesh-worker:dev \
+              -c '"${BLENDER_BIN:-/opt/blender/blender}" -b --factory-startup -t 2 --python /addon/test_render.py'
+          fi
+      # The web image: static Studio behind a file server on port 80 (the Caddyfile of the stand proxies web:80).
+      - name: Web image serves the Studio and the guide
+        run: |
+          if [ -f apps/web/Dockerfile ]; then
+            docker build -f apps/web/Dockerfile -t framemesh-web:ci .
+            # the same limits as the stand's sandbox services: read-only root, no capabilities, no new privileges
+            docker run -d --name web --init --read-only --cap-drop ALL --security-opt no-new-privileges -p 8088:80 framemesh-web:ci
+            for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://localhost:8088/ >/dev/null 2>&1 && break; sleep 1; done
+            curl -fsS http://localhost:8088/ | grep -q 'id="root"'
+            curl -fsS http://localhost:8088/guide | grep -q 'id="root"'
+            curl -fsS http://localhost:8088/replay/index.json | grep -q '"default"'
+            curl -fsS http://localhost:8088/framemesh_addon.py | grep -q 'bl_info'
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/replay/none/manifest.json)" = 404
+            docker logs web 2>&1 | tail -20
+            if docker logs web 2>&1 | grep -q '"level":"error"'; then echo "the web server logged errors"; exit 1; fi
+          fi

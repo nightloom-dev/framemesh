@@ -13,7 +13,7 @@ import { produceFrame, sealFrame } from './rogue.ts';
 const bin = process.env.BLENDER_BIN;
 const scenesDir = new URL('../../../scenes', import.meta.url).pathname;
 
-/** Reference as SPEC 4.1 describes it: 128 wide, 16 spp, denoiser on (coordinator-side work, done here only to check). */
+/** Reference as the coordinator renders it: 128 wide, 16 spp, denoiser on (coordinator-side work, done here only to check). */
 function renderRef(s: (typeof DEMO_SCENES)[number], k: number): Uint8Array {
   const refDir = mkdtempSync(join(tmpdir(), 'fm-live-ref-'));
   try {

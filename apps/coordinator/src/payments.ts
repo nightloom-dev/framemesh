@@ -1,17 +1,17 @@
 // The artist's payment agent: the real `Payments` port of the job engine on top of the Artist node
-// (SPEC 4.4 and 4.5, docs/modules/coordinator-payments.md). It talks only through the typed `Fnn` client.
+// (docs/modules/coordinator-payments.md). It talks only through the typed `Fnn` client.
 import { FnnDuplicateAttrError, FnnRangeError, FnnRpcError, MIN_FEE_RATE_PER_MILLE, feeLimits, paidPreimage, readNodeId } from '@framemesh/fnn';
 import type { Fnn, Payment } from '@framemesh/fnn';
 import { WORKER_IDS, encodeAad, fromBase64, invoiceDescription, verifyFrame } from '@framemesh/protocol';
 import type { FrameRefs, Hex, Shannons, Thresholds, WorkerId } from '@framemesh/protocol';
 import type { Attempt, AttemptDraft, PayOutcome, Payments } from './core.ts';
 
-/** Encrypted frames (`ct‖tag`) by attempt; the HTTP task implements it. Missing blob = `undefined`. */
+/** Encrypted frames (`ct‖tag`) by attempt; the HTTP shell implements it. Missing blob = `undefined`. */
 export interface BlobStore {
   /** `undefined` = no blob stored for this attempt; a store failure must throw (it is not "no blob") */
   get(job_id: string, k: number, payment_hash: Hex): Promise<Uint8Array | undefined>;
 }
-/** The frame's references (tile position, reference image, tile); the references task implements it. */
+/** The frame's references (tile position, reference image, tile); the references module implements it. */
 export interface FrameReferences {
   get(job_id: string, k: number): Promise<FrameRefs>;
 }
@@ -23,13 +23,13 @@ export interface PaymentAgentOptions {
   workerNodes: Record<WorkerId, Hex>;
   blobs: BlobStore;
   refs: FrameReferences;
-  /** SPEC MAX_FEE_SHANNONS: the most a single payment may cost in fees (absolute limit) */
+  /** MAX_FEE_SHANNONS: the most a single payment may cost in fees (absolute limit) */
   maxFeeShannons: Shannons;
   /** the default frame price, when known: creation throws if it cannot be paid under `maxFeeShannons` */
   price?: Shannons;
   /** invoice currency of the network; default `Fibt` (Pudge) */
   currency?: 'Fibb' | 'Fibt' | 'Fibd';
-  /** SPEC is silent: default 500 ms between `get_payment` polls, a warning in the log after 30 s (never an outcome) */
+  /** default 500 ms between `get_payment` polls, a warning in the log after 30 s (never an outcome) */
   pollIntervalMs?: number;
   warnAfterMs?: number;
   /** cap of the backoff while the node does not answer; default 5 s */
@@ -40,9 +40,9 @@ export interface PaymentAgentOptions {
   log?: (msg: string) => void;
 }
 
-// The two fee limits sent with every payment (max_fee_amount is the SPEC constant, the rate never lowers it) live with the node client.
+// The two fee limits sent with every payment (max_fee_amount is MAX_FEE_SHANNONS, the rate never lowers it) live with the node client.
 export { MIN_FEE_RATE_PER_MILLE, feeLimits };
-/** An invoice that expires sooner could make every payment fail with nobody at fault (assumption, SPEC is silent). */
+/** An invoice that expires sooner could make every payment fail with nobody at fault (an assumption). */
 export const MIN_INVOICE_EXPIRY_S = 600;
 /** JSON-RPC code the node uses for a call that ran and failed (invalid invoice, unknown payment, ...) */
 export const RPC_EXECUTION_FAILED = -32000;

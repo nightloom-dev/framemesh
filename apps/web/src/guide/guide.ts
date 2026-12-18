@@ -7,7 +7,7 @@ import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 
-/** 2-minute judge test (SPEC §9.2): the judge ticks steps by hand (R-13). */
+/** 2-minute judge test: the judge ticks steps by hand. */
 export const JUDGE_STEPS: { title: string; text: string; href: string; link: string }[] = [
   { title: 'Render and watch frames unlock', text: 'Pick a scene and press Render over Fiber. Each frame arrives encrypted and opens when its payment settles and returns the key.', href: '/studio', link: 'Go to Studio' },
   { title: 'Inspect one frame', text: 'Click any frame in the grid. The Inspector shows its checks and the receipt of its payment.', href: '/studio', link: 'Go to the grid' },

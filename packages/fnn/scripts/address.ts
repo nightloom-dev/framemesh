@@ -1,6 +1,6 @@
 // CKB full address (RFC 21: bech32m, payload 0x00 | code_hash | hash_type | args) of a lock script.
 // A fnn node reports its funding lock in node_info (default_funding_lock_script); this turns it into the `ckt1...`
-// address a person sends testnet coins to.
+// address the operator sends testnet coins to.
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 const HASH_TYPE = { data: 0x00, type: 0x01, data1: 0x02, data2: 0x04 } as const;
 

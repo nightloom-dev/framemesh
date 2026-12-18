@@ -4,7 +4,7 @@ import './guide.css';
 import { JUDGE_STEPS, parseSteps, stageCells, STEPS_KEY, toggleStep } from './guide.ts';
 import { metricsNote, useDefaultMetrics } from './metrics.ts';
 
-// SPEC §11, faithful in meaning; AC-27 checks every line.
+// What runs for real in the hosted demo and what is simulated.
 const REAL_VS_SIMULATED: [string, string, string][] = [
   ['5 fnn v0.10.1 nodes, channels, multihop, 5% Hub fee', 'Real · Pudge testnet', 'Funding transactions in Explorer; Hub peers with a public node'],
   ['Blender Cycles render', 'Real', 'Rendered during the demo: 3 blender -b processes on the server, CPU'],
@@ -12,7 +12,7 @@ const REAL_VS_SIMULATED: [string, string, string][] = [
   ['Checks, circuit breaker, 3 attacks', 'Real', 'A button turns the attack on: W2 starts cheating on command'],
   ['Worker Stake Cell, Reputation Cell', 'Real · Pudge testnet', 'The coordinator signs reputation, not the worker; no slashing'],
   ['Blender add-on', 'Real', 'The server decrypts and checks frames for it'],
-  ['Your side', 'Simulated · hosted', 'Your node and its agent run on our VPS; your own CKB is not spent'],
+  ['Your side', 'Simulated · hosted', 'Your node and its payment service run on our VPS; your own CKB is not spent'],
   ['Workers', 'Simulated · hosted', '3 of our containers on one VPS; in production, other people\'s machines'],
   ['Channel rebalance', 'Service', 'Workers return CKB to you so the demo does not stall'],
   ['Money', 'Testnet', 'Test CKB with no monetary value'],
@@ -34,7 +34,7 @@ const READ_SCREENS: [string, string][] = [
   ['Blender add-on', 'It adds a FrameMesh panel to Render Properties and sends the scene to the stand. In this hosted stand your node and the worker nodes run on our server, and the server decrypts and checks the frames for the add-on.'],
 ];
 
-// No USD (R-12: CKB only in the UI): other rails' prices are given as fractions of the per-frame payment.
+// No USD (CKB only in the UI): other rails' prices are given as fractions of the per-frame payment.
 const FIBER: [string, string, string, string][] = [
   ['Cards, Stripe', 'fiat rails', 'Fee ≈ 1000%', 'The fixed minimum card fee is ten times the payment. Stripe is not available in about 145 countries.'],
   ['Public L1 or L2', 'Base, Solana and similar', 'Key leaks', 'Revealing the preimage on a public chain publishes the AES key: anyone could decrypt the frames. Hundreds of transactions per clip also expose volumes and counterparties.'],

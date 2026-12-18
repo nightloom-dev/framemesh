@@ -1,4 +1,4 @@
-// AC-29: layout at 1440×900, 1280×720 and 375×812 (SPEC §9.3). Screenshots are in the test artifacts.
+// AC-29: layout at 1440×900, 1280×720 and 375×812. Screenshots are in the test artifacts.
 import { test, expect, type Page } from '@playwright/test';
 import { HAS_RECORDING, recording, waitJobDone } from './fake-coordinator.ts';
 
@@ -32,7 +32,7 @@ async function expectNumsFit(page: Page) {
 
 for (const [width, height] of SIZES) {
   test(`layout ${width}×${height}: no horizontal scroll or overlaps`, async ({ page }, info) => {
-    test.fixme(!HAS_RECORDING, 'no synthetic recording (framemesh-920.7)');
+    test.fixme(!HAS_RECORDING, 'no synthetic recording');
     await page.setViewportSize({ width, height });
     await page.goto('/recording?speed=20');
     // recording played to the end: the page no longer grows, so measuring does not race with rendering

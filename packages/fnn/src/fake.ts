@@ -29,7 +29,7 @@ interface StoredInvoice { invoice: Invoice; payee: string; preimage: Hex; create
 
 const hexOf = (n: number, bytes: number): Hex => `0x${n.toString(16).padStart(bytes * 2, '0')}`;
 const NO_ROUTE = 'Send payment error: Failed to build route, ';
-const NO_PATH = `${NO_ROUTE}PathFind error: no path found`; // live/send_payment.json (a fee above the limit: send_payment.json, stage 2)
+const NO_PATH = `${NO_ROUTE}PathFind error: no path found`; // live/send_payment.json
 const DEFAULT_MAX_FEE_RATE = 5; // per thousand, fiber/payment.rs
 const ceilDiv = (a: number, b: number): number => Math.ceil(a / b);
 const rpcError = (msg: string): never => { throw new FnnRpcError(-32000, msg); };

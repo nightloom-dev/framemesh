@@ -46,7 +46,7 @@ const opts = (extra: Partial<BlenderRendererOptions>): BlenderRendererOptions =>
 
 describe('buildBlenderArgs', () => {
   const a = buildBlenderArgs({ scenePath: '/s/x.blend', outPrefix: '/tmp/job/j/r/f', k: 4, seed: 104, spp: 12, res: { width: 384, height: 216 } });
-  it('has every flag of SPEC 8.1, in the order Blender needs', () => {
+  it('has every flag of the render command, in the order Blender needs', () => {
     expect(a.slice(0, 3)).toEqual(['-b', '--disable-autoexec', '/s/x.blend']);
     expect(a.slice(a.indexOf('-t'), a.indexOf('-t') + 2)).toEqual(['-t', '2']);
     expect(a.slice(-2)).toEqual(['-f', '+4']); // start-relative: scene start frame + k
@@ -326,7 +326,7 @@ describe('Dockerfile', () => {
     expect(d).toMatch(/sha256sum -c/);
     expect(d).toMatch(/^USER worker$/m);
   });
-  it('has an ignore file that keeps secrets and the task state out of the build context', () => {
+  it('has an ignore file that keeps secrets and git data out of the build context', () => {
     const ig = readFileSync(new URL('../Dockerfile.dockerignore', import.meta.url), 'utf8');
     expect(ig).toMatch(/^\*\*\/\.env$/m); // at any depth, not only in the root
     expect(ig).toMatch(/^\*\*\/\.env\.\*$/m);

@@ -1,4 +1,4 @@
-# Web: the Studio (Vite build) served as static files by Caddy on port 80 (SPEC 8). /api and /ws are proxied by the
+# Web: the Studio (Vite build) served as static files by Caddy on port 80. /api and /ws are proxied by the
 # Caddy of the stand, not here. Build context: the repository root (docker build -f apps/web/Dockerfile .).
 FROM node:22-bookworm-slim AS build
 WORKDIR /app

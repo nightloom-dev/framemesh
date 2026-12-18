@@ -2,7 +2,7 @@
 import type { Shannons } from '@framemesh/protocol';
 
 /**
- * CKB amount with ONE precision on every screen (SPEC §11, §15.6): exactly 2 decimal places, rounded
+ * CKB amount with ONE precision on every screen: exactly 2 decimal places, rounded
  * to nearest (half up): 15000000 → "0.15", 22500000 → "0.23", 0 → "0.00".
  * A non-zero amount below 0.005 does not become zero: "<0.01" (negative: ">-0.01").
  * No unit: the caller writes "CKB" itself (usually as secondary text). Tabular digits: class `.num`
@@ -55,7 +55,7 @@ export function formatExact(input: string | number): string {
 export const formatUtcMinute = (iso: string): string => formatExact(iso);
 
 /**
- * Relative time for visible text (SPEC §11, §15.5): "just now" (under a minute, and the future),
+ * Relative time for visible text: "just now" (under a minute, and the future),
  * "4 min ago", "2 h ago", "3 d ago". Exact time goes in `title` via `formatExact`. A non-date is returned as is.
  */
 export function formatRelative(input: string | number, now: number = Date.now()): string {

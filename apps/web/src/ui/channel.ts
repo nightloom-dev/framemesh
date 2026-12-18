@@ -15,7 +15,7 @@ export function artistChannel(network: Pick<NetworkInfo, 'channels'> | null): { 
   return { channel, balance: channel && channelBalance(channel, null).shannons };
 }
 
-/** Header badge (SPEC §9.1): "Recording" for a recording; Live shows "Live" until the network loads, "Offline" when the coordinator is down, then "Pudge testnet" or "Simulated network" (local stand); no status dot (SPEC §10). */
+/** Header badge: "Recording" for a recording; Live shows "Live" until the network loads, "Offline" when the coordinator is down, then "Pudge testnet" or "Simulated network" (local stand); no status dot. */
 export function networkBadge(mode: 'live' | 'replay', network: Pick<NetworkInfo, 'simulated'> | null, down = false): { text: string; simulated: boolean; muted: boolean } {
   if (mode === 'replay') return { text: 'Recording', simulated: false, muted: false };
   if (down && !network) return { text: 'Offline', simulated: false, muted: true }; // not "green", but not a fake network either

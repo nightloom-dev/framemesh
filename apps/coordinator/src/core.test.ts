@@ -975,7 +975,7 @@ describe('a worker that keeps failing its own frames (rule A)', () => {
   });
 });
 
-describe('eligibility of the other worker, per-job counters, disconnects (review round)', () => {
+describe('eligibility of the other worker, per-job counters, disconnects', () => {
   it('a frame only the one healthy worker may take is not left waiting for an excluded worker', async () => {
     const { c, up } = rig({ render: (w) => (w === 'w1' ? 1000 : 20), fault: (w, n) => w === 'w2' || (w === 'w1' && n === 2) });
     c.submit(spec('a', 4));

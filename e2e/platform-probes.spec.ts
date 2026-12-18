@@ -1,4 +1,4 @@
-// M0 probes (PHASE0 §5, ADR-0005): what protocol and AC-25 rely on behaves the same in Node 22 and Chromium.
+// Browser platform probes (ADR-0005): what protocol and AC-25 rely on behaves the same in Node 22 and Chromium.
 import { deflateSync } from 'node:zlib';
 import { test, expect } from '@playwright/test';
 

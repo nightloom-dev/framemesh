@@ -75,7 +75,7 @@ describe('synthetic replay', { timeout: 30_000 }, () => {
       }
       if (e.type !== 'balances') continue;
       expect(e.artist).toBe(ARTIST0 - n * (manifest.price + fee));
-      expect(e.hub).toBe(HUB0 + n * fee); // A-3: sum of the Hub's local_balance over channels
+      expect(e.hub).toBe(HUB0 + n * fee); // sum of the Hub's local_balance over channels
       for (const w of ['w1', 'w2', 'w3'] as const) expect(e.workers[w]).toBe(manifest.price * paidBy[w]!);
       expect(ARTIST0 - e.artist).toBe(e.workers.w1 + e.workers.w2 + e.workers.w3 + (e.hub - HUB0));
       if (prev) {

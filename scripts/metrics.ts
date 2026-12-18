@@ -1,4 +1,4 @@
-// npm run metrics -- [run] — run metrics table (SPEC §10.3) for README and /guide: measured numbers only.
+// npm run metrics -- [run] — run metrics table for README and /guide: measured numbers only.
 // Looks for metrics.jsonl in replays/<run>/, then in apps/web/public/replay/<run>/; no argument = the default recording.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -4,7 +4,7 @@ bl_info = {
     "version": (0, 2, 0),
     "blender": (4, 5, 0),
     "location": "Properties > Render > FrameMesh",
-    "description": "Render the scene on FrameMesh (SPEC 8.5)",
+    "description": "Render the scene on FrameMesh",
     "category": "Render",
 }
 
@@ -139,7 +139,7 @@ def render_job(base, scene, price, outdir, say=lambda m: None):
     except FrameMeshError as e:
         raise with_hint(e, fields)
     say(f"job {job_id} created")
-    # synchronous poll blocks the Blender UI for the whole job; upgrade: modal operator + timer
+    # Synchronous poll blocks the Blender UI for the whole job; upgrade: modal operator + timer
     deadline = time.monotonic() + JOB_DEADLINE_S
     while True:
         status = _json(f"{base}/api/jobs/{job_id}", HTTP_TIMEOUT_S, "status")["status"]

@@ -105,7 +105,7 @@ async function payFlow(): Promise<void> {
   });
   await artist.parse_invoice(inv.invoice_address);
   const fee = Math.ceil(amount * 0.05);
-  // SPEC 4.4 sends only max_fee_amount: the default max_fee_rate (5 = 0.5 %) rejects the 5 % hop; the session stays Failed.
+  // A send with only max_fee_amount: the default max_fee_rate (5 = 0.5 %) rejects the 5 % hop; the session stays Failed.
   await expectRpcError(artist.send_payment({ invoice: inv.invoice_address, max_fee_amount: fee }));
   await expectRpcError(artist.get_payment(hash));
   // The same hash again after Failed, now with max_fee_rate 50 (5 %).

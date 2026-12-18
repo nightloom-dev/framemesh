@@ -1,4 +1,4 @@
-// Probe of the real Blender (task framemesh-f9q.8). Not a test and not part of `scripts/verify`: run by hand,
+// Probe of the real Blender. Not a test and not part of the test suite: run by hand,
 //   BLENDER_BIN=<blender 4.5.17> node apps/worker/src/blender.probe.ts [section numbers, e.g. 2 5]
 // Prints one line per measurement; exits 1 when a yes/no check fails, 2 when BLENDER_BIN is missing.
 import { spawnSync } from 'node:child_process';
@@ -82,7 +82,7 @@ function section1(): void {
   const a = renderRaw(neonPath);
   report('1.1', 'renderer command renders (exit 0, one png)', a.name === 'f_0013.png', `flags: ${buildBlenderArgs({ scenePath: 'S', outPrefix: 'O/f', ...small }).filter((_, i, all) => i !== exprOf(all)).join(' ')}`);
   const abs = renderRaw(neonPath, {}, (x) => x.map((v) => (v === '+12' ? '12' : v)));
-  report('1.2', 'SPEC `-f <k>` (no plus) is another frame', abs.name === 'f_0012.png', `-f 12 -> ${abs.name}, -f +12 -> ${a.name}: plain number is the absolute frame, + is start-relative`);
+  report('1.2', '`-f <k>` (no plus) is another frame', abs.name === 'f_0012.png', `-f 12 -> ${abs.name}, -f +12 -> ${a.name}: plain number is the absolute frame, + is start-relative`);
   const late = renderRaw(neonPath, {}, (x) => {
     const e = x.indexOf('--python-expr');
     const f = x.indexOf('-f');
@@ -172,7 +172,7 @@ const KS = [3, 9, 15, 21, 27, 33];
 const TILE = { x: 160, y: 100, size: TILE_SIZE };
 const REF_RES = { width: REF_WIDTH, height: 72 };
 
-/** SPEC 5.2 / scenes.md recipe: +0.5 px shift, otherwise Blender's float32 truncation gives 64x65 or 64x63. */
+/** scenes.md recipe: +0.5 px shift, otherwise Blender's float32 truncation gives 64x65 or 64x63. */
 function border(w: number, h: number): string {
   const { x, y, size: n } = TILE;
   return `s.render.use_border=True;s.render.use_crop_to_border=True;s.render.border_min_x=${(x + 0.5) / w};s.render.border_max_x=${(x + n + 0.5) / w};s.render.border_min_y=${(h - y - n + 0.5) / h};s.render.border_max_y=${(h - y + 0.5) / h}`;

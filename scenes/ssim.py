@@ -1,4 +1,4 @@
-"""SSIM of grayscale images downscaled to the reference render width 128 (criterion N5). Run (needs numpy from Blender):
+"""SSIM of grayscale images downscaled to the reference render width 128. Run (needs numpy from Blender):
 blender -b --factory-startup --python scenes/ssim.py -- a.png b.png
 """
 import sys
@@ -7,7 +7,7 @@ import bpy
 import numpy as np
 
 
-def gray_small(path, width=128):  # reference render width REF_WIDTH (SPEC §4.1)
+def gray_small(path, width=128):  # reference render width REF_WIDTH
     im = bpy.data.images.load(path)
     w, h = im.size
     px = np.array(im.pixels[:], dtype=np.float64).reshape(h, w, 4)

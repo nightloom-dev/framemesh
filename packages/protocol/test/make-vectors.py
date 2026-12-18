@@ -1,11 +1,11 @@
-"""AC-2/AC-3 test vectors on demo scene frames (framemesh-920.4).
+"""AC-2/AC-3 test vectors on demo scene frames.
 Run (Blender 4.5.17, one process per scene, one render at a time, -t 2):
   blender -b --disable-autoexec scenes/<id>.blend -t 2 --python packages/protocol/test/make-vectors.py -- <id> <k> <outdir> <tmpdir>
 Scene parameters (res, spp): DEMO_SCENES in packages/protocol/src/constants.ts; REF_WIDTH 128, REF_SPP 16, TILE 64.
-Render as in SPEC §8.1: CYCLES CPU, seed 7, adaptive off, denoise off everywhere except the reference render (OIDN).
+Render settings: CYCLES CPU, seed 7, adaptive off, denoise off everywhere except the reference render (OIDN).
 Without Blender: python3 packages/protocol/test/make-vectors.py --strip [dir] strips existing PNGs down to IHDR/IDAT/IEND.
 Output: <id>-{honest,ref,tile,fake-frame,fake-upscale,fake-upscale8,fake-spp}.png,
-(§5.2 probe: border tile vs crop; max|Δ| is printed here, SSIM in vectors.test.ts), vectors.json.
+(border tile probe: tile vs crop of the full render; max|Δ| is printed here, SSIM in vectors.test.ts), vectors.json.
 """
 import glob
 import json

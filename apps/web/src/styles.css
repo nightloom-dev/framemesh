@@ -1,5 +1,5 @@
 /*
- * Shared styles. Tokens and font live in light/light.css. Light is notional and always from above; nothing is computed (SPEC §7).
+ * Shared styles. Tokens and font live in light/light.css. Light is notional and always from above; nothing is computed.
  * Form: raised means pressable (.raised: buttons, toggles, tabs); inset holds content
  * (.inset: frames, viewport, fields); flat is information. Panels ([data-surface]) lie on the floor, separated by a seam
  * (--seam); no borders, grooves (.groove) inside a panel. Three heights: floor, panel, element.
@@ -41,7 +41,7 @@ code, .hash { font-family: var(--mono); font-size: var(--fs-caption); }
 .err { color: var(--error); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ——— form (SPEC §7) ——— */
+/* ——— form ——— */
 /* :where on buttons gives zero specificity: an area overrides background and padding with a plain class */
 .raised, :where(button, .button) {
   background: var(--surface-2);
@@ -98,7 +98,7 @@ a.button { text-decoration: none; }
 /* primary: one per screen; accent background, --accent-ink text */
 .primary { background: var(--accent); color: var(--accent-ink); }
 .primary:hover:not(:disabled) { background: color-mix(in oklch, var(--accent), black 8%); }
-/* dense table rows are 32px, below the §7 norm; raise to 40px once areas loosen their rows */
+/* dense table rows are 32px, below the 40px norm; raise to 40px once the tables loosen their rows */
 .small { min-height: 32px; padding: 0 12px; font-size: var(--fs-caption); }
 /* quiet: flat, text or icon only */
 .quiet, .plain, .icon-button { background: none; box-shadow: none; transform: none; }

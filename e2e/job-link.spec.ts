@@ -1,5 +1,5 @@
 // Studio job link (`/studio/<id>`): a job the coordinator does not know and an invalid id show clear text
-// instead of an empty screen (framemesh-ykp.25, framemesh-ykp.26). web has no DOM tests (ADR-0007), so they live here.
+// instead of an empty screen. web has no DOM tests (ADR-0007), so they live here.
 import { test, expect } from '@playwright/test';
 import { recording } from './fake-coordinator.ts';
 

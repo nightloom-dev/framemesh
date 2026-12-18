@@ -1,5 +1,5 @@
 // npm run export-replay -- <run> — copies the run recording replays/<run>/ to apps/web/public/replay/<run>/
-// and makes it the default recording for Replay mode (SPEC §9.4); index.json lists which result files each
+// and makes it the default recording for Replay mode; index.json lists which result files each
 // recording has. Recording format: contracts/protocol.md.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { JOB_ID_RE } from '@framemesh/protocol';
 import type { ReplayIndex, ReplayManifest } from '@framemesh/protocol';
 
 const ROOT = join(import.meta.dirname, '..');
-const MAX_BYTES = 30 * 1024 * 1024; // SPEC §9.4: recording up to ~30 MB
+const MAX_BYTES = 30 * 1024 * 1024; // recording up to ~30 MB
 
 export function dirSize(dir: string): number {
   return (readdirSync(dir, { recursive: true }) as string[])
@@ -28,7 +28,7 @@ export function exportReplay(run: string, from = join(ROOT, 'replays'), to = joi
   if (bytes > MAX_BYTES) throw new Error(`${src}: ${(bytes / 1e6).toFixed(1)} MB > 30 MB — lower the scene resolution`);
   const dst = join(to, run);
   rmSync(dst, { recursive: true, force: true });
-  // *.tmp is an unfinished result file: coordinator was stopped while writing output.* (framemesh-ykp.16)
+  // *.tmp is an unfinished result file: coordinator was stopped while writing output.*
   cpSync(src, dst, { recursive: true, filter: (f) => !f.endsWith('.tmp') });
   // which result files each recording has: web reads this here instead of probing with requests (a 404 is a Console error)
   const outputs = Object.fromEntries(

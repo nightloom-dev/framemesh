@@ -36,7 +36,7 @@ describe('AC-2 vectors on demo scene frames', () => {
   }
 });
 
-describe('SPEC §5.2 probe: border tile vs crop of the full render', () => {
+describe('probe: border tile vs crop of the full render', () => {
   for (const v of vectors.filter((v) => v.name.endsWith('honest'))) {
     it(v.scene, async () => {
       const full = await decodePng(file(v.frame));

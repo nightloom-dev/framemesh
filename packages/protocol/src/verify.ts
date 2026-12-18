@@ -1,4 +1,4 @@
-// verifyFrame (SPEC §4.5, §5.1; ADR-0005): hash → GCM → frame SSIM → tile check. Bad frame or payment → verdict, no throw; bad reference render/tile/x/y → throw.
+// verifyFrame (ADR-0005): hash → GCM → frame SSIM → tile check. Bad frame or payment → verdict, no throw; bad reference render/tile/x/y → throw.
 import { DEFAULT_THRESHOLDS, REF_WIDTH, TILE_SIZE } from './constants.ts';
 import { decryptFrame, hexToBytes, sha256 } from './crypto.ts';
 import { crop, downscale, toGray } from './image.ts';

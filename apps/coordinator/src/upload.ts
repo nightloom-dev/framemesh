@@ -1,4 +1,4 @@
-// Upload of an artist's own .blend (SPEC 8.3): multipart through Request.formData(), checked in memory, written only when valid.
+// Upload of an artist's own .blend: multipart through Request.formData(), checked in memory, written only when valid.
 import { createReadStream, lstatSync, mkdirSync, readdirSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { join, resolve, sep } from 'node:path';
@@ -68,7 +68,7 @@ async function head(buf: Buffer, kind: 'gzip' | 'zstd'): Promise<Buffer> {
   return got.subarray(0, MAGIC.length);
 }
 
-/** SPEC 8.3: starts with BLENDER, or is gzip / zstd and starts with BLENDER once unpacked. */
+/** Starts with BLENDER, or is gzip / zstd and starts with BLENDER once unpacked. */
 export async function isBlend(buf: Buffer): Promise<boolean> {
   if (buf.subarray(0, 7).equals(MAGIC)) return true;
   if (buf[0] === 0x1f && buf[1] === 0x8b) return (await head(buf, 'gzip')).equals(MAGIC);

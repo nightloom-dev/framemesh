@@ -71,7 +71,7 @@ export function createCheckStore() {
       const h = a.payment_hash;
       if (h) once('blob', h, source, async () => patch(h, { blob: await getBlob(source, k, h) }));
     },
-    /** Paid attempt only (preimage present): refs are not requested before frame_paid (SPEC §4.6, AC-22). */
+    /** Paid attempt only (preimage present): refs are not requested before frame_paid. */
     verify(source: JobSource, k: number, a: Attempt) {
       const h = a.payment_hash;
       if (!h || !a.preimage || !a.nonce || !a.aad) return;

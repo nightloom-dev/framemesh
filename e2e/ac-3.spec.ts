@@ -1,4 +1,4 @@
-// AC-3: the browser and Node give the same verdict (SPEC §4.5).
+// AC-3: the browser and Node give the same verdict.
 // vite builds the @framemesh/protocol bundle in memory and loads it into Chromium (ADR-0007); it does not ship in the product.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -118,7 +118,7 @@ test('level 0: tampered key, aad and hash give the same result in Node and Chrom
 });
 
 test('AC-2 test vectors: verdict and metrics match to 1e-9', async ({ page }) => {
-  test.fixme(!existsSync(join(VECTORS, 'vectors.json')), 'demo scene vectors: task framemesh-920.4');
+  test.fixme(!existsSync(join(VECTORS, 'vectors.json')), 'no demo scene vectors');
   const vectors = JSON.parse(readFileSync(join(VECTORS, 'vectors.json'), 'utf8')) as Vector[];
   expect(vectors.length).toBeGreaterThan(0);
   const file = (f: string) => new Uint8Array(readFileSync(join(VECTORS, f)));

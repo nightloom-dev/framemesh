@@ -1,4 +1,4 @@
-"""Builds the three FrameMesh demo scenes (SPEC §8.4) procedurally, with no external assets.
+"""Builds the three FrameMesh demo scenes procedurally, with no external assets.
 
 Run: blender -b --factory-startup --python scenes/build.py
 Output: scenes/<scene_id>.blend. Keep the SCENES numbers equal to DEMO_SCENES (packages/protocol/src/constants.ts).

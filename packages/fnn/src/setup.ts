@@ -5,7 +5,7 @@ import { safeNodeText } from './errors.ts';
 import { peerIdOf } from './peerid.ts';
 import type { Channel, Fnn } from './types.ts';
 
-// The channel topology of SPEC §3.3: Artist -> Hub -> W1, W2, W3. The logic of `scripts/setup-channels.ts`;
+// The channel topology: Artist -> Hub -> W1, W2, W3. The logic of `scripts/setup-channels.ts`;
 // it reads no environment (see `parseSetupEnv`) and starts nothing on import.
 
 export class SetupError extends Error {}
@@ -197,7 +197,7 @@ export async function setupChannels(cfg: SetupConfig): Promise<NetworkInfo> {
   return net;
 }
 
-/** Checks a value against the contract's `NetworkInfo` (SPEC §3.3, `scripts/verify-e2e.ts` AC-7); throws `SetupError`. */
+/** Checks a value against the contract's `NetworkInfo` (`scripts/verify-e2e.ts` AC-7); throws `SetupError`. */
 export function assertNetworkInfo(n: NetworkInfo): void {
   const bad = (what: string): never => { throw new SetupError(`network.json: ${what}`); };
   const hex = (v: unknown, bytes?: number) => typeof v === 'string' && new RegExp(`^0x[0-9a-f]${bytes ? `{${bytes * 2}}` : '+'}$`).test(v);

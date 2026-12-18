@@ -1,4 +1,4 @@
-// AC-27: the /guide page (SPEC §9.2, §11), on the built Studio, without backend.
+// AC-27: the /guide page, on the built Studio, without backend.
 import { test, expect } from '@playwright/test';
 
 test('/guide: 5 steps with checkboxes, Real vs Simulated, metrics, Why only Fiber', async ({ page }) => {
@@ -10,7 +10,7 @@ test('/guide: 5 steps with checkboxes, Real vs Simulated, metrics, Why only Fibe
   await expect(page.getByTestId('guide-step-2').getByRole('checkbox')).toBeChecked();
   await expect(page.getByTestId('guide-step-1').getByRole('checkbox')).not.toBeChecked();
 
-  // every row of the SPEC §11 table (11 components)
+  // every row of the real-vs-simulated table (11 components)
   await expect(page.getByTestId('real-vs-simulated').locator('tbody tr')).toHaveCount(11);
 
   // default recording metrics: four stages with numbers or a dash, not an empty table

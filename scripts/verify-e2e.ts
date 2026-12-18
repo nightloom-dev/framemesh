@@ -1,4 +1,4 @@
-// npm run test:e2e — acceptance against the live stand on Pudge (ACCEPTANCE.md, type e2e).
+// npm run test:e2e — acceptance against the live stand on Pudge.
 // E2E_BASE_URL is the stand address (https://…); CKB_RPC_URL is the Pudge CKB RPC for checking funding tx and anchor (AC-13).
 // Without E2E_BASE_URL the scenarios are skipped. E2E_REPLAY_DIR is the coordinator recordings directory (REPLAY_DIR) when the test
 // runs on the stand machine: AC-17 reads the job's metrics.jsonl from it.
@@ -17,7 +17,7 @@ import type { AnchorResponse, CbReason, CreateJobResponse, DemoSceneId, Hex, Job
 const BASE = process.env.E2E_BASE_URL?.replace(/\/$/, '');
 const CKB_RPC = process.env.CKB_RPC_URL;
 const skip = BASE ? false : 'E2E_BASE_URL is not set — stand unavailable';
-/** A-7: the upscale attack reliably reaches the tile check only on this scene — use it everywhere. */
+/** The upscale attack reliably reaches the tile check only on this scene — use it everywhere. */
 const SCENE: DemoSceneId = 'neon-fiber-crystal';
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -74,7 +74,7 @@ interface Balances {
   workers: Record<WorkerId, Shannons>;
 }
 
-/** Per-channel balances, like balances in events (A-3). */
+/** Per-channel balances, like balances in events. */
 function balancesOf(net: NetworkInfo): Balances {
   const ch = (from: string, to: string) => {
     const c = net.channels.find((x) => x.from === from && x.to === to);
@@ -181,7 +181,7 @@ test('AC-8 job of 10 frames', { skip, timeout: 15 * 60_000 }, async () => {
   }
 });
 
-/** AC-9…AC-11: W2 cheats in a 10-frame job; shared expectations from SPEC §5.3, §5.4. */
+/** AC-9…AC-11: W2 cheats in a 10-frame job; shared expectations. */
 async function attack(mode: RogueMode, reason: CbReason) {
   const before = balancesOf(await network());
   await post('/api/demo/rogue', { worker: 'w2', mode });
@@ -344,7 +344,7 @@ test('AC-21 uploaded file validation', { skip, timeout: 5 * 60_000 }, async () =
   assert.equal(await upload(plain), 200, 'plain .blend');
 });
 
-/** Reputation Cell data (SPEC §7.2): UTF-8 JSON; foreign data gives null. */
+/** Reputation Cell data: UTF-8 JSON; foreign data gives null. */
 function reputationOf(data: Hex): { receipt: { job_id: string; verified: number; failed: number; cb_trips: number; merkle_root: Hex } | null } | null {
   try {
     const v = JSON.parse(new TextDecoder().decode(hexToBytes(data))) as { kind?: string } | null;

@@ -61,7 +61,7 @@ export interface References extends FrameReferences {
   forget(job_id: string): void;
 }
 
-/** Reference height: same proportion as the frame, width REF_WIDTH (SPEC 5.1); 128x72 for 16:9. */
+/** Reference height: same proportion as the frame, width REF_WIDTH; 128x72 for 16:9. */
 export function refSize(res: Resolution): Resolution {
   return { width: REF_WIDTH, height: Math.max(1, Math.round((REF_WIDTH * res.height) / res.width)) };
 }
@@ -76,7 +76,7 @@ export function tileBorder(x: number, y: number, w: number, h: number): Border {
   };
 }
 
-/** Variance of 8-bit luminance below which a reference area counts as flat (to be calibrated, SPEC 4.1). */
+/** Variance of 8-bit luminance below which a reference area counts as flat (to be calibrated). */
 export const TILE_VARIANCE_MIN = 16;
 /** Candidate tile positions looked at before the most textured one is taken. */
 export const TILE_CANDIDATES = 32;

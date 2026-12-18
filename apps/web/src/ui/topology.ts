@@ -3,7 +3,7 @@ import { workerLabel } from '../format.ts';
 import { channelBalance } from './channel.ts';
 import { maxFeePpm } from './estimate.ts';
 
-/** Whether the node is simulated on our VPS (SPEC §11: Artist and workers). */
+/** Whether the node is simulated on our VPS (Artist and workers). */
 export const ROLE_INFO: Record<NodeRole, { simulated: boolean }> = {
   artist: { simulated: true },
   hub: { simulated: false },

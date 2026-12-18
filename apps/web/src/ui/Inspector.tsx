@@ -145,7 +145,7 @@ export function Inspector() {
       data-status={view.status ?? ''}
       onKeyDown={(e) => isEscape(e) && close()}
     >
-      {/* frame number and state on one line here; the large frame shows only the number (§15.1) */}
+      {/* frame number and state on one line here; the large frame shows only the number */}
       <div className="inspector-head">
         <h2 className="num">
           F{selectedK} · <span data-testid="inspector-state" data-state={state}>{STATE_WORD[state]}{state === 'failed' && reason ? `: ${reason}` : ''}</span>

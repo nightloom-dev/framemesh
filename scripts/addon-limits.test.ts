@@ -1,5 +1,5 @@
 // The add-on and /guide rely on coordinator rejection texts and limits without importing it (another language,
-// another module). This test ties the copies together: changing a text or limit in coordinator turns the gate red
+// another module). This test ties the copies together: changing a text or limit in coordinator turns this test red
 // instead of silently disabling the add-on hint or leaving stale numbers on /guide.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

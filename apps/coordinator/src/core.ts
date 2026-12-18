@@ -48,14 +48,14 @@ export interface Attempt extends AttemptDraft {
 export type PayOutcome =
   | { ok: true; preimage: Hex; fee: Shannons; payment_ms: number }
   /**
-   * this one attempt failed (route, timeout): nobody's fault; the core decides about the single retry (SPEC 4.4).
+   * this one attempt failed (route, timeout): nobody's fault; the core decides about the single retry.
    * It is returned only when the payment is final (the node reports Failed or has no session): while a payment may
    * still settle, `pay` stays pending and the worker stays held. `reason` is for the log, never a key.
    */
   | { ok: false; reason?: string };
 
 export interface Payments {
-  /** SPEC 4.4 step 1: parse and check the invoice; ok:false = INVOICE_FAIL. Returns the attempt's payment_hash. */
+  /** Parse and check the invoice before any payment; ok:false = INVOICE_FAIL. Returns the attempt's payment_hash. */
   check(draft: AttemptDraft): Promise<{ ok: true; payment_hash: Hex } | { ok: false }>;
   /** ONE send_payment + poll; no retry inside, the core retries once and never for a paused or cancelled job */
   pay(attempt: Attempt): Promise<PayOutcome>;
@@ -136,8 +136,8 @@ interface Job {
 type Draft<E = JobEvent> = E extends unknown ? Omit<E, 'ts'> : never;
 
 const WORKERS = WORKER_IDS;
-// HASH_MISMATCH is not a CB reason: the node never settles a payment whose preimage does not hash to payment_hash
-// (A-1), so it means a bug on our side. Wrong key with a valid preimage (rogue wrong_key) is GCM_AUTH_FAIL.
+// HASH_MISMATCH is not a CB reason: the node never settles a payment whose preimage does not hash to payment_hash,
+// so it means a bug on our side. Wrong key with a valid preimage (rogue wrong_key) is GCM_AUTH_FAIL.
 const CB_REASON: Record<Exclude<Verdict, 'PASS' | 'HASH_MISMATCH'>, CbReason> = {
   GCM_AUTH_FAIL: 'GCM_AUTH_FAIL',
   SSIM_FAIL: 'SSIM_FAIL',
@@ -399,7 +399,7 @@ export function createCoordinator(ports: Ports, opts: Options = {}) {
       verify_ms: v.verify_ms,
       verdict: v.verdict,
     });
-    if (v.verdict === 'HASH_MISMATCH') return release(slot, 'hash_mismatch'); // our bug (A-1), not a cheat
+    if (v.verdict === 'HASH_MISMATCH') return release(slot, 'hash_mismatch'); // our bug, not a cheat
     frame.verdict = { worker, verdict: v.verdict };
     if (v.verdict === 'PASS') {
       frame.state = 'verified';

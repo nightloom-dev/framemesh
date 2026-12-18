@@ -1,4 +1,4 @@
-// Worker Stake Cells (SPEC 7.1), made by scripts/register-workers.ts. Run again, it creates nothing that exists.
+// Worker Stake Cells, made by scripts/register-workers.ts. Run again, it creates nothing that exists.
 import type { Hex, WorkerId } from '@framemesh/protocol';
 import { SHANNONS_PER_CKB, watchTx } from './client.ts';
 import type { L1Client, WatchOptions } from './client.ts';
@@ -27,7 +27,7 @@ interface StakeState {
   pending: Partial<Record<WorkerId, Hex>>;
 }
 
-/** data of the cell, JSON in UTF-8 (SPEC 7.1) */
+/** data of the cell, JSON in UTF-8 */
 export const stakeData = (w: Pick<StakeWorker, 'fnn_node_id' | 'hw_profile'>) => JSON.stringify({ fnn_node_id: w.fnn_node_id, hw_profile: w.hw_profile });
 
 /** the minimum capacity of a cell without a type script: 61 CKB plus its data bytes */

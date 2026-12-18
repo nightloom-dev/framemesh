@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 
 export const LIVE = !!process.env.E2E_BASE_URL;
 export const NEEDS_STAND = 'needs a stand: E2E_BASE_URL is the Studio address';
-/** A-7: the upscale attack reliably reaches the tile check only on this scene. */
+/** The upscale attack reliably reaches the tile check only on this scene. */
 export const SCENE = 'neon-fiber-crystal';
 
 /** Console and page errors during a scenario (AC-28). */

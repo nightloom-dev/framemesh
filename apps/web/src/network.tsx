@@ -1,4 +1,4 @@
-// App-level stand network: GET /api/network with retry (ADR-0021). Replay does not request it (AC-26).
+// App-level stand network: GET /api/network with retry (ADR-0021). Replay does not request it.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { NetworkInfo } from '@framemesh/protocol';
 import { getJson } from './api.ts';

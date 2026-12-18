@@ -17,7 +17,7 @@ function useStudioHref(route: Route): string {
   return here ?? sessionStorage.getItem(LAST_STUDIO) ?? '/studio';
 }
 
-/** Logo mark (SPEC §13): three bars (empty, half, filled); black and white. */
+/** Logo mark: three bars (empty, half, filled); black and white. */
 const Logo = () => (
   <svg width="18" height="16" viewBox="0 0 18 16" fill="currentColor" aria-hidden="true">
     <path d="M.5.5h3v15h-3zM7.5.5h3v15h-3z" fill="none" stroke="currentColor" />

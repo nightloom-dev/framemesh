@@ -1,5 +1,5 @@
-// AC-22: only ciphertext crosses the network before payment (SPEC §4.6, §9.1).
-// Without a stand: against the fake coordinator (synthetic recording); with E2E_BASE_URL: a live job (M2).
+// AC-22: only ciphertext crosses the network before payment.
+// Without a stand: against the fake coordinator (synthetic recording); with E2E_BASE_URL the test is skipped (no live job here).
 import { test, expect } from '@playwright/test';
 import { decryptFrame } from '@framemesh/protocol';
 import { FAKE_JOB, HAS_RECORDING, fakeCoordinator, waitJobDone } from './fake-coordinator.ts';
@@ -15,7 +15,7 @@ function entropy(bytes: Uint8Array): number {
 
 test('blob is ciphertext, refs only after payment, frame appears after preimage', async ({ page }) => {
   test.fixme(!HAS_RECORDING, 'no synthetic recording');
-  test.fixme(!!process.env.E2E_BASE_URL, 'live job against the stand is M2 (needs a stand and POST /api/jobs)');
+  test.fixme(!!process.env.E2E_BASE_URL, 'live job against the stand is not covered (needs a stand and POST /api/jobs)');
   const fake = await fakeCoordinator(page);
   const blobs = new Map<string, Uint8Array>();
   page.on('response', async (r) => {

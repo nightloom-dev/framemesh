@@ -260,7 +260,7 @@ describe('POST /api/jobs', () => {
     expect(await r.json()).toEqual({ error: expect.any(String) });
   });
 
-  it('refuses another content type (415, multipart upload is another task) and a big body (413)', async () => {
+  it('refuses another content type (415: multipart needs an upload directory, none here) and a big body (413)', async () => {
     const h = await boot();
     expect((await h.post('/api/jobs', '{}', { 'Content-Type': 'multipart/form-data; boundary=x' })).status).toBe(415);
     expect((await h.post('/api/jobs', 'x'.repeat(5000))).status).toBe(413);
@@ -273,7 +273,7 @@ describe('routing and parsing', () => {
     const job = await h.submit();
     const get = (p: string, init?: RequestInit) => fetch(h.base + p, init);
     expect((await get('/nope')).status).toBe(404);
-    expect((await get('/api/health')).status).toBe(404); // not this task's route
+    expect((await get('/api/health')).status).toBe(404); // needs the Fiber nodes, none here
     expect((await get(`/api/jobs/${job}/other`)).status).toBe(404);
     expect((await get(`/api/jobs/${job}/pause`)).status).toBe(405);
     expect((await get(`/api/jobs/${job}/pause`)).headers.get('allow')).toBe('POST');
@@ -1069,7 +1069,7 @@ describe('a whole job through the real engine, payment agent, in-memory node and
   });
 });
 
-// ---------------------------------------------------------------- review round
+// ---------------------------------------------------------------- frame_ready edge cases
 describe('a frame_ready the shell must not lose or swallow', () => {
   it('a check that throws leaves nothing behind: the frame is assigned again, also to the same worker, and the job ends', async () => {
     const h = await boot();

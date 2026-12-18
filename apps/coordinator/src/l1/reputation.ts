@@ -1,4 +1,4 @@
-// Reputation Cell data (SPEC 7.2): cumulative counters per worker and the last receipt, JSON in UTF-8.
+// Reputation Cell data: cumulative counters per worker and the last receipt, JSON in UTF-8.
 import { merkleRoot } from '@framemesh/protocol';
 import type { Hex, JobEvent, WorkerId } from '@framemesh/protocol';
 import { WORKER_IDS } from '../config.ts';

@@ -1,4 +1,4 @@
-// Pays the Artist's channel back from the workers through the Hub when its balance is low (SPEC §10.2).
+// Pays the Artist's channel back from the workers through the Hub when its balance is low.
 // Run from the repository root: `npm run rebalance [-- --force] [--dry-run]`. Run it when no job is live.
 // Exit code 1 and one line on stderr on any failure; 0 when no payment failed. Prints roles and amounts only.
 import { parseArgs } from 'node:util';

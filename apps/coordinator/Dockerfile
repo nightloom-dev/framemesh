@@ -1,4 +1,4 @@
-# Coordinator: Node 22, Blender 4.5.17 and ffmpeg (SPEC 4.1, 8.2, 8.3). It runs the render entry of the worker
+# Coordinator: Node 22, Blender 4.5.17 and ffmpeg. It runs the render entry of the worker
 # package (reference frames and tiles in a child process), so the worker sources and the demo scenes are inside.
 # It also carries the channel setup script (packages/fnn/scripts/setup-channels.ts, compose profile `setup`).
 # Build context: the repository root (docker build -f apps/coordinator/Dockerfile .).

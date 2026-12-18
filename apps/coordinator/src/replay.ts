@@ -11,7 +11,7 @@ import { JOB_ID, PAYMENT_HASH } from './server.ts';
 export const QUIET_MS = 10_000;
 /** hard limit: an ended job is closed this long after its end even if a payment is still in flight (REPLAY_TAIL_MAX_MS) */
 export const TAIL_MAX_MS = 300_000;
-/** one record stops growing at this size (REPLAY_JOB_MAX_BYTES): about twice SPEC 9.4's 30 MB */
+/** one record stops growing at this size (REPLAY_JOB_MAX_BYTES): about twice the ~30 MB a recording should stay under */
 export const JOB_MAX_BYTES = 64 * 1024 * 1024;
 /** the records directory is pruned, oldest record first, to stay under this (REPLAY_MAX_BYTES) */
 export const TOTAL_MAX_BYTES = 1024 * 1024 * 1024;

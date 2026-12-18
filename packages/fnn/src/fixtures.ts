@@ -8,7 +8,7 @@ import type { FnnMethod } from './types.ts';
 
 // AC-0.2 helper. A fixture is a file `fixtures/<source>/<method>.json` = `{ "request": <params>, "response": <result> }`.
 // `source` is `reference` (copied from the v0.10.1 RPC reference text, NOT from a node) or `live` (a recorded
-// real answer, added by the probe task). The test of each directory runs every file through `checkFixture`.
+// real answer, recorded by scripts/record-live.ts). The test of each directory runs every file through `checkFixture`.
 
 /** A recorded call that failed has `error` (JSON-RPC error object) instead of `response`. */
 export interface Fixture { request: unknown; response?: unknown; error?: unknown }

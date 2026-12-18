@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { decodePng } from '@framemesh/protocol';
 import type { RenderRequest, SceneRenderer } from './refs.ts';
 
-/** The worker's own limit (RENDER_TIMEOUT_MS default, SPEC 8.2). */
+/** The worker's own limit (RENDER_TIMEOUT_MS default). */
 export const ENTRY_TIMEOUT_MS = 60_000;
 /** The adapter's limit sits this far above the entry's: the entry reports its own timeout first, this is the net under it. */
 const LIMIT_MARGIN_MS = 5_000;
@@ -142,12 +142,12 @@ export function createBlenderRenderer(o: BlenderRendererOptions): SceneRenderer 
       });
     });
 
-  // one Blender at a time by a plain promise chain; a priority or fairness queue is not needed for 3 workers
+  // One Blender at a time by a plain promise chain; a priority or fairness queue is not needed for 3 workers
   let tail: Promise<unknown> = Promise.resolve();
   let pending = 0; // the running render and the waiting ones
   return {
     render: ((req, signal) => {
-      // a plain cap; queued renders of ended jobs are not aborted (separate task)
+      // A plain cap; queued renders of ended jobs are not aborted
       if (pending > maxQueued) return Promise.reject(new Error('render queue full'));
       if (signal?.aborted) return Promise.reject(new Error('render cancelled'));
       pending++;

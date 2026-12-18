@@ -1,8 +1,7 @@
 // protocol v0 contract (ADR-0005, docs/architecture/contracts/protocol.md).
-// Changing exports takes an ADR by naezo + approval by unwinned (PHASE0 §3).
-// Fields are snake_case, as in SPEC and on the wire.
+// Changing exports takes an ADR. Fields are snake_case, as on the wire.
 
-/** Lowercase hex with a 0x prefix (SPEC §4.7). */
+/** Lowercase hex with a 0x prefix. */
 export type Hex = `0x${string}`;
 /** Integer shannons as a JSON number (≤ 2^53). 1 CKB = 1e8 shannons. */
 export type Shannons = number;
@@ -13,9 +12,9 @@ export type DemoSceneId = 'neon-fiber-crystal' | 'architectural-loft' | 'low-pol
 export type RogueMode = 'garbage' | 'upscale' | 'wrong_key';
 export type JobStatus = 'queued' | 'running' | 'paused' | 'cancelled' | 'done' | 'failed';
 
-/** Circuit Breaker trip reasons (SPEC §5.3). */
+/** Circuit Breaker trip reasons. */
 export type CbReason = 'GCM_AUTH_FAIL' | 'SSIM_FAIL' | 'TILE_FAIL' | 'INVOICE_FAIL';
-/** Frame verification failure. HASH_MISMATCH: SHA-256(preimage) ≠ payment_hash (A-1). */
+/** Frame verification failure. HASH_MISMATCH: SHA-256(preimage) ≠ payment_hash. */
 export type VerifyFail = 'HASH_MISMATCH' | 'GCM_AUTH_FAIL' | 'SSIM_FAIL' | 'TILE_FAIL';
 export type Verdict = 'PASS' | VerifyFail;
 
@@ -31,7 +30,7 @@ export interface Resolution {
   height: number;
 }
 
-// ---------- HTTP (SPEC §6.1) ----------
+// ---------- HTTP ----------
 
 /** POST /api/jobs: JSON, or multipart with a blend field (file), frames, price and optional width, height, spp (multipart only). */
 export interface CreateJobRequest {
@@ -149,7 +148,7 @@ export interface ApiError {
   error: string;
 }
 
-// ---------- WS /ws/jobs/:id (SPEC §6.2) ----------
+// ---------- WS /ws/jobs/:id ----------
 // Every event carries `ts` (ms since epoch). On connect the server sends the job history.
 
 interface EventBase {
@@ -229,7 +228,7 @@ export type JobEvent =
   | BalancesEvent
   | JobDoneEvent;
 
-// ---------- WS /ws/worker (SPEC §6.3) ----------
+// ---------- WS /ws/worker ----------
 
 export interface HelloMessage {
   type: 'hello';
@@ -286,7 +285,7 @@ export interface RogueMessage {
 
 export type CoordinatorMessage = AssignMessage | CancelMessage | RogueMessage;
 
-// ---------- Verifier (SPEC §4.5, §5.1) ----------
+// ---------- Verifier ----------
 
 export interface Thresholds {
   ssim_min: number;
@@ -318,7 +317,7 @@ export interface VerifyResult {
   png?: Uint8Array;
 }
 
-// ---------- Metrics and Replay (SPEC §9.4, §10.3) ----------
+// ---------- Metrics and Replay ----------
 
 /** one line of replays/<run>/metrics.jsonl */
 export interface FrameMetrics {
@@ -333,7 +332,7 @@ export interface FrameMetrics {
   verdict: Verdict;
 }
 
-/** FrameMetrics summary (SPEC §10.3); percentiles are nearest-rank. */
+/** FrameMetrics summary; percentiles are nearest-rank. */
 export interface MetricsSummary {
   frames: number;
   passed: number;

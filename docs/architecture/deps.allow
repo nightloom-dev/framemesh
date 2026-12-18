@@ -1,0 +1,20 @@
+# Allowed dependencies: <package> <ADR-NNNN>
+# Every package in a package.json manifest is listed here with the ADR that admits it (INV-3, checked in review).
+typescript ADR-0002
+@types/node ADR-0002
+eslint ADR-0002
+@eslint/js ADR-0002
+typescript-eslint ADR-0002
+dependency-cruiser ADR-0002
+vitest ADR-0002
+@playwright/test ADR-0002
+@framemesh/protocol ADR-0003
+@framemesh/fnn ADR-0003
+react ADR-0007
+react-dom ADR-0007
+vite ADR-0007
+@types/react ADR-0007
+@types/react-dom ADR-0007
+ws ADR-0004
+@types/ws ADR-0004
+@ckb-ccc/ccc ADR-0004

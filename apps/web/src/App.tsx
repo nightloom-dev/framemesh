@@ -41,7 +41,7 @@ export function App() {
   if (legacy) return null;
   // landing page: outside the app shell, no /api requests
   if (route.name === 'landing') return <Landing />;
-  // a recording sends no requests to /api or /ws (AC-26)
+  // a recording sends no requests to /api or /ws
   return (
     <NetworkProvider enabled={route.name !== 'replay'}>
       <AppShell route={route}><Page route={route} search={search} /></AppShell>

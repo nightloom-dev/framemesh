@@ -37,7 +37,7 @@ describe('fixtures parse with the method decoders', () => {
     }
   });
 
-  // AC-0.2. Stage 1 of the probe (no coins) and stage 2 (channels, a paid payment) recorded these: every method of SPEC 2.3.
+  // AC-0.2. Stage 1 of the probe (no coins) and stage 2 (channels, a paid payment) recorded these: every RPC method the stand uses.
   const RECORDED = ['node_info', 'connect_peer', 'list_peers', 'list_channels', 'new_invoice', 'parse_invoice', 'get_payment', 'open_channel', 'send_payment', 'update_channel'] as const;
   it('every method with a recorded answer in fixtures/live is marked as live', () => {
     for (const m of RECORDED) {

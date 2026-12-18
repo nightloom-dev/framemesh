@@ -1,4 +1,4 @@
-// Synthetic Replay recording with real ciphertexts (PHASE0 §4, format: ReplayManifest in protocol).
+// Synthetic Replay recording with real ciphertexts (format: ReplayManifest in protocol).
 // Run: npm run replay:synthetic -w apps/web. Deterministic: seed, keys/nonces from a PRNG, ts from a fixed date.
 // ssim/tile_score/laplace_ratio of honest frames come from the real verifyFrame; verify_ms from the PRNG (8–15 ms).
 // Generated on Node v24.15.0: zlib compression in encodePng depends on the Node version, other versions will not match byte for byte.
@@ -15,7 +15,7 @@ const W = 480;
 const H = 270;
 const FRAMES = 12;
 const PRICE: Shannons = 15_000_000;
-const FEE_PPM = 50_000; // Hub fee 5% (SPEC §4.7), same as the channels' fee_ppm
+const FEE_PPM = 50_000; // Hub fee 5%, same as the channels' fee_ppm
 const FEE: Shannons = (PRICE * FEE_PPM) / 1_000_000;
 const BAD_K = 5;
 const BAD_WORKER: WorkerId = 'w2';
@@ -110,7 +110,7 @@ for (let k = 0; k < FRAMES; k++) {
   refRefs.push(toBase64(await encodePng(raster(REF_WIDTH, Math.round((H * REF_WIDTH) / W), k, 2))));
 }
 
-/** Tile inside the textured area (the shape's circle); a retry gets a different spot (SPEC §5.3). */
+/** Tile inside the textured area (the shape's circle); a retry gets a different spot. */
 async function tileFor(k: number, attempt: number) {
   const { cx, cy } = shape(k);
   const x = Math.min(W - 64, Math.max(0, Math.round(cx) - 32 + 16 * attempt));
@@ -184,7 +184,7 @@ events.push({ type: 'job_state', ts: end, status: 'done' });
 events.push({ type: 'job_done', ts: end + 1 });
 events.sort((a, b) => a.ts - b.ts); // stable: equal ts keep insertion order
 
-// Balances are computed over the sorted events: a snapshot right after each frame_paid (A-3).
+// Balances are computed over the sorted events: a snapshot right after each frame_paid.
 const timeline: JobEvent[] = [];
 const snap = (ts: number): JobEvent => ({ type: 'balances', ts, artist: bal.artist, hub: bal.hub, workers: { ...bal.workers } });
 const encWorker = new Map<number, WorkerId>();

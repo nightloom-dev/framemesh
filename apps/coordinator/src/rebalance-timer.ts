@@ -1,4 +1,4 @@
-// Periodic rebalance pass (SPEC 10.2): workers pay the Artist back W -> Hub -> Artist while no job is live.
+// Periodic rebalance pass: workers pay the Artist back W -> Hub -> Artist while no job is live.
 // Docs: docs/modules/coordinator-network.md. Off unless `intervalMs` > 0.
 import type { RebalanceReport } from '@framemesh/fnn';
 

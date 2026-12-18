@@ -280,7 +280,7 @@ describe('setupChannels: one open at a time (the node funds from one cell)', () 
   });
 });
 
-describe('setupChannels: busy check and readiness (review 920.52 S6, S8, S9, S15)', () => {
+describe('setupChannels: busy check and readiness', () => {
   const FAKE_ID = `0x${'ab12'.repeat(16)}` as const;
   /** a channel that `holder` opened to `to` and that nobody confirms: the holder's cell is busy */
   const hold = async (fake: FakeFnn, nodes: Record<NodeRole, Fnn>, holder: NodeRole, to: NodeRole) => {

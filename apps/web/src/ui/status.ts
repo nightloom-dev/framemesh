@@ -1,7 +1,7 @@
 /** `.status[data-tone]`: status has no color except for errors (`danger` is red text). Other tones are for callers and have no styling. */
 export type Tone = 'ok' | 'danger' | 'warn' | 'active' | 'neutral';
 
-/** One word per render state on every screen (SPEC §10): draft → running → paused → complete, plus stopped. */
+/** One word per render state on every screen: draft → running → paused → complete, plus stopped. */
 const WORDS = new Map<string, string>([
   ['queued', 'running'],
   ['done', 'complete'],

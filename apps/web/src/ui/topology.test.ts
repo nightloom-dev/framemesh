@@ -15,7 +15,7 @@ describe('topology', () => {
     expect(hubFeePercent({ from: 'artist', fee_ppm: 1000 })).toBeNull();
     expect(hubFeePercent({ from: 'hub', fee_ppm: 50_000 })).toBe('5%');
   });
-  it('Artist and workers are simulated, Hub is not (SPEC §11)', () => {
+  it('Artist and workers are simulated, Hub is not', () => {
     expect(Object.entries(ROLE_INFO).filter(([, v]) => v.simulated).map(([k]) => k)).toEqual(['artist', 'w1', 'w2', 'w3']);
   });
   it('worker rows: ready, capacity and worker balance from the Hub→W channel; not ready without a channel', () => {

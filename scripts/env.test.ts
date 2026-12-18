@@ -1,4 +1,4 @@
-// AC-32: every environment variable used in code is in .env.example (SPEC §10.4).
+// AC-32: every environment variable used in code is in .env.example.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';

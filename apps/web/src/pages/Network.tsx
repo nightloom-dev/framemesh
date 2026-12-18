@@ -7,7 +7,7 @@ import { workerRows } from '../ui/topology.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './network.css';
 
-/** Fleet & Network (SPEC §6): the worker table, with the channel diagram below it as the screen's main element. */
+/** Fleet & Network: the worker table, with the channel diagram below it as the screen's main element. */
 export function Network() {
   const { network, down } = useNetwork();
   return (

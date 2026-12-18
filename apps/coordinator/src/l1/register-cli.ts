@@ -1,4 +1,4 @@
-// `register-workers`: one Stake Cell per worker (SPEC 7.1). Reads configuration only from the environment (config.ts).
+// `register-workers`: one Stake Cell per worker. Reads configuration only from the environment (config.ts).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertNetworkInfo } from '@framemesh/fnn';

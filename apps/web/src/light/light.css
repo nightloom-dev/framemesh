@@ -1,5 +1,5 @@
 /*
- * Tokens (SPEC §3), font and grain. The light is notional and always from above, nothing is computed: the relief is static (styles.css).
+ * Tokens, font and grain. The light is notional and always from above, nothing is computed: the relief is static (styles.css).
  * The light module sets only --accent (frame color) and --grain (noise tile) on <html>.
  */
 @font-face {
@@ -38,7 +38,7 @@
   --t-panel: 300ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
-  /* typography §5: one grotesque, four sizes; thin weight only for --fs-main */
+  /* typography: one grotesque, four sizes; thin weight only for --fs-main */
   --sans: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs-main: 40px;     --lh-main: 48px;     /* counter, frame number */
@@ -46,7 +46,7 @@
   --fs-text: 14px;     --lh-text: 20px;     /* text */
   --fs-caption: 12px;  --lh-caption: 16px;  /* caption */
 
-  /* aliases from the lighting version until area owners rewrite their css; remove afterwards */
+  /* aliases from the lighting version, kept until the area styles stop using them; remove afterwards */
   --dx: 0;
   --dy: 1;
   --dk: 1;

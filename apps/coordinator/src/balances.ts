@@ -1,4 +1,4 @@
-// `balances` events of a job (SPEC 6.2): read when the job starts, after every frame_paid and at its end.
+// `balances` events of a job: read when the job starts, after every frame_paid and at its end.
 // At most one read in flight per job; payments that arrive during a read cause exactly one more read.
 import type { JobEvent, Shannons, WorkerId } from '@framemesh/protocol';
 

@@ -23,7 +23,7 @@ export interface RenderRow {
   href: string;
   /** status as received (`done`, `running`…); null: unknown (loading, forgotten, stand unavailable) */
   status: string | null;
-  /** one lowercase word (statusWord, SPEC §10; css capitalizes): running, paused, complete, stopped…; null: stand unavailable */
+  /** one lowercase word (statusWord; css capitalizes): running, paused, complete, stopped…; null: stand unavailable */
   label: string | null;
   forgotten: boolean;
   /** barcode: one bar per frame from verdicts; empty: no data */

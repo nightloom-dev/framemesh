@@ -12,7 +12,7 @@ Shorthand used below: `dc() { docker compose -f infra/docker-compose.yml --env-f
 NTP is required: an honest worker is refused when its node's clock runs more than 300 s ahead of the coordinator (`MAX_INVOICE_FUTURE_S`).
 A clock far behind is refused too: an invoice needs 600 s of expiry left by the coordinator's clock (about 3000 s behind with the default 3600 s).
 
-## What a person must provide
+## What the operator must provide
 
 - A server with Docker Compose v2. The compose limits sum to 9 GiB and 8 CPUs (coordinator 3 GiB / 2 CPUs,
   each worker 2 GiB / 2 CPUs); measured use is far lower (see the end): the first install ran on 2 CPUs and 4 GiB
@@ -39,7 +39,7 @@ A clock far behind is refused too: an invoice needs 600 s of expiry left by the 
    `dc build fnn-artist && dc up -d`. The five nodes share one image tag: `dc up -d --build` builds it five times in
    parallel and can fail with `image "framemesh-fnn:0.10.1": already exists`.
    Wait until the five `fnn-*` containers are `healthy` in `dc ps`.
-5. Fund the five nodes with testnet CKB; only a person sends coins. The node's `info` gives a lock script, not an
+5. Fund the five nodes with testnet CKB; funding is manual. The node's `info` gives a lock script, not an
    address, so print the `ckt1...` address of each funding lock (one read-only `node_info` call, no key read) from the
    one-off container, which sees all five RPC addresses (its first run builds the coordinator image, 2 to 3 minutes):
    `dc --profile setup run --rm channels node packages/fnn/scripts/funding-address.ts http://10.77.1.2:8227`

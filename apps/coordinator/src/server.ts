@@ -1,4 +1,4 @@
-// Network shell of the job engine: HTTP API (SPEC 6.1) and the two WebSockets (6.2, 6.3) on one node:http server.
+// Network shell of the job engine: HTTP API and the two WebSockets (/ws/jobs/:id, /ws/worker) on one node:http server.
 // Workers and browsers are untrusted: every input is checked here before the engine sees it
 // (docs/modules/coordinator-http.md).
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
@@ -45,7 +45,7 @@ import { MAX_UPLOAD_FRAMES, parseUpload, UploadError } from './upload.ts';
 import type { ParsedUpload, UploadStore } from './upload.ts';
 import type { Output } from './output.ts';
 
-/** Where an uploaded scene (.blend) is read from; uploads are another task. */
+/** Where an uploaded scene (.blend) is read from; upload.ts implements it. */
 export interface SceneStore {
   open(job_id: string): Promise<{ size: number; body: Readable } | undefined>;
 }
@@ -73,7 +73,7 @@ export interface ApiOptions {
   blobIdleMs?: number;
   /** the client address for `rateLimit` is the last X-Forwarded-For entry (set by the reverse proxy), not the socket peer */
   trustProxy?: boolean;
-  /** jobs waiting in the queue at most (SPEC 6.4); one more is refused with 503; default 16 */
+  /** jobs waiting in the queue at most; one more is refused with 503; default 16 */
   maxQueuedJobs?: number;
   tokens: Record<WorkerId, string>;
   /** node id of each worker's Fiber node: `hello` must name it */
@@ -126,7 +126,7 @@ export interface ApiServer {
   readonly coordinator: Coordinator;
 }
 
-/** Limits are assumptions of this shell (SPEC 6.1 says only "bounded"). */
+/** Limits are assumptions of this shell (the API only requires them to be bounded). */
 export const MAX_PRICE_SHANNONS = 1_000_000_000; // 10 CKB per frame
 /** Cycles takes a signed 32-bit seed; the engine sends seed + k, so the base stays below 2^31 - frames. */
 const MAX_SEED = 2 ** 31 - 1;
@@ -368,12 +368,12 @@ export function createApiServer(o: ApiOptions): ApiServer {
     [
       /^\/api\/demo\/rogue$/,
       {
-        // SPEC 5.4: the worker defaults to w2; one armed worker at a time; the mode lasts until the first circuit breaker
+        // The worker defaults to w2; one armed worker at a time; the mode lasts until the first circuit breaker
         // on that worker or `ROGUE_IDLE_MS` after the arming; off with `rogueRoute: false` (ROGUE_ROUTE=0)
         async POST({ req, res, query }) {
           noQuery(query);
           if (closing) return refuse(503, 'server is shutting down');
-          // SPEC 6.4: rate limit per IP on this route too (its own bucket); the contract defines no other access check
+          // Rate limit per IP on this route too (its own bucket); the contract defines no other access check
           if (o.rateLimit && !o.rateLimit.take(`rogue:${clientKey(req, o.trustProxy ?? false)}`)) {
             res.setHeader('Retry-After', '60');
             return refuse(429, 'too many requests, try again later');
@@ -457,13 +457,13 @@ export function createApiServer(o: ApiOptions): ApiServer {
     [
       /^\/api\/jobs\/([^/]+)\/anchor$/,
       {
-        // SPEC 7.2: the hash as soon as the transaction is sent; the same hash for the same job. The wait for the anchor
+        // The hash as soon as the transaction is sent; the same hash for the same job. The wait for the anchor
         // before it (about one block) is inside this request.
         async POST({ req, res, params, query }) {
           noQuery(query);
           if (closing) return refuse(503, 'server is shutting down');
           const id = jobId(params[0]);
-          // SPEC 6.4: rate limit per IP on this route too (its own bucket)
+          // Rate limit per IP on this route too (its own bucket)
           if (o.rateLimit && !o.rateLimit.take(`anchor:${clientKey(req, o.trustProxy ?? false)}`)) {
             res.setHeader('Retry-After', '60');
             return refuse(429, 'too many requests, try again later');
@@ -593,7 +593,7 @@ export function createApiServer(o: ApiOptions): ApiServer {
   // switched off, the rogue route is not in the table: the same 404 as any unknown path, for every method
   const routes = o.rogueRoute === false ? allRoutes.filter(([re]) => !re.test('/api/demo/rogue')) : allRoutes;
 
-  /** SPEC 6.4: the queue is bounded */
+  /** the queue is bounded */
   function checkQueue() {
     let waiting = 0;
     for (const id of live) if (engine.info(id)?.status === 'queued') waiting++;

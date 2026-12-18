@@ -1,9 +1,10 @@
 import { defineConfig } from '@playwright/test';
 
-// One e2e/ac-<n>.spec.ts file per scenario in docs/spec/ACCEPTANCE.md.
+// One e2e/ac-<n>.spec.ts file per acceptance scenario.
 // E2E_BASE_URL is a live stand (https://…); without it the built web app starts (vite preview) and scenarios run
 // in Replay mode or against a fake coordinator (e2e/fake-coordinator.ts).
 const stand = process.env.E2E_BASE_URL;
+// Each checkout gets its own port: parallel runs from different checkouts do not share a server.
 const port = 4200 + ([...process.cwd()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 700);
 
 export default defineConfig({

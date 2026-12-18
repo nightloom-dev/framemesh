@@ -1,4 +1,4 @@
-// AC-24: attacks and Pause in the UI (SPEC §9.1, §5.4), against the stand.
+// AC-24: attacks and Pause in the UI, against the stand.
 import { test, expect } from '@playwright/test';
 import { cancelLeftover, collectErrors, LIVE, NEEDS_STAND, painted, startJob, waitDone } from './live.ts';
 

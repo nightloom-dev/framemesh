@@ -1,4 +1,4 @@
-# FrameMesh stand: five Fiber nodes, coordinator, three workers, web, Caddy (SPEC 3.3, 10.1).
+# FrameMesh stand: five Fiber nodes, coordinator, three workers, web, Caddy.
 # Run from the repository root:  docker compose -f infra/docker-compose.yml --env-file .env up -d
 # Networks (who sees whom) are described in docs/modules/infra.md. Every internal network has no route out.
 #
@@ -16,7 +16,7 @@
 #   p2p_hub_w2       10.77.12.0/29   fnn-hub .2, fnn-w2 .3
 #   p2p_hub_w3       10.77.13.0/29   fnn-hub .2, fnn-w3 .3
 # A node listens for RPC only on its own address of its rpc_* network (RPC_LISTENING_ADDR, read by fnn from the
-# environment); the config files keep 127.0.0.1. No RPC token in this milestone (a non-private address would need one).
+# environment); the config files keep 127.0.0.1. No RPC token (a non-private address would need one).
 name: framemesh
 
 x-logging: &logging
@@ -50,8 +50,8 @@ x-rpc-url:
   w2: &rpc_w2 ${FNN_W2_RPC:-http://10.77.4.2:8227}
   w3: &rpc_w3 ${FNN_W3_RPC:-http://10.77.5.2:8227}
 
-# Coordinator and render workers (SPEC 8.2): read-only root, /tmp is a tmpfs, no extra privileges, memory and CPU
-# limits (the SPEC gives no numbers; see docs/modules/infra.md for the reasoning). Profile `app`: start them only
+# Coordinator and render workers: read-only root, /tmp is a tmpfs, no extra privileges, memory and CPU
+# limits (see docs/modules/infra.md for the reasoning behind the numbers). Profile `app`: start them only
 # after infra/net/network.json exists (the channel setup, profile `setup`).
 x-sandbox: &sandbox
   init: true
@@ -68,7 +68,7 @@ x-worker: &worker
     context: ..
     dockerfile: apps/worker/Dockerfile
   image: framemesh-worker:dev
-  # Blender runs with `-t 2` (SPEC 8.1): two CPUs; 2 GiB covers the demo scenes and a 25 MB upload with margin.
+  # Blender runs with `-t 2`: two CPUs; 2 GiB covers the demo scenes and a 25 MB upload with margin.
   cpus: 2
   mem_limit: 2g
   memswap_limit: 2g
@@ -276,7 +276,7 @@ services:
       L1_POLL_LIMIT_MS: ${L1_POLL_LIMIT_MS:-300000}
       # Only reachable through Caddy, which sets X-Forwarded-For: the client address comes from it.
       TRUST_PROXY: "1"
-      # Variables of coordinator branches not merged yet; the defaults are the coordinator's own.
+      # Coordinator settings; the defaults are the coordinator's own.
       JOB_RATE_PER_MIN: ${JOB_RATE_PER_MIN:-10}
       MAX_QUEUED_JOBS: ${MAX_QUEUED_JOBS:-16}
       OUTPUT_MAX_BYTES: ${OUTPUT_MAX_BYTES:-268435456}
@@ -386,7 +386,7 @@ services:
     networks:
       rpc_w3: {ipv4_address: 10.77.5.4}
 
-  # One-off channel setup (SPEC 3.3): `docker compose --profile setup run --rm channels`. Writes infra/net/network.json on
+  # One-off channel setup: `docker compose --profile setup run --rm channels`. Writes infra/net/network.json on
   # the host (only infra/net is mounted, create it first; run as the host user, STAND_UID/STAND_GID) and exits. Not started by `up`.
   channels:
     image: framemesh-coordinator:dev

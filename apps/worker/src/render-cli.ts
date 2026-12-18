@@ -29,7 +29,7 @@ class CliError extends Error {
 
 /** A request is a few hundred bytes; anything larger is refused before parsing. */
 export const MAX_REQUEST_BYTES = 4096;
-/** Own time limit (SPEC 8.2: 60 s); `RENDER_TIMEOUT_MS` may change it within these bounds. */
+/** Own time limit (60 s); `RENDER_TIMEOUT_MS` may change it within these bounds. */
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const MIN_TIMEOUT_MS = 1_000;
 export const MAX_TIMEOUT_MS = 300_000;

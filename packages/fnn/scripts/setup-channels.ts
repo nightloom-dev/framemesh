@@ -1,5 +1,5 @@
-// Builds the topology of SPEC §3.3 on the five running nodes and writes the network description (docs/modules/infra.md).
-// Run from the repository root: `node packages/fnn/scripts/setup-channels.ts` (scripts/ is closed to the worker branch).
+// Builds the channel topology (Artist -> Hub -> W1, W2, W3) on the five running nodes and writes the network description (docs/modules/infra.md).
+// Run from the repository root: `node packages/fnn/scripts/setup-channels.ts`.
 // Idempotent: run it again and it opens nothing. Exit code 1 and one line on stderr on any failure;
 // every line is printed with hashes, ids and addresses masked (our own messages name a ready channel by its id).
 import { renameSync, writeFileSync } from 'node:fs';

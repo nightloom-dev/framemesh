@@ -15,8 +15,8 @@ const scenesDir = new URL('../../../scenes', import.meta.url).pathname;
 const CLI = new URL('./render-cli.ts', import.meta.url).pathname;
 
 /**
- * SHA-256 of the worker's honest frame (k=12, seed 7, demo spp and size), re-recorded with framemesh-hez.19 (opaque 8-bit RGB
- * output; before it the demo frames were RGBA with full alpha, same pixels).
+ * SHA-256 of the worker's honest frame (k=12, seed 7, demo spp and size), re-recorded for opaque 8-bit RGB
+ * output (before that the demo frames were RGBA with full alpha, same pixels).
  */
 const BASELINE: Record<string, string> = {
   'neon-fiber-crystal': '2d45f2ec8fc27ff173baea90ea7a413302c01e1f6763c973b39b24624ac01d45',

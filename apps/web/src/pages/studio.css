@@ -1,5 +1,5 @@
 /*
- * Studio (SPEC §6): panels are matte planes on the floor with a --seam between them, no borders; 24–32 px inner padding.
+ * Studio: panels are matte planes on the floor with a --seam between them, no borders; 24–32 px inner padding.
  * Narrow screens stack; from 1180 px three columns (settings / viewport and frames / frame details), each scrolls on its own.
  * Centre internals (viewport, barcode, grid, banner, files) are styled by their components.
  */

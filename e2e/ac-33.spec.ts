@@ -1,4 +1,4 @@
-// AC-33: site structure (SPEC §9.1, ADR-0023), on the built Studio (vite preview) and the fake coordinator.
+// AC-33: site structure (ADR-0023), on the built Studio (vite preview) and the fake coordinator.
 import { test, expect, type Page } from '@playwright/test';
 import { FAKE_JOB, HAS_RECORDING, fakeCoordinator, waitJobDone } from './fake-coordinator.ts';
 
