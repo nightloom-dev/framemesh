@@ -33,7 +33,7 @@ Browser studio: Live (WS + `/api`), Replay (`/replay/<run>/`), frame verificatio
   keys checks by `payment_hash`, each bound to the source that started it: a finished check or loaded blob serves any
   source, an unfinished, aborted or failed one is rerun by the next source; a successful step clears an
   earlier source's error. Pure functions for cells, progress and the payment log are in `verify/logic.ts`.
-- `src/guide/` — the `/guide` page (including the `addon-steps` block: add-on steps with `window.location.origin`): `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`, 30 s, then "Metrics unavailable"), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
+- `src/guide/` — the `/guide` page: `loadDefaultMetrics` (`/replay/index.json` → the default recording's `metrics.jsonl`, 30 s, then "Metrics unavailable"), the summary is `summarizeMetrics` from protocol, step marks are in `localStorage`.
 - Areas (`src/ui/<Name>.tsx` + `<testid>.css` next to it), each reads `useJobSession()`; the area's pure logic and requests are in
   `src/ui/<name>.ts` (`anchor`, `channel`, `controls`, `estimate`, `frames`, `inspector`, `rogue`, `topology`), requests only through `api.ts`:
 

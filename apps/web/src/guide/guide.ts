@@ -7,13 +7,13 @@ import { SOURCE_TIMEOUT_MS, withTimeout } from '../source/types.ts';
 
 export const STEPS_KEY = 'framemesh.guide.steps';
 
-/** Judges' 2-Minute Test (SPEC §9.2): один список для /guide и Overview. Шаги 2–5 идут на страницу последнего рендера. */
-export const JUDGE_STEPS: { text: string; href: string; link: string }[] = [
-  { text: 'Start a render and watch the frames decrypt by preimage.', href: '/app/new', link: 'Open New render' },
-  { text: 'Press “Inject Rogue Worker” and see the Circuit Breaker trip.', href: '/app/renders', link: 'Open Renders' },
-  { text: 'Pause: the unspent remainder stays in the channel.', href: '/app/renders', link: 'Open Renders' },
-  { text: 'Inspector: SHA-256(preimage) = payment_hash, and the channel balances.', href: '/app/renders', link: 'Open Renders' },
-  { text: 'Anchor: a fresh transaction appears in Pudge Explorer.', href: '/app/renders', link: 'Open Renders' },
+/** 2-minute judge test (SPEC §9.2): отметки ставит судья руками (R-13). */
+export const JUDGE_STEPS: { title: string; text: string; href: string; link: string }[] = [
+  { title: 'Render and watch frames unlock', text: 'Pick a scene and press Render over Fiber. Each frame arrives as AES-256-GCM ciphertext and opens when its payment settles and returns the key.', href: '/studio', link: 'Go to Studio' },
+  { title: 'Inspect one frame', text: 'Click any frame in the grid. The Inspector shows its checks and the hash of the payment: SHA-256(preimage) = payment_hash.', href: '/studio', link: 'Go to the grid' },
+  { title: 'Break it on purpose', text: 'In the Workers tab, open Chaos test and choose what W2 does next: a garbage frame, a low-sample upscale or a wrong AES key. The circuit breaker trips and W2 is cut off.', href: '/studio', link: 'Go to Chaos test' },
+  { title: 'Pause and compare', text: 'Pause on any frame. What you have not spent stays in the Artist channel; nothing is held as prepaid credit.', href: '/studio', link: 'Go to Pause' },
+  { title: 'Finish and anchor on CKB L1', text: 'When all frames verify, anchor the render receipt. A fresh transaction appears in Pudge Explorer and the render shows its receipt in Renders.', href: '/studio', link: 'Go to Anchor' },
 ];
 export const STEP_COUNT = JUDGE_STEPS.length;
 
@@ -61,15 +61,11 @@ export async function loadDefaultMetrics(fetchFn: typeof fetch = fetch): Promise
   return rows && { run, rows };
 }
 
-/** Add-on steps for the judge; `origin` is what to paste into Coordinator URL (the page's own address, right only when this page is served by a live stand). */
-export function addonSteps(origin: string): string[] {
-  return [
-    'Download the add-on.',
-    'In Blender: Edit → Preferences → Add-ons → Install from Disk, pick framemesh_addon.py, enable it.',
-    'Open Render Properties → FrameMesh.',
-    `Paste ${origin} into Coordinator URL if this page is served by a live FrameMesh stand. A Replay-only copy (no backend) has no coordinator: paste the address of a live stand instead.`,
-    'Press Render on FrameMesh.',
-  ];
-}
+/** Шаги установки add-on (адрес стенда — отдельной строкой в AddonInstall). */
+export const ADDON_STEPS = [
+  'Download the add-on.',
+  'In Blender, open Edit → Preferences → Add-ons, choose Install from Disk, pick framemesh_addon.py and enable it.',
+  'Open Render Properties → FrameMesh and paste this stand\'s address into Coordinator URL. A copy of the site with the recording only (static, no backend) is not a coordinator.',
+] as const;
 
 export const ADDON_LIMITS = 'The stand accepts up to 48 frames and up to 256 Cycles samples. Rendering is on CPU: a small size such as 384×216 takes seconds.';

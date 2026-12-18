@@ -46,9 +46,9 @@ Each page is `src/pages/<Name>.tsx` + `<name>.css`; the root is `<main data-test
 `/network`, `page-network`: `network-kind` (price + Hub fee on top, network), `workers-table` (`workerRows`), TopologyBar (`topology-bar`, `node-<role>`, `channel-<from>-<to>`, `funding-link`, `hub-peers`); one column under 600 px; no session.
 
 ### Addon
-`/addon`, `page-addon`. `AddonInstall` (`src/guide/`, shared with `/guide`): `addon-steps` around `addon-link` (`/framemesh_addon.py`, `download`), the steps (`addonSteps`), `addon-origin` and `addon-copy`.
+`/addon`, `page-addon`. `AddonInstall` (`src/guide/`): `addon-steps` with three steps (`ADDON_STEPS`): `addon-link` (`/framemesh_addon.py`), `addon-origin`, `addon-copy`; `PanelPreview` (`addon-panel-preview`) copies `RENDER_PT_framemesh`.
 
 ### NotFound
 Any unknown path, `page-not-found`. One link, to `/studio`.
 
-`/guide` is the `Guide` in the same shell.
+`/guide` is the `Guide` in the same shell: `JudgeSteps` (h1, `guide-step-<n>`), `real-vs-simulated`, `metrics-table`, `why-fiber` (the only USD).
