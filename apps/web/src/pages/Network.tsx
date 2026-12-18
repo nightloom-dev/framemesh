@@ -1,25 +1,24 @@
 import { DEFAULT_PRICE_PER_FRAME } from '@framemesh/protocol';
 import { explorerTxUrl } from '../api.ts';
-import { formatCkb, formatCkbShort, shortHex } from '../format.ts';
+import { formatCkb, shortHex } from '../format.ts';
 import { useNetwork } from '../network.tsx';
-import { TopologyBar } from '../ui/TopologyBar.tsx';
+import { CKB, TopologyBar } from '../ui/TopologyBar.tsx';
 import { Status } from '../ui/Status.tsx';
-import { feeSplit, workerRows } from '../ui/topology.ts';
+import { hubFee, workerRows } from '../ui/topology.ts';
 import { StandOffline } from './StandOffline.tsx';
 import './network.css';
 
-const CKB = (s: number) => <span className="num" title={`${formatCkb(s)} CKB`}>{formatCkbShort(s)}</span>;
 
 export function Network() {
   const { network, down } = useNetwork();
-  const split = network && feeSplit(network);
+  const fee = network && hubFee(network);
   return (
     <main className="page page-network" data-testid="page-network">
       <h1>Fleet &amp; Network</h1>
       {network && (
         <p className="muted intro" data-testid="network-kind">
-          <span className="num">{formatCkb(DEFAULT_PRICE_PER_FRAME)}</span> CKB per frame
-          {split && <> · {split.worker} to the worker, {split.hub} Hub fee inside the route</>}
+          <span className="num">{formatCkb(DEFAULT_PRICE_PER_FRAME)}</span> CKB per frame to the worker
+          {fee && <> + {fee} Hub fee inside the route</>}
           {' · '}{network.simulated ? 'Simulated network' : 'Pudge testnet'}
         </p>
       )}

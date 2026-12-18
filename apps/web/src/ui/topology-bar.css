@@ -4,6 +4,7 @@
 .topology-bar .node > span:last-child:not(.id) { flex-basis: 100%; }
 .topology-bar .badge { padding: 0 6px; font-size: 11px; }
 .topology-bar .edge { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 4px 12px; font-size: 13px; border-left: 2px solid var(--ok-solid); margin-left: 12px; }
+.topology-bar .edge.none { border-left-color: var(--border-control); }
 .topology-bar .edge[data-ready='false'] { border-left-color: var(--warn-solid); }
 .topology-bar [data-testid='funding-link'] { font-family: var(--mono); font-size: 12px; }
 .topology-bar .trunk, .topology-bar .leaf { display: grid; gap: 6px; align-content: start; }

@@ -50,7 +50,7 @@ Each page is `src/pages/<Name>.tsx` + `<name>.css`; the root is `<main data-test
 `/app/renders/:id` (Live) and `/app/replay[/:run]` (`?speed=`), `page-job`. Mounts `JobSessionProvider` (new `key` per job or recording) around one column: JobControls (crumb, title, actions, a line of `job-status` and `jobSummary`), CbBanner, `network-strip` (NetworkStrip), RoguePanel (Live), Timeline with Inspector, PaymentLog, JobOutput. State (`pageState` in `ui/controls.ts`): `queue-info` (position, ETA, `watch-replay`; shown right after the job is created, from `JobInfo`), `session-error`, `job-reset` ("Start a new render") when the job is unknown, `stand-offline`.
 
 ### Network
-`/app/network`, `page-network`, h1 «Fleet & Network». Line `network-kind`: price per frame, worker share / Hub fee (`feeSplit`), Pudge testnet or simulated. `workers-table` (`worker-<id>`, rows from `workerRows`: status online / channel not ready, Hub→W capacity, balance on its side, funding link). TopologyBar (`topology-bar`: `node-<role>`, `channel-<from>-<to>`, `funding-link`, `hub-peers`): Artist → Hub → W1…W3 as HTML/CSS, one column under 600 px. Loading: «Waiting for network info…», down: StandOffline; no session.
+`/app/network`, `page-network`: `network-kind` (price + Hub fee on top, network), `workers-table` (`workerRows`), TopologyBar (`topology-bar`, `node-<role>`, `channel-<from>-<to>`, `funding-link`, `hub-peers`); one column under 600 px; no session.
 
 ### Addon
 `/app/addon`, `page-addon`. `AddonInstall` (`src/guide/`, shared with `/guide`): `addon-steps` around `addon-link` (`/framemesh_addon.py`, `download`), the steps (`addonSteps`), `addon-origin` and `addon-copy`.

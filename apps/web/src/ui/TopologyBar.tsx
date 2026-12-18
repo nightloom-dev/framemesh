@@ -7,7 +7,7 @@ import { WORKER_IDS } from '@framemesh/protocol';
 import './topology-bar.css';
 
 const roleLabel = (r: NodeRole) => (r === 'artist' || r === 'hub' ? r[0]!.toUpperCase() + r.slice(1) : workerLabel(r));
-const CKB = (s: number) => <span className="num" title={`${formatCkb(s)} CKB`}>{formatCkbShort(s)}</span>;
+export const CKB = (s: number) => <span className="num" title={`${formatCkb(s)} CKB`}>{formatCkbShort(s)}</span>;
 
 function Node({ network, role, side }: { network: NetworkInfo; role: NodeRole; side?: { owner: string; shannons: number } }) {
   const id = network.nodes.find((x) => x.role === role)?.node_id;
@@ -45,7 +45,7 @@ export function TopologyBar({ network }: { network: NetworkInfo }) {
     <div className="topology-bar" data-testid="topology-bar">
       <div className="trunk">
         <Node network={network} role="artist" side={ah && channelBalance(ah, null)} />
-        {ah ? <Edge network={network} c={ah} /> : <div className="edge muted">no channel</div>}
+        {ah ? <Edge network={network} c={ah} /> : <div className="edge none muted">no channel</div>}
         <Node network={network} role="hub" />
       </div>
       <div className="leaves">
@@ -53,18 +53,21 @@ export function TopologyBar({ network }: { network: NetworkInfo }) {
           const c = chan('hub', w);
           return (
             <div className="leaf" key={w}>
-              {c ? <Edge network={network} c={c} /> : <div className="edge muted">no channel</div>}
+              {c ? <Edge network={network} c={c} /> : <div className="edge none muted">no channel</div>}
               <Node network={network} role={w} side={c && channelBalance(c, null)} />
             </div>
           );
         })}
       </div>
       <div className="peers-box" data-testid="hub-peers">
-        <b>Hub peers</b> <span className="muted">public bootnode, testnet gossip</span>
+        <b>Hub peers</b>
         {peers.length === 0 ? (
           <p className="muted">No peers reported.</p>
         ) : (
-          <ul className="row-list peers">{peers.map((p) => <li key={p} className="num" title={p}>{shortHex(p)}</li>)}</ul>
+          <ul className="row-list peers">{peers.map((p) => {
+            const ours = network.nodes.find((n) => n.node_id === p);
+            return <li key={p} className="num" title={p}>{shortHex(p)} <span className="muted">{ours ? roleLabel(ours.role) : 'Hub peer'}</span></li>;
+          })}</ul>
         )}
       </div>
     </div>

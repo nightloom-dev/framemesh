@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NetworkChannel, NetworkNode } from '@framemesh/protocol';
-import { feePercent, feeSplit, hubFeePercent, ROLE_INFO, workerRows } from './topology.ts';
+import { feePercent, hubFee, hubFeePercent, ROLE_INFO, workerRows } from './topology.ts';
 
 const ch = (from: NetworkChannel['from'], to: NetworkChannel['to'], o: Partial<NetworkChannel> = {}): NetworkChannel =>
   ({ channel_id: `${from}-${to}`, from, to, capacity: 1000, local_balance: 700, remote_balance: 300, fee_ppm: 50_000, funding_tx: '0x' + 'a'.repeat(64), ready: true, ...o }) as NetworkChannel;
@@ -27,8 +27,8 @@ describe('topology', () => {
     expect(rows[2]!.channel).toBeNull();
     expect(rows[2]!.balance).toBeNull();
   });
-  it('доля воркеру и комиссия Hub; без каналов Hub→W — null', () => {
-    expect(feeSplit({ channels: [ch('artist', 'hub', { fee_ppm: 1000 }), ch('hub', 'w1')] })).toEqual({ worker: '95%', hub: '5%' });
-    expect(feeSplit({ channels: [ch('artist', 'hub')] })).toBeNull();
+  it('комиссия Hub сверх цены; без каналов Hub→W — null', () => {
+    expect(hubFee({ channels: [ch('artist', 'hub', { fee_ppm: 1000 }), ch('hub', 'w1')] })).toBe('5%');
+    expect(hubFee({ channels: [ch('artist', 'hub')] })).toBeNull();
   });
 });

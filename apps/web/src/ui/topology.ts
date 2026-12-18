@@ -6,13 +6,13 @@ import { maxFeePpm } from './estimate.ts';
 /** Роли нод в порядке показа (полоса баланса и Topology). */
 export const ROLES: NodeRole[] = ['artist', 'hub', ...WORKER_IDS];
 
-/** Что делает нода (SPEC §3.3) и симулирована ли она на нашем VPS (SPEC §11: Artist и воркеры). */
-export const ROLE_INFO: Record<NodeRole, { does: string; simulated: boolean }> = {
-  artist: { does: 'Pays for frames', simulated: true },
-  hub: { does: 'Forwards the payment and takes the fee', simulated: false },
-  w1: { does: 'Renders and issues invoices', simulated: true },
-  w2: { does: 'Renders and issues invoices', simulated: true },
-  w3: { does: 'Renders and issues invoices', simulated: true },
+/** Симулирована ли нода на нашем VPS (SPEC §11: Artist и воркеры). */
+export const ROLE_INFO: Record<NodeRole, { simulated: boolean }> = {
+  artist: { simulated: true },
+  hub: { simulated: false },
+  w1: { simulated: true },
+  w2: { simulated: true },
+  w3: { simulated: true },
 };
 
 /** fee_ppm (миллионные доли) → проценты: 50000 → "5%", 1000 → "0.1%". */
@@ -47,8 +47,8 @@ export function workerRows(network: Pick<NetworkInfo, 'nodes' | 'channels'>): Wo
   });
 }
 
-/** Доля воркеру и комиссия Hub (проценты) по наибольшему fee_ppm каналов Hub→W; нет каналов — null. */
-export function feeSplit(network: Pick<NetworkInfo, 'channels'>): { worker: string; hub: string } | null {
-  const ppm = maxFeePpm(network as NetworkInfo);
-  return ppm === null ? null : { worker: feePercent(1_000_000 - ppm), hub: feePercent(ppm) };
+/** Комиссия Hub (проценты) сверх цены кадра — по наибольшему fee_ppm каналов Hub→W; нет каналов — null. */
+export function hubFee(network: Pick<NetworkInfo, 'channels'>): string | null {
+  const ppm = maxFeePpm(network);
+  return ppm === null ? null : feePercent(ppm);
 }
