@@ -4,7 +4,7 @@ import { createJob, MAX_BLEND_MB, sceneBody, uploadBody, validateBlend } from '.
 import { formatCkb, formatSize } from '../format.ts';
 import { navigate } from '../nav.tsx';
 import { useNetwork } from '../network.tsx';
-import { addRender } from '../renders-history.ts';
+import { addRender, setTrips } from '../renders-history.ts';
 import { renderHref, replayHref, type Route } from '../routes.ts';
 import { JobSessionProvider, useJobSession, type SessionParams } from '../session.tsx';
 import { parseSpeed } from '../session-logic.ts';
@@ -186,6 +186,7 @@ function RightTabs() {
 function Open() {
   const { view, mode, jobId, error, jobNotFound, networkDown } = useJobSession();
   const state = pageState({ mode, status: view.status, error, jobNotFound, networkDown, jobId });
+  useEffect(() => { if (mode === 'live' && jobId && view.breakers.length) setTrips(localStorage, jobId, view.breakers.length); }, [mode, jobId, view.breakers.length]);
   if (state === 'error' || state === 'offline') {
     return <Frame mode={mode} center={<><JobTitle />{state === 'offline' ? <StandOffline /> : <JobState state="error" />}</>} />;
   }

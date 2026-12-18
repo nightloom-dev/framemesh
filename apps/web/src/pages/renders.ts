@@ -37,7 +37,9 @@ export interface RenderRow {
   tx: string | null;
   /** готовый джоб без квитанции — кнопка Anchor */
   canAnchor: boolean;
-  /** не готовый — «after 24 / 24» */
+  /** квитанция есть, но не committed — опрашиваем */
+  anchorPending: boolean;
+  /** queued/running/paused — «after 24 / 24»; cancelled/failed — null */
   anchorAfter: string | null;
   started: string;
   /** ссылка на ZIP; null — нечего скачать */
@@ -64,8 +66,10 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, Statu
     if (!standDown) status = !st ? 'Loading…' : ok ? ok.status : st.kind === 'forgotten' ? 'Forgotten by the stand' : 'Status unavailable';
     const bad = ok ? ok.verdicts.filter((v) => v.verdict !== 'PASS') : [];
     const workers = [...new Set(bad.map((v) => workerLabel(v.worker)))];
-    const paidShannons = ok ? ok.verdicts.length * ok.price : 0;
-    const lostShannons = ok ? bad.length * ok.price : 0;
+    // verdicts хранит последний вердикт на кадр: после CB кадр пересчитан и стал PASS, срабатывание помнит только история (trips)
+    const lostCount = Math.max(e.trips ?? 0, bad.length);
+    const paidShannons = ok ? (ok.verdicts.length + lostCount - bad.length) * ok.price : 0;
+    const lostShannons = ok ? lostCount * ok.price : 0;
     return {
       recording: false,
       id: e.job_id,
@@ -78,19 +82,20 @@ export function buildRows(history: RenderEntry[], statuses: Record<string, Statu
       frames: ok ? `${ok.verified} / ${ok.frames}` : '—',
       paid: ok ? `${formatCkb(paidShannons)} CKB` : '—',
       paidShannons,
-      lost: bad.length ? `${formatCkb(lostShannons)} CKB` : null,
+      lost: lostCount ? `${formatCkb(lostShannons)} CKB` : null,
       lostShannons,
       lostNote: workers.length ? `${workers.join(', ')} cut off` : '',
       tx: ok?.anchor?.tx_hash ?? null,
+      anchorPending: ok?.anchor?.status === 'pending',
       canAnchor: ok?.status === 'done' && !ok.anchor,
-      anchorAfter: ok && ok.status !== 'done' ? `after ${ok.frames} / ${ok.frames}` : null,
+      anchorAfter: ok && (ok.status === 'queued' || ok.status === 'running' || ok.status === 'paused') ? `after ${ok.frames} / ${ok.frames}` : null,
       started: formatUtcMinute(e.created_at),
       download: ok?.status === 'done' ? `/api/jobs/${encodeURIComponent(e.job_id)}/output.zip` : null,
     };
   });
   const recordings = replayRuns(index).map((r): RenderRow => ({
     recording: true, id: r.run, title: 'Recording', href: replayHref(r.run), preview: null, status: null, label: null, forgotten: false,
-    frames: '—', paid: '—', paidShannons: 0, lost: null, lostShannons: 0, lostNote: '', tx: null, canAnchor: false, anchorAfter: null, started: '—',
+    frames: '—', paid: '—', paidShannons: 0, lost: null, lostShannons: 0, lostNote: '', tx: null, anchorPending: false, canAnchor: false, anchorAfter: null, started: '—',
     download: index?.outputs?.[r.run]?.includes('zip') ? `${replayBase(r.run)}/output.zip` : null,
   }));
   return [...renders, ...recordings];

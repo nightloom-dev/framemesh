@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { JobInfo, ReplayIndex } from '@framemesh/protocol';
 import { explorerTxUrl, getJson } from '../api.ts';
 import { shortHex } from '../format.ts';
@@ -15,17 +15,16 @@ import { statusTone } from '../ui/status.ts';
 import { buildRows, filterCounts, matchesFilter, summarize, watchStatuses, type RenderFilter, type RenderRow, type StatusResult } from './renders.ts';
 import './renders.css';
 
-/** История браузера (первые `limit`) и статусы с стенда; при `down` статусы не запрашиваются. */
-export function useRenderRows(limit: number, withRecordings = false) {
+/** История браузера и статусы с стенда; при `down` статусы не запрашиваются. */
+export function useRenderRows() {
   const { network, down } = useNetwork();
   const [history, setHistory] = useState<RenderEntry[]>(() => loadRenders(localStorage));
   const [statuses, setStatuses] = useState<Record<string, StatusResult>>({});
   const [index, setIndex] = useState<ReplayIndex | null>(null);
   useEffect(() => {
-    if (withRecordings) void fetchReplayIndex().then((r) => setIndex(indexOf(r)));
-  }, [withRecordings]);
-  const shown = useMemo(() => history.slice(0, limit), [history, limit]);
-  const ids = shown.map((e) => e.job_id).join(',');
+    void fetchReplayIndex().then((r) => setIndex(indexOf(r)));
+  }, []);
+  const ids = history.map((e) => e.job_id).join(',');
   const known = useRef(statuses);
   known.current = statuses;
   useEffect(
@@ -42,41 +41,23 @@ export function useRenderRows(limit: number, withRecordings = false) {
     removeRender(localStorage, id);
     setHistory(loadRenders(localStorage));
   };
-  return { rows: buildRows(shown, statuses, down, index), remove };
-}
-
-/** Короткая таблица последних рендеров (Overview): без чисел и действий. */
-export function RendersTable({ rows }: { rows: RenderRow[] }) {
-  return (
-    <table className="table renders-table">
-      <thead>
-        <tr><th>Render</th><th>Status</th><th>Started</th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
-            <td className="render"><a href={r.href}><span>{r.title}</span> <code>{r.id}</code></a></td>
-            <td>{r.status ? <Status value={r.status} /> : '—'}</td>
-            <td className="num nowrap started">{r.started}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  return { rows: buildRows(history, statuses, down, index), remove };
 }
 
 const FILTERS: [RenderFilter, string][] = [['all', 'All'], ['complete', 'Complete'], ['paused', 'Paused'], ['breaker', 'Breaker trips']];
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Квитанция на L1: tx — ссылка Anchored, готовый без неё — кнопка Anchor, не готовый — «after N / N». */
+/** Квитанция на L1: tx — ссылка Anchored (pending опрашивается до committed), готовый без неё — кнопка Anchor, идущий — «after N / N», cancelled/failed — «—». */
 function Receipt({ row, explorer }: { row: RenderRow; explorer: string | undefined }) {
   const [posted, setPosted] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [polled, setPending] = useState<boolean | null>(null); // null — ещё не опрашивали: берём статус из строки
+  const pending = polled ?? row.anchorPending;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const stop = useRef<() => void>(() => {});
-  useEffect(() => () => stop.current(), []);
+  const tx = posted ?? row.tx;
+  // опрос живёт в эффекте: ответ POST после размонтирования строки его не запускает
+  useEffect(() => (tx && pending ? pollAnchor(row.id, (a) => setPending(a.status !== 'committed'), () => {}) : undefined), [tx, pending, row.id]);
   const anchor = async () => {
     setBusy(true);
     setErr(null);
@@ -84,14 +65,12 @@ function Receipt({ row, explorer }: { row: RenderRow; explorer: string | undefin
       const { tx_hash } = await postAnchor(row.id);
       setPosted(tx_hash);
       setPending(true);
-      stop.current = pollAnchor(row.id, (a) => setPending(a.status !== 'committed'), () => {});
     } catch (e) {
       setErr(errText(e));
     } finally {
       setBusy(false);
     }
   };
-  const tx = posted ?? row.tx;
   const url = tx && explorer ? explorerTxUrl(explorer, tx) : null;
   if (tx) {
     return (
@@ -119,7 +98,7 @@ function RenderTableRow({ row, remove, explorer }: { row: RenderRow; remove: (id
         <a href={row.href} aria-label={`${row.title} ${row.id}`}>
           {row.preview ? <img src={row.preview} alt="" width={48} height={27} /> : <span className="thumb" aria-hidden="true" />}
           <span className="what">
-            <span><code title={row.id}>{shortHex(row.id, 8, 4)}</code>{row.recording && <span className="badge">Recording</span>}</span>
+            <span><code title={row.id}>{shortHex(row.id, 8, 4)}</code></span>
             <span className="muted">{row.title}</span>
           </span>
         </a>
@@ -140,7 +119,7 @@ function RenderTableRow({ row, remove, explorer }: { row: RenderRow; remove: (id
 
 export function Renders() {
   const { network, down } = useNetwork();
-  const { rows, remove } = useRenderRows(Infinity, true);
+  const { rows, remove } = useRenderRows();
   const [filter, setFilter] = useState<RenderFilter>('all');
   const counts = filterCounts(rows);
   const shown = rows.filter((r) => matchesFilter(r, filter));

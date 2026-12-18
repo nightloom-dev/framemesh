@@ -141,3 +141,24 @@ describe('scenePreview', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('trips из истории (CB), pending anchor, cancelled/failed', () => {
+  const passAll = [v(0, 'w1', 'PASS'), v(1, 'w3', 'PASS'), v(2, 'w1', 'PASS')];
+  it('вердикты уже PASS, срабатывание помнит история: Lost, Paid и фильтр Breaker trips', () => {
+    const rows = buildRows([{ ...entry('a'), trips: 1 }, entry('b')], { a: done('a', { verdicts: passAll }), b: done('b', { verdicts: passAll }) });
+    expect(rows[0]).toMatchObject({ lost: '0.15 CKB', paid: '0.60 CKB', lostNote: '' });
+    expect(rows[1]).toMatchObject({ lost: null, paid: '0.45 CKB' });
+    expect(rows.filter((r) => matchesFilter(r, 'breaker')).map((r) => r.id)).toEqual(['a']);
+  });
+  it('не-PASS в verdicts и trips не складываются', () => {
+    const bad = [v(0, 'w1', 'PASS'), v(1, 'w2', 'SSIM_FAIL'), v(2, 'w1', 'PASS')];
+    expect(buildRows([{ ...entry('a'), trips: 1 }], { a: done('a', { verdicts: bad }) })[0]).toMatchObject({ lost: '0.15 CKB', paid: '0.45 CKB', lostNote: 'W2 cut off' });
+  });
+  it('anchor pending и «—» у cancelled/failed', () => {
+    const st = { a: done('a', { anchor: { tx_hash: '0xab', status: 'pending' } }), b: done('b', { status: 'cancelled' }), c: done('c', { status: 'failed' }), d: done('d', { status: 'running', frames: 5 }) };
+    const rows = buildRows(['a', 'b', 'c', 'd'].map((id) => entry(id)), st);
+    expect(rows[0]).toMatchObject({ tx: '0xab', anchorPending: true });
+    expect(rows.slice(1, 3).map((r) => r.anchorAfter)).toEqual([null, null]);
+    expect(rows[3]!.anchorAfter).toBe('after 5 / 5');
+  });
+});

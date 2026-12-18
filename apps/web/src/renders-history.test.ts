@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRender, loadRenders, removeRender, MAX_RENDERS, RENDERS_KEY, type RenderEntry } from './renders-history.ts';
+import { addRender, loadRenders, removeRender, setTrips, MAX_RENDERS, RENDERS_KEY, type RenderEntry } from './renders-history.ts';
 
 const mem = (init?: string) => {
   const m = new Map<string, string>(init === undefined ? [] : [[RENDERS_KEY, init]]);
@@ -41,5 +41,15 @@ describe('renders-history', () => {
     expect(loadRenders(s).map((x) => x.job_id)).toEqual(['b']);
     removeRender(s, 'zzz');
     expect(loadRenders(s)).toHaveLength(1);
+  });
+  it('setTrips: только вверх, чужой id и старые записи без поля не ломаются', () => {
+    const s = mem();
+    addRender(s, e('a'));
+    expect(loadRenders(s)[0]!.trips).toBeUndefined();
+    setTrips(s, 'a', 2);
+    setTrips(s, 'a', 1);
+    setTrips(s, 'zzz', 5);
+    expect(loadRenders(s)).toEqual([{ ...e('a'), trips: 2 }]);
+    expect(() => setTrips({ getItem: s.getItem, setItem: () => { throw new Error('quota'); } }, 'a', 3)).not.toThrow();
   });
 });
